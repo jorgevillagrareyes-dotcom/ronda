@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import os
+
+
+def load_env_file(path: Path) -> None:
+    """Carga un archivo .env simple sin reemplazar variables ya definidas."""
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+def _as_bool(value: str, *, name: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} debe ser true o false")
+
+
+@dataclass(frozen=True, slots=True)
+class AppConfig:
+    project_root: Path
+    environment: str
+    host: str
+    port: int
+    database_path: Path
+    session_hours: int
+    cookie_secure: bool
+
+    @classmethod
+    def from_environment(cls, project_root: Path | None = None) -> "AppConfig":
+        root = (project_root or Path(__file__).resolve().parents[2]).resolve()
+        environment = os.getenv("WARDOS_ENV", "development").strip().lower()
+        if environment not in {"development", "test"}:
+            raise ValueError(
+                "I0 solo admite WARDOS_ENV=development o test; no está autorizado para datos reales"
+            )
+
+        database_value = os.getenv(
+            "WARDOS_DATABASE_PATH", str(root / "data" / "wardos.sqlite3")
+        )
+        database_path = Path(database_value)
+        if not database_path.is_absolute():
+            database_path = (root / database_path).resolve()
+
+        port = int(os.getenv("WARDOS_PORT", "8042"))
+        session_hours = int(os.getenv("WARDOS_SESSION_HOURS", "8"))
+        if not 1 <= port <= 65535:
+            raise ValueError("WARDOS_PORT debe estar entre 1 y 65535")
+        if not 1 <= session_hours <= 24:
+            raise ValueError("WARDOS_SESSION_HOURS debe estar entre 1 y 24")
+
+        return cls(
+            project_root=root,
+            environment=environment,
+            host=os.getenv("WARDOS_HOST", "127.0.0.1").strip(),
+            port=port,
+            database_path=database_path,
+            session_hours=session_hours,
+            cookie_secure=_as_bool(
+                os.getenv("WARDOS_COOKIE_SECURE", "false"),
+                name="WARDOS_COOKIE_SECURE",
+            ),
+        )
+
+    @property
+    def public_dir(self) -> Path:
+        return self.project_root / "public"
+
+    @property
+    def migrations_dir(self) -> Path:
+        return self.project_root / "migrations"

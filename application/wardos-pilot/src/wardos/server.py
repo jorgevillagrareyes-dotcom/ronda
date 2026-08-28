@@ -1,0 +1,1219 @@
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import mimetypes
+from pathlib import Path
+import secrets
+import sqlite3
+import time
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from .audit import append_audit_event
+from .bootstrap import bootstrap_individual_pilot_in_connection
+from .config import AppConfig
+from .database import Database
+from .clinical import (
+    confirm_encounter,
+    confirm_panel_draft,
+    confirm_text_extraction_draft,
+    correct_encounter,
+    correct_lab_result,
+    create_analyte,
+    create_device,
+    create_device_type,
+    create_encounter,
+    create_lab_result,
+    create_panel_draft,
+    create_text_extraction_draft,
+    get_clinical_bundle,
+    get_encounter_history,
+    get_lab_result_history,
+    save_encounter_draft,
+    save_analyte_unit_preferences,
+    save_panel_draft,
+    transition_lab_result,
+    update_device,
+)
+from .composition import (
+    compose_evolution_draft,
+    copy_evolution,
+    correct_evolution,
+    correct_imaging_record,
+    create_antimicrobial_course,
+    create_hospital_treatment,
+    create_imaging_record,
+    discard_evolution_edit_buffer,
+    discard_imaging_capture_draft,
+    get_composition_bundle,
+    get_evolution_history,
+    get_imaging_history,
+    register_evolution_internal,
+    save_evolution_draft,
+    save_evolution_edit_buffer,
+    save_imaging_capture_draft,
+    transition_imaging_record,
+    update_antimicrobial_course,
+    update_hospital_treatment,
+)
+from .continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed
+from .contingency import (
+    complete_visit_preparation,
+    get_contingency_bundle,
+    record_round_sheet_export,
+    render_round_sheet,
+    start_visit_preparation,
+)
+from .evidence import evaluate_episode, get_evidence_bundle, set_library_enabled
+from .repository import (
+    ConflictError,
+    create_episode,
+    get_episode,
+    get_episode_history,
+    list_activity,
+    list_episodes,
+    transition_episode,
+    update_episode,
+    update_priority,
+)
+from .management import (
+    add_task_dependency,
+    create_consultation,
+    create_objective,
+    create_plan_entry,
+    create_problem,
+    create_task,
+    get_management_bundle,
+    get_task_history,
+    list_tasks,
+    transition_consultation,
+    transition_objective,
+    transition_problem,
+    transition_task,
+    update_objective,
+    update_plan_entry,
+    update_problem,
+    update_task,
+)
+from .security import (
+    SESSION_COOKIE,
+    create_session,
+    hash_password,
+    resolve_session,
+    token_digest,
+    verify_password,
+)
+
+
+LOGGER = logging.getLogger("wardos")
+MAX_JSON_BYTES = 128 * 1024
+
+
+class LoginLimiter:
+    def __init__(self, attempts: int = 5, window_seconds: int = 300):
+        self.attempts = attempts
+        self.window_seconds = window_seconds
+        self._events: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        bucket = self._events[key]
+        while bucket and now - bucket[0] > self.window_seconds:
+            bucket.popleft()
+        if len(bucket) >= self.attempts:
+            return False
+        bucket.append(now)
+        return True
+
+    def clear(self, key: str) -> None:
+        self._events.pop(key, None)
+
+
+class WardOSApplication:
+    def __init__(self, config: AppConfig):
+        self.config = config
+        self.database = Database(config.database_path)
+        self.database.migrate(config.migrations_dir)
+        self.login_limiter = LoginLimiter()
+        self.dummy_password_hash = hash_password("wardos-dummy-password")
+
+    def handler_class(self) -> type["WardOSRequestHandler"]:
+        application = self
+
+        class BoundHandler(WardOSRequestHandler):
+            app = application
+
+        return BoundHandler
+
+
+class WardOSRequestHandler(BaseHTTPRequestHandler):
+    app: WardOSApplication
+    server_version = "WardOS-0.9"
+    sys_version = ""
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.request_id = secrets.token_hex(8)
+        try:
+            self._route_get()
+        except Exception as error:
+            self._handle_unexpected(error)
+
+    def do_POST(self) -> None:  # noqa: N802
+        self.request_id = secrets.token_hex(8)
+        try:
+            self._route_mutation("POST")
+        except Exception as error:
+            self._handle_unexpected(error)
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self.request_id = secrets.token_hex(8)
+        try:
+            self._route_mutation("PATCH")
+        except Exception as error:
+            self._handle_unexpected(error)
+
+    def do_PUT(self) -> None:  # noqa: N802
+        self.request_id = secrets.token_hex(8)
+        try:
+            self._route_mutation("PUT")
+        except Exception as error:
+            self._handle_unexpected(error)
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self.request_id = secrets.token_hex(8)
+        try:
+            self._route_mutation("DELETE")
+        except Exception as error:
+            self._handle_unexpected(error)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        LOGGER.info(
+            "%s %s %s",
+            getattr(self, "request_id", "no-request-id"),
+            self.client_address[0],
+            format % args,
+        )
+
+    @property
+    def parsed_path(self):
+        return urlparse(self.path)
+
+    def _route_get(self) -> None:
+        path = self.parsed_path.path
+        if path == "/api/health":
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "status": "ok",
+                    "version": "0.9.0",
+                    "dataPolicy": "synthetic-only",
+                    "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                },
+            )
+            return
+        if path == "/api/setup-status":
+            with self.app.database.connect() as connection:
+                user_count = connection.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            self._json(HTTPStatus.OK, {"setupRequired": user_count == 0})
+            return
+        if path == "/api/session":
+            principal = self._principal(optional=True)
+            if not principal:
+                self._json(HTTPStatus.OK, {"authenticated": False})
+                return
+            self._json(
+                HTTPStatus.OK,
+                {
+                    "authenticated": True,
+                    "csrfToken": principal.csrf_token,
+                    "user": {
+                        "id": principal.user_id,
+                        "email": principal.email,
+                        "displayName": principal.display_name,
+                    },
+                    "team": {"id": principal.team_id, "name": principal.team_name},
+                    "capabilities": sorted(principal.capabilities),
+                    "dataPolicy": "synthetic-only",
+                },
+            )
+            return
+        if path == "/api/episodes":
+            principal = self._principal()
+            self._require_capability(principal, "episode:read")
+            query = parse_qs(self.parsed_path.query, keep_blank_values=False)
+            with self.app.database.connect() as connection:
+                episodes = list_episodes(
+                    connection,
+                    principal,
+                    query=query.get("q", [None])[0],
+                    status=query.get("status", [None])[0],
+                    care_pathway=query.get("carePathway", [None])[0],
+                    priority=query.get("priority", [None])[0],
+                    sort=query.get("sort", [None])[0],
+                )
+            self._json(HTTPStatus.OK, {"items": episodes})
+            return
+        if path == "/api/tasks":
+            principal = self._principal()
+            self._require_capability(principal, "management:read")
+            query = parse_qs(self.parsed_path.query, keep_blank_values=False)
+            with self.app.database.connect() as connection:
+                result = list_tasks(
+                    connection,
+                    principal,
+                    view=query.get("view", [None])[0],
+                    episode_id=query.get("episodeId", [None])[0],
+                )
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/tasks/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "management:read")
+            task_id = path.removeprefix("/api/tasks/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                history = get_task_history(connection, principal, task_id)
+            self._json(HTTPStatus.OK, history)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "episode:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                history = get_episode_history(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, history)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/management"):
+            principal = self._principal()
+            self._require_capability(principal, "management:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/management")
+            with self.app.database.connect() as connection:
+                result = get_management_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/clinical"):
+            principal = self._principal()
+            self._require_capability(principal, "clinical:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/clinical")
+            with self.app.database.connect() as connection:
+                result = get_clinical_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/encounters/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "clinical:read")
+            encounter_id = path.removeprefix("/api/encounters/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_encounter_history(connection, principal, encounter_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/lab-results/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "clinical:read")
+            lab_id = path.removeprefix("/api/lab-results/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_lab_result_history(connection, principal, lab_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/imaging/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            imaging_id = path.removeprefix("/api/imaging/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_imaging_history(connection, principal, imaging_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/composition"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/composition")
+            with self.app.database.connect() as connection:
+                result = get_composition_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/continuity"):
+            principal = self._principal()
+            self._require_capability(principal, "continuity:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/continuity")
+            with self.app.database.connect() as connection:
+                result = get_continuity_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/contingency"):
+            principal = self._principal()
+            self._require_capability(principal, "contingency:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/contingency")
+            with self.app.database.connect() as connection:
+                result = get_contingency_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/evidence"):
+            principal = self._principal()
+            self._require_capability(principal, "evidence:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/evidence")
+            with self.app.database.connect() as connection:
+                result = get_evidence_bundle(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/round-sheet"):
+            principal = self._principal()
+            self._require_capability(principal, "contingency:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/round-sheet")
+            with self.app.database.connect() as connection:
+                document = render_round_sheet(connection, principal, episode_id, version="0.9.0")
+            self._html(HTTPStatus.OK, document)
+            return
+        if path == "/api/round-sheet":
+            principal = self._principal()
+            self._require_capability(principal, "contingency:read")
+            with self.app.database.connect() as connection:
+                document = render_round_sheet(connection, principal, version="0.9.0")
+            self._html(HTTPStatus.OK, document)
+            return
+        if path.startswith("/api/evolutions/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_evolution_history(connection, principal, draft_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/"):
+            principal = self._principal()
+            self._require_capability(principal, "episode:read")
+            episode_id = path.removeprefix("/api/episodes/").split("/", 1)[0]
+            with self.app.database.connect() as connection:
+                episode = get_episode(connection, principal, episode_id)
+            if not episode:
+                self._json_error(HTTPStatus.NOT_FOUND, "Episodio no encontrado")
+                return
+            self._json(HTTPStatus.OK, {"item": episode})
+            return
+        if path == "/api/activity":
+            principal = self._principal()
+            self._require_capability(principal, "audit:read:team")
+            with self.app.database.connect() as connection:
+                events = list_activity(connection, principal)
+            self._json(HTTPStatus.OK, {"items": events})
+            return
+        self._serve_static(path)
+
+    def _route_mutation(self, method: str) -> None:
+        path = self.parsed_path.path
+        self._validate_origin()
+
+        if method == "POST" and path == "/api/session":
+            self._login()
+            return
+        if method == "POST" and path == "/api/setup":
+            self._setup_individual_pilot()
+            return
+
+        principal = self._principal()
+        self._require_csrf(principal.csrf_token)
+
+        if method == "DELETE" and path == "/api/session":
+            self._logout(principal.user_id, principal.team_id)
+            return
+        if method == "POST" and path == "/api/episodes":
+            self._require_capability(principal, "episode:create")
+            payload = self._read_json()
+            with self.app.database.transaction() as connection:
+                item = create_episode(connection, principal, payload, self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/episodes/") and path.count("/") == 3:
+            self._require_capability(principal, "episode:update")
+            episode_id = path.removeprefix("/api/episodes/")
+            payload = self._read_json()
+            with self.app.database.transaction() as connection:
+                item = update_episode(
+                    connection, principal, episode_id, payload, self.request_id
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith(
+            "/transitions"
+        ):
+            self._require_capability(principal, "episode:update")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix(
+                "/transitions"
+            )
+            payload = self._read_json()
+            with self.app.database.transaction() as connection:
+                item = transition_episode(
+                    connection, principal, episode_id, payload, self.request_id
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/episodes/") and path.endswith(
+            "/priority"
+        ):
+            self._require_capability(principal, "priority:update:self")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix(
+                "/priority"
+            )
+            payload = self._read_json()
+            with self.app.database.transaction() as connection:
+                item = update_priority(
+                    connection, principal, episode_id, payload, self.request_id
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/problems"):
+            self._require_capability(principal, "problem:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/problems")
+            with self.app.database.transaction() as connection:
+                item = create_problem(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/problems/") and path.count("/") == 3:
+            self._require_capability(principal, "problem:write")
+            problem_id = path.removeprefix("/api/problems/")
+            with self.app.database.transaction() as connection:
+                item = update_problem(connection, principal, problem_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/problems/") and path.endswith("/transitions"):
+            self._require_capability(principal, "problem:write")
+            problem_id = path.removeprefix("/api/problems/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_problem(connection, principal, problem_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/objectives"):
+            self._require_capability(principal, "objective:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/objectives")
+            with self.app.database.transaction() as connection:
+                item = create_objective(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/objectives/") and path.count("/") == 3:
+            self._require_capability(principal, "objective:write")
+            objective_id = path.removeprefix("/api/objectives/")
+            with self.app.database.transaction() as connection:
+                item = update_objective(connection, principal, objective_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/objectives/") and path.endswith("/transitions"):
+            self._require_capability(principal, "objective:write")
+            objective_id = path.removeprefix("/api/objectives/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_objective(connection, principal, objective_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/plans"):
+            self._require_capability(principal, "plan:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/plans")
+            with self.app.database.transaction() as connection:
+                item = create_plan_entry(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/plans/") and path.count("/") == 3:
+            self._require_capability(principal, "plan:write")
+            plan_id = path.removeprefix("/api/plans/")
+            with self.app.database.transaction() as connection:
+                item = update_plan_entry(connection, principal, plan_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/tasks"):
+            self._require_capability(principal, "task:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/tasks")
+            with self.app.database.transaction() as connection:
+                item = create_task(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/tasks/") and path.count("/") == 3:
+            self._require_capability(principal, "task:write")
+            task_id = path.removeprefix("/api/tasks/")
+            with self.app.database.transaction() as connection:
+                item = update_task(connection, principal, task_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/tasks/") and path.endswith("/transitions"):
+            self._require_capability(principal, "task:write")
+            task_id = path.removeprefix("/api/tasks/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_task(connection, principal, task_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/tasks/") and path.endswith("/dependencies"):
+            self._require_capability(principal, "task:write")
+            task_id = path.removeprefix("/api/tasks/").removesuffix("/dependencies")
+            with self.app.database.transaction() as connection:
+                item = add_task_dependency(connection, principal, task_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/consultations"):
+            self._require_capability(principal, "consultation:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/consultations")
+            with self.app.database.transaction() as connection:
+                item = create_consultation(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/consultations/") and path.endswith("/transitions"):
+            self._require_capability(principal, "consultation:write")
+            task_id = path.removeprefix("/api/consultations/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_consultation(connection, principal, task_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/encounters"):
+            self._require_capability(principal, "encounter:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/encounters")
+            with self.app.database.transaction() as connection:
+                item = create_encounter(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/encounters/") and path.count("/") == 3:
+            self._require_capability(principal, "encounter:write")
+            encounter_id = path.removeprefix("/api/encounters/")
+            with self.app.database.transaction() as connection:
+                item = save_encounter_draft(connection, principal, encounter_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/encounters/") and path.endswith("/confirm"):
+            self._require_capability(principal, "encounter:write")
+            encounter_id = path.removeprefix("/api/encounters/").removesuffix("/confirm")
+            with self.app.database.transaction() as connection:
+                item = confirm_encounter(connection, principal, encounter_id, self._read_json(), self.request_id)
+                evolution_draft = None
+                if "evolution:write" in principal.capabilities:
+                    evolution_draft = compose_evolution_draft(
+                        connection,
+                        principal,
+                        item["episode_id"],
+                        {"encounterId": item["id"], "format": "COMPLETE"},
+                        self.request_id,
+                    )
+            self._json(HTTPStatus.OK, {"item": item, "evolutionDraft": evolution_draft})
+            return
+        if method == "POST" and path.startswith("/api/encounters/") and path.endswith("/correct"):
+            self._require_capability(principal, "encounter:write")
+            encounter_id = path.removeprefix("/api/encounters/").removesuffix("/correct")
+            with self.app.database.transaction() as connection:
+                item = correct_encounter(connection, principal, encounter_id, self._read_json(), self.request_id)
+                evolution_draft = None
+                if "evolution:write" in principal.capabilities:
+                    evolution_draft = compose_evolution_draft(
+                        connection,
+                        principal,
+                        item["episode_id"],
+                        {"encounterId": item["id"], "format": "COMPLETE"},
+                        self.request_id,
+                    )
+            self._json(HTTPStatus.OK, {"item": item, "evolutionDraft": evolution_draft})
+            return
+        if method == "POST" and path == "/api/device-types":
+            self._require_capability(principal, "encounter:write")
+            with self.app.database.transaction() as connection:
+                item = create_device_type(connection, principal, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/devices"):
+            self._require_capability(principal, "encounter:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/devices")
+            with self.app.database.transaction() as connection:
+                item = create_device(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/devices/") and path.count("/") == 3:
+            self._require_capability(principal, "encounter:write")
+            device_id = path.removeprefix("/api/devices/")
+            with self.app.database.transaction() as connection:
+                item = update_device(connection, principal, device_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path == "/api/analytes":
+            self._require_capability(principal, "lab:write")
+            with self.app.database.transaction() as connection:
+                item = create_analyte(connection, principal, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PUT" and path == "/api/analyte-unit-preferences":
+            self._require_capability(principal, "lab:write")
+            with self.app.database.transaction() as connection:
+                items = save_analyte_unit_preferences(
+                    connection, principal, self._read_json(), self.request_id
+                )
+            self._json(HTTPStatus.OK, {"items": items})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-results"):
+            self._require_capability(principal, "lab:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-results")
+            with self.app.database.transaction() as connection:
+                item = create_lab_result(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/lab-results/") and path.count("/") == 3:
+            self._require_capability(principal, "lab:write")
+            lab_id = path.removeprefix("/api/lab-results/")
+            with self.app.database.transaction() as connection:
+                item = correct_lab_result(connection, principal, lab_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/lab-results/") and path.endswith("/transitions"):
+            self._require_capability(principal, "lab:write")
+            lab_id = path.removeprefix("/api/lab-results/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_lab_result(connection, principal, lab_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-panel-drafts"):
+            self._require_capability(principal, "lab:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-panel-drafts")
+            with self.app.database.transaction() as connection:
+                item = create_panel_draft(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/lab-panel-drafts/") and path.count("/") == 3:
+            self._require_capability(principal, "lab:write")
+            draft_id = path.removeprefix("/api/lab-panel-drafts/")
+            with self.app.database.transaction() as connection:
+                item = save_panel_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/lab-panel-drafts/") and path.endswith("/confirm"):
+            self._require_capability(principal, "lab:write")
+            draft_id = path.removeprefix("/api/lab-panel-drafts/").removesuffix("/confirm")
+            with self.app.database.transaction() as connection:
+                result = confirm_panel_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-text-drafts"):
+            self._require_capability(principal, "lab:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-text-drafts")
+            with self.app.database.transaction() as connection:
+                item = create_text_extraction_draft(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/lab-text-drafts/") and path.endswith("/confirm"):
+            self._require_capability(principal, "lab:write")
+            draft_id = path.removeprefix("/api/lab-text-drafts/").removesuffix("/confirm")
+            with self.app.database.transaction() as connection:
+                result = confirm_text_extraction_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/antimicrobials"):
+            self._require_capability(principal, "treatment:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/antimicrobials")
+            with self.app.database.transaction() as connection:
+                item = create_antimicrobial_course(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/antimicrobials/") and path.count("/") == 3:
+            self._require_capability(principal, "treatment:write")
+            course_id = path.removeprefix("/api/antimicrobials/")
+            with self.app.database.transaction() as connection:
+                item = update_antimicrobial_course(connection, principal, course_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/hospital-treatments"):
+            self._require_capability(principal, "treatment:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/hospital-treatments")
+            with self.app.database.transaction() as connection:
+                item = create_hospital_treatment(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/hospital-treatments/") and path.count("/") == 3:
+            self._require_capability(principal, "treatment:write")
+            treatment_id = path.removeprefix("/api/hospital-treatments/")
+            with self.app.database.transaction() as connection:
+                item = update_hospital_treatment(connection, principal, treatment_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/imaging"):
+            self._require_capability(principal, "imaging:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging")
+            with self.app.database.transaction() as connection:
+                item = create_imaging_record(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/imaging-draft"):
+            self._require_capability(principal, "imaging:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging-draft")
+            with self.app.database.transaction() as connection:
+                item = save_imaging_capture_draft(
+                    connection, principal, episode_id, self._read_json()
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "DELETE" and path.startswith("/api/episodes/") and path.endswith("/imaging-draft"):
+            self._require_capability(principal, "imaging:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging-draft")
+            with self.app.database.transaction() as connection:
+                discard_imaging_capture_draft(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, {"discarded": True})
+            return
+        if method == "PATCH" and path.startswith("/api/imaging/") and path.count("/") == 3:
+            self._require_capability(principal, "imaging:write")
+            imaging_id = path.removeprefix("/api/imaging/")
+            with self.app.database.transaction() as connection:
+                item = correct_imaging_record(connection, principal, imaging_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/imaging/") and path.endswith("/transitions"):
+            self._require_capability(principal, "imaging:write")
+            imaging_id = path.removeprefix("/api/imaging/").removesuffix("/transitions")
+            with self.app.database.transaction() as connection:
+                item = transition_imaging_record(connection, principal, imaging_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/evolutions/compose"):
+            self._require_capability(principal, "evolution:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/evolutions/compose")
+            with self.app.database.transaction() as connection:
+                item = compose_evolution_draft(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/evolutions/") and path.count("/") == 3:
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/")
+            with self.app.database.transaction() as connection:
+                item = save_evolution_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "PUT" and path.startswith("/api/evolutions/") and path.endswith("/edit-buffer"):
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/edit-buffer")
+            with self.app.database.transaction() as connection:
+                item = save_evolution_edit_buffer(
+                    connection, principal, draft_id, self._read_json()
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "DELETE" and path.startswith("/api/evolutions/") and path.endswith("/edit-buffer"):
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/edit-buffer")
+            with self.app.database.transaction() as connection:
+                discard_evolution_edit_buffer(connection, principal, draft_id)
+            self._json(HTTPStatus.OK, {"discarded": True})
+            return
+        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/register"):
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/register")
+            with self.app.database.transaction() as connection:
+                item = register_evolution_internal(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/copy"):
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/copy")
+            with self.app.database.transaction() as connection:
+                result = copy_evolution(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/correct"):
+            self._require_capability(principal, "evolution:write")
+            draft_id = path.removeprefix("/api/evolutions/").removesuffix("/correct")
+            with self.app.database.transaction() as connection:
+                item = correct_evolution(connection, principal, draft_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/review"):
+            self._require_capability(principal, "continuity:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/review")
+            with self.app.database.transaction() as connection:
+                item = mark_episode_reviewed(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/handoffs"):
+            self._require_capability(principal, "continuity:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/handoffs")
+            with self.app.database.transaction() as connection:
+                item = handoff_episode(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/visit-preparation/start"):
+            self._require_capability(principal, "metrics:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/visit-preparation/start")
+            with self.app.database.transaction() as connection:
+                item = start_visit_preparation(connection, principal, episode_id, self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/visit-preparation/complete"):
+            self._require_capability(principal, "metrics:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/visit-preparation/complete")
+            with self.app.database.transaction() as connection:
+                item = complete_visit_preparation(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/round-sheet-exported"):
+            self._require_capability(principal, "metrics:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/round-sheet-exported")
+            with self.app.database.transaction() as connection:
+                item = record_round_sheet_export(connection, principal, episode_id, self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path == "/api/round-sheet-exported":
+            self._require_capability(principal, "metrics:write")
+            with self.app.database.transaction() as connection:
+                item = record_round_sheet_export(connection, principal, None, self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path == "/api/evidence/settings":
+            self._require_capability(principal, "evidence:configure")
+            with self.app.database.transaction() as connection:
+                item = set_library_enabled(connection, principal, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/evidence/evaluate"):
+            self._require_capability(principal, "evidence:evaluate")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/evidence/evaluate")
+            with self.app.database.transaction() as connection:
+                result = evaluate_episode(connection, principal, episode_id, self.request_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        self._json_error(HTTPStatus.NOT_FOUND, "Ruta no encontrada")
+
+    def _setup_individual_pilot(self) -> None:
+        if self.client_address[0] not in {"127.0.0.1", "::1"}:
+            self._json_error(
+                HTTPStatus.FORBIDDEN,
+                "La configuración inicial solo puede realizarse desde este computador",
+            )
+            return
+        payload = self._read_json()
+        if payload.get("acknowledgeSynthetic") is not True:
+            raise ValueError("Debes confirmar que el piloto utilizará solo pacientes ficticios")
+        with self.app.database.transaction() as connection:
+            if connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] != 0:
+                self._json_error(HTTPStatus.CONFLICT, "WardOS ya fue configurado")
+                raise RequestHandled
+            result = bootstrap_individual_pilot_in_connection(
+                connection,
+                email=str(payload.get("email", "")),
+                display_name=str(payload.get("displayName", "")),
+                password=str(payload.get("password", "")),
+            )
+            append_audit_event(
+                connection,
+                actor_user_id=result["user_id"],
+                team_id=result["team_id"],
+                action="PILOT_BOOTSTRAPPED",
+                entity_type="CareTeam",
+                entity_id=result["team_id"],
+                request_id=self.request_id,
+                metadata={"dataPolicy": "synthetic-only", "mode": "individual"},
+            )
+        self._json(
+            HTTPStatus.CREATED,
+            {"configured": True, "message": "Acceso creado. Ya puedes iniciar sesión."},
+        )
+
+    def _login(self) -> None:
+        limiter_key = self.client_address[0]
+        if not self.app.login_limiter.allow(limiter_key):
+            self._json_error(
+                HTTPStatus.TOO_MANY_REQUESTS,
+                "Demasiados intentos. Espera cinco minutos antes de volver a intentar.",
+            )
+            return
+        payload = self._read_json()
+        email = str(payload.get("email", "")).strip().lower()
+        password = str(payload.get("password", ""))
+        with self.app.database.connect() as connection:
+            user = connection.execute(
+                "SELECT id, password_hash, active FROM users WHERE email = ? COLLATE NOCASE",
+                (email,),
+            ).fetchone()
+        valid = verify_password(
+            password, user["password_hash"] if user else self.app.dummy_password_hash
+        )
+        if not user or not user["active"] or not valid:
+            self._json_error(HTTPStatus.UNAUTHORIZED, "Correo o contraseña incorrectos")
+            return
+
+        with self.app.database.transaction() as connection:
+            token, csrf_token, expires_at = create_session(
+                connection,
+                user_id=user["id"],
+                hours=self.app.config.session_hours,
+                user_agent=self.headers.get("User-Agent"),
+            )
+            team = connection.execute(
+                """
+                SELECT ct.id, ct.name
+                FROM team_memberships tm
+                JOIN care_teams ct ON ct.id = tm.team_id
+                WHERE tm.user_id = ? AND tm.active = 1 AND ct.active = 1
+                ORDER BY tm.created_at LIMIT 1
+                """,
+                (user["id"],),
+            ).fetchone()
+            append_audit_event(
+                connection,
+                actor_user_id=user["id"],
+                team_id=team["id"] if team else None,
+                action="SESSION_STARTED",
+                entity_type="Session",
+                entity_id=None,
+                request_id=self.request_id,
+                metadata={"authentication": "password"},
+            )
+        self.app.login_limiter.clear(limiter_key)
+        cookie = self._session_cookie(token, max_age=self.app.config.session_hours * 3600)
+        self._json(
+            HTTPStatus.OK,
+            {"authenticated": True, "csrfToken": csrf_token},
+            extra_headers={"Set-Cookie": cookie},
+        )
+
+    def _logout(self, user_id: str, team_id: str) -> None:
+        raw_token = self._raw_session_token()
+        with self.app.database.transaction() as connection:
+            if raw_token:
+                connection.execute(
+                    "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+                    (
+                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        token_digest(raw_token),
+                    ),
+                )
+            append_audit_event(
+                connection,
+                actor_user_id=user_id,
+                team_id=team_id,
+                action="SESSION_ENDED",
+                entity_type="Session",
+                entity_id=None,
+                request_id=self.request_id,
+            )
+        self._json(
+            HTTPStatus.OK,
+            {"authenticated": False},
+            extra_headers={"Set-Cookie": self._session_cookie("", max_age=0)},
+        )
+
+    def _read_json(self) -> dict[str, Any]:
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip()
+        if content_type != "application/json":
+            raise ValueError("El contenido debe enviarse como application/json")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("Content-Length no válido") from exc
+        if length <= 0 or length > MAX_JSON_BYTES:
+            raise ValueError("El cuerpo debe contener JSON y no superar 128 KB")
+        try:
+            payload = json.loads(self.rfile.read(length))
+        except json.JSONDecodeError as exc:
+            raise ValueError("El JSON no es válido") from exc
+        if not isinstance(payload, dict):
+            raise ValueError("El cuerpo JSON debe ser un objeto")
+        return payload
+
+    def _principal(self, optional: bool = False):
+        with self.app.database.connect() as connection:
+            principal = resolve_session(connection, self._raw_session_token())
+        if not principal and not optional:
+            self._json_error(HTTPStatus.UNAUTHORIZED, "Sesión no válida o expirada")
+            raise RequestHandled
+        return principal
+
+    def _raw_session_token(self) -> str | None:
+        raw_cookie = self.headers.get("Cookie")
+        if not raw_cookie:
+            return None
+        cookie = SimpleCookie()
+        try:
+            cookie.load(raw_cookie)
+        except Exception:
+            return None
+        morsel = cookie.get(SESSION_COOKIE)
+        return morsel.value if morsel else None
+
+    def _require_csrf(self, expected: str) -> None:
+        supplied = self.headers.get("X-CSRF-Token", "")
+        if not secrets.compare_digest(supplied, expected):
+            self._json_error(HTTPStatus.FORBIDDEN, "Token de seguridad ausente o inválido")
+            raise RequestHandled
+
+    def _require_capability(self, principal, capability: str) -> None:
+        if capability not in principal.capabilities:
+            self._json_error(
+                HTTPStatus.FORBIDDEN,
+                "Tu acceso no permite realizar esta acción en el equipo activo",
+            )
+            raise RequestHandled
+
+    def _validate_origin(self) -> None:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return
+        parsed = urlparse(origin)
+        if parsed.netloc.lower() != self.headers.get("Host", "").lower():
+            self._json_error(HTTPStatus.FORBIDDEN, "Origen de solicitud no permitido")
+            raise RequestHandled
+
+    def _session_cookie(self, token: str, *, max_age: int) -> str:
+        parts = [
+            f"{SESSION_COOKIE}={token}",
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Strict",
+            f"Max-Age={max_age}",
+        ]
+        if self.app.config.cookie_secure:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _serve_static(self, path: str) -> None:
+        relative = "index.html" if path == "/" else path.lstrip("/")
+        requested = (self.app.config.public_dir / relative).resolve()
+        public = self.app.config.public_dir.resolve()
+        if public not in requested.parents and requested != public:
+            self._json_error(HTTPStatus.NOT_FOUND, "Recurso no encontrado")
+            return
+        if not requested.is_file():
+            requested = public / "index.html"
+        content = requested.read_bytes()
+        mime = mimetypes.guess_type(requested.name)[0] or "application/octet-stream"
+        self.send_response(HTTPStatus.OK)
+        self._security_headers()
+        self.send_header("Content-Type", f"{mime}; charset=utf-8" if mime.startswith("text/") or mime in {"application/javascript", "application/manifest+json"} else mime)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _json(
+        self,
+        status: HTTPStatus,
+        payload: dict[str, Any],
+        *,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
+        self.send_response(status)
+        self._security_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json_error(self, status: HTTPStatus, message: str) -> None:
+        self._json(
+            status,
+            {"error": {"message": message, "requestId": self.request_id}},
+        )
+
+    def _html(self, status: HTTPStatus, document: str) -> None:
+        body = document.encode("utf-8")
+        self.send_response(status)
+        self._security_headers()
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _security_headers(self) -> None:
+        self.send_header("X-Request-ID", self.request_id)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        )
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; "
+            "worker-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        )
+
+    def _handle_unexpected(self, error: Exception) -> None:
+        if isinstance(error, RequestHandled):
+            return
+        if isinstance(error, (ValueError, TypeError)):
+            self._json_error(HTTPStatus.BAD_REQUEST, str(error))
+            return
+        if isinstance(error, LookupError):
+            self._json_error(HTTPStatus.NOT_FOUND, str(error))
+            return
+        if isinstance(error, ConflictError):
+            self._json_error(HTTPStatus.CONFLICT, self._conflict_message(str(error)))
+            return
+        if isinstance(error, sqlite3.IntegrityError):
+            LOGGER.exception("%s database integrity error", self.request_id)
+            self._json_error(
+                HTTPStatus.CONFLICT,
+                "La operación entra en conflicto con el estado actual",
+            )
+            return
+        LOGGER.exception("%s unhandled error", self.request_id)
+        try:
+            self._json_error(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                "Ocurrió un error inesperado. No se guardaron cambios parciales.",
+            )
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _conflict_message(self, base_message: str) -> str:
+        parts = [part for part in self.parsed_path.path.split("/") if part]
+        candidates = [part for part in parts if part not in {
+            "api", "episodes", "problems", "objectives", "plans", "tasks",
+            "encounters", "lab-results", "evolutions", "imaging", "antimicrobials",
+            "transitions", "confirm", "correct", "copy", "register", "review", "handoffs",
+        }]
+        if not candidates:
+            return base_message
+        placeholders = ",".join("?" for _ in candidates)
+        try:
+            with self.app.database.connect() as connection:
+                row = connection.execute(
+                    f"""
+                    SELECT ae.action, ae.occurred_at, COALESCE(u.display_name, 'Sistema') AS actor_name
+                    FROM audit_events ae LEFT JOIN users u ON u.id = ae.actor_user_id
+                    WHERE ae.entity_id IN ({placeholders})
+                       OR json_extract(ae.after_json, '$.episodeId') IN ({placeholders})
+                       OR json_extract(ae.after_json, '$.episode_id') IN ({placeholders})
+                    ORDER BY ae.occurred_at DESC, ae.rowid DESC LIMIT 1
+                    """,
+                    [*candidates, *candidates, *candidates],
+                ).fetchone()
+        except sqlite3.Error:
+            row = None
+        if not row:
+            return base_message
+        return (
+            f"{base_message}. Último cambio conocido: {row['action']} por "
+            f"{row['actor_name']} el {row['occurred_at']}"
+        )
+
+
+class RequestHandled(Exception):
+    pass
+
+
+def run_server(config: AppConfig) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    application = WardOSApplication(config)
+    server = ThreadingHTTPServer((config.host, config.port), application.handler_class())
+    LOGGER.info(
+        "WardOS 0.9.0 disponible en http://%s:%s — política: solo datos ficticios",
+        config.host,
+        config.port,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        LOGGER.info("Detención solicitada")
+    finally:
+        server.server_close()

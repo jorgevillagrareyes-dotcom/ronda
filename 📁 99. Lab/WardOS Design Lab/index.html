@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>WardOS Design Lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app" data-theme="light" data-mobile-view="census">
+    <aside class="sidebar" aria-label="Navegación principal">
+      <a class="brand" href="#" aria-label="WardOS, ir al censo"><span class="brand__mark">W</span><span>WardOS</span></a>
+      <nav class="sidebar__nav">
+        <button class="nav-item is-active" type="button" data-destination="census"><span aria-hidden="true">▤</span><span>Mi censo</span><strong>8</strong></button>
+        <button class="nav-item" type="button" data-destination="tasks"><span aria-hidden="true">✓</span><span>Pendientes</span><strong>11</strong></button>
+        <button class="nav-item" type="button" data-destination="activity"><span aria-hidden="true">↻</span><span>Actividad</span></button>
+        <button class="nav-item" type="button" data-destination="settings"><span aria-hidden="true">⚙</span><span>Configuración</span></button>
+      </nav>
+      <div class="profile"><span class="profile__avatar">JV</span><span><strong>Jorge</strong><small>Piloto individual</small></span></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-button mobile-only" type="button" id="mobileBack" aria-label="Volver al censo" hidden>←</button>
+        <div class="topbar__title"><small>Jueves, 27 de agosto</small><h1>Mi censo</h1></div>
+        <div class="topbar__actions">
+          <label class="search"><span aria-hidden="true">⌕</span><span class="sr-only">Buscar paciente</span><input type="search" id="patientSearch" placeholder="Buscar paciente"></label>
+          <button class="button button--primary" type="button" id="newPatient"><span aria-hidden="true">+</span>Nuevo paciente</button>
+          <button class="icon-button" type="button" id="themeToggle" aria-label="Cambiar a modo oscuro">◐</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <section class="census" aria-labelledby="censusTitle">
+          <div class="census__summary">
+            <div><h2 id="censusTitle">8 pacientes</h2><p>3 requieren atención temprana</p></div>
+            <button class="icon-button" type="button" aria-label="Filtrar censo">☷</button>
+          </div>
+          <div class="priority-summary" aria-label="Resumen por prioridad">
+            <span><strong>2</strong> Alta</span><span><strong>3</strong> Media</span><span><strong>3</strong> Baja</span>
+          </div>
+          <div class="patient-list" id="patientList">
+            <button class="patient-row is-selected" type="button" data-patient="PIL-CX-01" data-age="67" data-day="3" data-bed="412-B" data-service="Cirugía Digestiva" data-search="pil-cx-01 colecistitis digestiva 412-b">
+              <span class="priority priority--high">Alta</span><span class="patient-row__body"><strong>PIL-CX-01</strong><small>67 años · Día 3 · Cama 412-B</small><em>Colecistitis aguda complicada</em></span><span class="pending-count"><strong>3</strong><small>pendientes</small></span>
+            </button>
+            <button class="patient-row" type="button" data-patient="PIL-CX-04" data-age="54" data-day="1" data-bed="408-A" data-service="Cirugía General" data-search="pil-cx-04 obstruccion intestinal 408-a">
+              <span class="priority priority--high">Alta</span><span class="patient-row__body"><strong>PIL-CX-04</strong><small>54 años · Día 1 · Cama 408-A</small><em>Obstrucción intestinal</em></span><span class="pending-count"><strong>2</strong><small>pendientes</small></span>
+            </button>
+            <button class="patient-row" type="button" data-patient="PIL-CX-03" data-age="72" data-day="5" data-bed="415-A" data-service="Cirugía Colorrectal" data-search="pil-cx-03 colectomia colorrectal 415-a">
+              <span class="priority priority--medium">Media</span><span class="patient-row__body"><strong>PIL-CX-03</strong><small>72 años · Día 5 · Cama 415-A</small><em>Posoperatorio de colectomía</em></span><span class="pending-count"><strong>1</strong><small>pendiente</small></span>
+            </button>
+            <button class="patient-row" type="button" data-patient="PIL-CX-06" data-age="41" data-day="2" data-bed="406-C" data-service="Cirugía General" data-search="pil-cx-06 apendicitis general 406-c">
+              <span class="priority priority--low">Baja</span><span class="patient-row__body"><strong>PIL-CX-06</strong><small>41 años · Día 2 · Cama 406-C</small><em>Apendicitis no complicada</em></span><span class="pending-count"><strong>0</strong><small>pendientes</small></span>
+            </button>
+          </div>
+          <p class="empty-search" id="emptySearch" hidden>No hay pacientes que coincidan con la búsqueda.</p>
+        </section>
+
+        <article class="patient" aria-labelledby="patientTitle">
+          <header class="patient-header">
+            <div class="patient-header__identity"><span class="priority priority--high" id="patientPriority">Alta</span><div><small id="patientCodeHeader">PIL-CX-01 · Cama 412-B</small><h2 id="patientTitle">Paciente sintético · 67 años</h2><p id="patientMeta">Día 3 · Cirugía Digestiva</p></div></div>
+            <button class="icon-button" type="button" aria-label="Más acciones">•••</button>
+          </header>
+
+          <div class="alert alert--danger" id="patientAlert" role="status"><span aria-hidden="true">⚠</span><span><strong>Alergia registrada</strong><small>Penicilina — exantema (dato ficticio)</small></span></div>
+
+          <div class="clinical-tabs" role="tablist" aria-label="Flujo clínico">
+            <button type="button" role="tab" aria-selected="false" data-clinical-tab="admission">Ingreso</button>
+            <button type="button" role="tab" aria-selected="false" data-clinical-tab="evolution">Evolucionar</button>
+            <button type="button" role="tab" aria-selected="true" data-clinical-tab="visit">Visita</button>
+          </div>
+
+          <section class="clinical-panel" data-clinical-panel="visit">
+            <details class="clinical-section" open><summary><span><small>Resumen clínico</small><strong>Motivo y evolución</strong></span><span aria-hidden="true">⌄</span></summary><div class="clinical-section__content" id="visitSummary"><p>Ingreso por dolor en hipocondrio derecho, fiebre y respuesta inflamatoria. Evoluciona hemodinámicamente estable, afebril durante la noche, con dolor en disminución y tolerancia oral parcial.</p></div></details>
+            <div class="two-column">
+              <details class="clinical-section" open><summary><strong>Hoy</strong><span class="status status--success" id="todayStatus">Estable</span></summary><div class="clinical-section__content" id="vitalsContent"><dl class="vitals"><div><dt>PA</dt><dd>124/76 <small>mmHg</small></dd></div><div><dt>FC</dt><dd>82 <small>lpm</small></dd></div><div><dt>Temp.</dt><dd>36,8 <small>°C</small></dd></div><div><dt>Dolor</dt><dd>3/10</dd></div></dl></div></details>
+              <details class="clinical-section" open><summary><strong>Tratamiento actual</strong><span class="count-badge" id="treatmentCount">3</span></summary><div class="clinical-section__content" id="treatmentContent"><ul class="plain-list"><li>Ceftriaxona EV · día 3</li><li>Metronidazol EV · día 3</li><li>Analgesia multimodal</li></ul></div></details>
+            </div>
+            <details class="clinical-section" open><summary><span><small>Laboratorio</small><strong>Resultados de hoy</strong></span><span class="summary-actions"><button class="text-button" type="button" id="labOpen">Registrar</button><button class="text-button" type="button" id="trendToggle" aria-expanded="false">Ver tendencias</button></span></summary><div class="clinical-section__content"><div class="labs" id="labResults"><span><small>Hemoglobina</small><strong>12,4 <i>g/dL</i></strong><em>Estable</em></span><span><small>Leucocitos</small><strong>12,8 <i>×10³/µL</i></strong><em class="favorable">↓ 2,1</em></span><span><small>PCR</small><strong>86 <i>mg/L</i></strong><em class="favorable">↓ 34</em></span><span><small>Creatinina</small><strong>0,92 <i>mg/dL</i></strong><em>Estable</em></span></div><div class="trend-panel" id="trendPanel" hidden><div><span>Leucocitos</span><span class="sparkline" aria-label="Tendencia descendente">▇▆▄▃</span><strong>15,9 → 12,8</strong></div><div><span>PCR</span><span class="sparkline" aria-label="Tendencia descendente">█▇▅▃</span><strong>142 → 86</strong></div></div></div></details>
+            <details class="clinical-section" open><summary><span><small>Gestión</small><strong>Pendientes y próximos pasos</strong></span><span class="count-badge" id="pendingCount">3 activos</span></summary><div class="clinical-section__content" id="pendingContent"><ul class="task-list"><li><span class="task-check" aria-hidden="true"></span><span><strong>Control de laboratorio inflamatorio</strong><small>Hoy · antes de visita</small></span><b>Alta</b></li><li><span class="task-check" aria-hidden="true"></span><span><strong>Revisar informe de ecografía abdominal</strong><small>Resultado disponible</small></span><b>Alta</b></li><li><span class="task-check" aria-hidden="true"></span><span><strong>Definir progresión de régimen</strong><small>Según tolerancia y examen</small></span><b class="medium-text">Media</b></li></ul></div></details>
+          </section>
+
+          <section class="clinical-panel" data-clinical-panel="admission" hidden>
+            <div class="panel-heading"><div><small>Ingreso clínico</small><h2>Registro desde cero</h2></div><span class="status">Borrador automático</span></div>
+            <div class="form-grid"><label class="field field--wide"><span>Motivo de ingreso</span><textarea placeholder="Escriba el motivo de ingreso"></textarea></label><label class="field field--wide"><span>Anamnesis próxima</span><textarea placeholder="Relato cronológico y síntomas relevantes"></textarea></label><fieldset class="field field--wide"><legend>Alergias a medicamentos</legend><div class="segmented"><button type="button">No</button><button type="button">Sí</button><button type="button" class="is-selected">Sin registrar</button></div></fieldset><label class="field"><span>Prioridad inicial</span><select><option>Alta</option><option>Media</option><option>Baja</option></select></label><label class="field"><span>Diagnóstico de ingreso</span><input type="text" placeholder="Sin registrar"></label></div>
+          </section>
+
+          <section class="clinical-panel" data-clinical-panel="evolution" hidden>
+            <div class="panel-heading"><div><small>Evolución diaria · hoy, ahora</small><h2>Composición SOAP</h2></div><span class="status status--success">Guardado automático</span></div>
+            <div class="form-grid"><label class="field field--wide"><span>Subjetivo</span><textarea placeholder="Síntomas, tolerancia, dolor y percepción del paciente"></textarea></label><label class="field"><span>Estado general</span><textarea placeholder="Perfusión, hidratación, dolor, diuresis, deposiciones y piel"></textarea></label><label class="field"><span>Examen dirigido</span><textarea placeholder="Examen detallado acorde a la patología"></textarea></label><label class="field field--wide"><span>Análisis y plan</span><textarea placeholder="Problemas activos, objetivos, conducta y pendientes"></textarea></label></div>
+          </section>
+        </article>
+      </div>
+
+      <nav class="bottom-nav mobile-only" aria-label="Navegación móvil">
+        <button class="is-active" type="button" data-destination="census"><span aria-hidden="true">▤</span><small>Censo</small></button>
+        <button type="button" data-destination="tasks"><span aria-hidden="true">✓</span><small>Pendientes</small></button>
+        <button type="button" data-destination="activity"><span aria-hidden="true">↻</span><small>Actividad</small></button>
+        <button type="button" data-destination="settings"><span aria-hidden="true">⚙</span><small>Ajustes</small></button>
+      </nav>
+    </main>
+    <dialog class="dialog" id="newPatientDialog" aria-labelledby="newPatientTitle">
+      <form method="dialog" id="newPatientForm">
+        <header class="dialog__header"><div><small>Paciente nuevo</small><h2 id="newPatientTitle">Ingreso desde cero</h2><p>Solo se mostrará lo que registres.</p></div><button class="icon-button" type="button" data-close-dialog="newPatientDialog" aria-label="Cerrar">×</button></header>
+        <div class="dialog__body form-grid">
+          <label class="field"><span>Código sintético *</span><input id="newCode" name="code" required placeholder="Ej. PIL-CX-09" autocomplete="off"></label>
+          <label class="field"><span>Nombre o alias</span><input id="newAlias" name="alias" placeholder="Opcional" autocomplete="off"></label>
+          <label class="field"><span>Edad</span><input id="newAge" name="age" type="number" min="0" max="120" placeholder="Sin registrar"></label>
+          <label class="field"><span>Cama</span><input id="newBed" name="bed" placeholder="Sin registrar" autocomplete="off"></label>
+          <label class="field"><span>Servicio</span><select id="newService" name="service"><option value="">Sin registrar</option><option>Cirugía General</option><option>Cirugía Digestiva</option><option>Cirugía Colorrectal</option><option>Cirugía Vascular</option><option>Cirugía de Tórax</option><option>Trauma</option></select></label>
+          <fieldset class="field"><legend>Prioridad</legend><div class="segmented priority-picker"><button type="button" data-priority-value="Alta">Alta</button><button type="button" data-priority-value="Media" class="is-selected">Media</button><button type="button" data-priority-value="Baja">Baja</button></div><input type="hidden" id="newPriority" name="priority" value="Media"></fieldset>
+          <fieldset class="field field--wide"><legend>Alergias a medicamentos</legend><div class="segmented allergy-picker"><button type="button" data-allergy-value="No">No</button><button type="button" data-allergy-value="Sí">Sí</button><button type="button" data-allergy-value="" class="is-selected">Sin registrar</button></div><input type="hidden" id="newAllergy" name="allergy" value=""></fieldset>
+          <label class="field field--wide" id="allergyDetailField" hidden><span>Alergia y reacción</span><input id="newAllergyDetail" name="allergyDetail" placeholder="Medicamento y reacción observada"></label>
+        </div>
+        <footer class="dialog__footer"><button class="button" type="button" data-close-dialog="newPatientDialog">Cancelar</button><button class="button button--primary" type="submit">Crear ficha vacía</button></footer>
+      </form>
+    </dialog>
+
+    <dialog class="dialog dialog--compact" id="labDialog" aria-labelledby="labDialogTitle">
+      <form method="dialog" id="labForm">
+        <header class="dialog__header"><div><small>Laboratorio</small><h2 id="labDialogTitle">Registrar resultado</h2><p>La fecha es hoy; la hora es opcional.</p></div><button class="icon-button" type="button" data-close-dialog="labDialog" aria-label="Cerrar">×</button></header>
+        <div class="dialog__body form-grid">
+          <label class="field field--wide"><span>Buscar examen *</span><input id="labExam" name="exam" required list="labExamOptions" placeholder="Ej. Bilirrubina directa" autocomplete="off"><datalist id="labExamOptions"><option value="Hemoglobina"><option value="Leucocitos"><option value="PCR"><option value="Creatinina"><option value="Bilirrubina directa"><option value="Sodio"><option value="Potasio"></datalist></label>
+          <label class="field"><span>Fecha</span><input id="labDate" name="date" type="date"></label>
+          <label class="field"><span>Hora opcional</span><input id="labTime" name="time" type="time"></label>
+          <label class="field"><span>Valor *</span><span class="value-with-unit"><input id="labValue" name="value" required inputmode="decimal" placeholder="0,0"><strong id="labUnitPreview">—</strong></span></label>
+          <label class="field"><span>Unidad predeterminada</span><input id="labUnit" name="unit" placeholder="Se completa al elegir examen"></label>
+        </div>
+        <footer class="dialog__footer"><button class="button" type="button" data-close-dialog="labDialog">Cancelar</button><button class="button button--primary" type="submit">Registrar</button></footer>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

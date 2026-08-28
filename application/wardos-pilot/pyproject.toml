@@ -1,0 +1,9 @@
+[project]
+name = "wardos-pilot"
+version = "0.9.0"
+description = "Piloto individual de WardOS para gestión clínica hospitalaria con datos ficticios"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[tool.wardos]
+data_policy = "synthetic-only"

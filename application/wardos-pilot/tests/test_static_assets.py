@@ -1,0 +1,472 @@
+from html.parser import HTMLParser
+from pathlib import Path
+import unittest
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class FormInspector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_new_patient_form = False
+        self.form_depth = 0
+        self.inputs: list[dict[str, str | None]] = []
+        self.ids: list[str] = []
+
+    def handle_starttag(self, tag, attrs) -> None:
+        attributes = dict(attrs)
+        if attributes.get("id"):
+            self.ids.append(attributes["id"])
+        if tag == "form" and attributes.get("id") == "new-patient-form":
+            self.in_new_patient_form = True
+            self.form_depth = 1
+            return
+        if self.in_new_patient_form:
+            if tag == "form":
+                self.form_depth += 1
+            if tag in {"input", "textarea"}:
+                self.inputs.append(attributes)
+
+    def handle_endtag(self, tag) -> None:
+        if self.in_new_patient_form and tag == "form":
+            self.form_depth -= 1
+            if self.form_depth == 0:
+                self.in_new_patient_form = False
+
+
+class StaticAssetTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.html = (PROJECT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        self.javascript = (PROJECT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        self.service_worker = (PROJECT_ROOT / "public" / "service-worker.js").read_text(
+            encoding="utf-8"
+        )
+
+    def test_new_patient_form_has_no_prefilled_clinical_values(self) -> None:
+        inspector = FormInspector()
+        inspector.feed(self.html)
+        self.assertGreater(len(inspector.inputs), 0)
+        for field in inspector.inputs:
+            self.assertNotIn("value", field, msg=f"Campo precargado: {field.get('name')}")
+
+    def test_html_ids_are_unique(self) -> None:
+        inspector = FormInspector()
+        inspector.feed(self.html)
+        duplicates = {item for item in inspector.ids if inspector.ids.count(item) > 1}
+        self.assertEqual(set(), duplicates)
+
+    def test_service_worker_never_caches_api(self) -> None:
+        self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
+        self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
+        self.assertIn('wardos-pilot-v0.9.0-adaptive-15', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-visit-14', self.service_worker)
+
+    def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
+        combined = f"{self.javascript}\n{self.service_worker}"
+        self.assertNotIn("localStorage", combined)
+        self.assertNotIn("sessionStorage", combined)
+        self.assertNotIn("indexedDB", combined)
+
+    def test_i1_client_exposes_progressive_intake_filters_and_history(self) -> None:
+        for marker in (
+            'id="census-filters"',
+            'name="status"',
+            'name="carePathway"',
+            'name="priority"',
+        ):
+            self.assertIn(marker, self.html)
+        for marker in (
+            'id="episode-edit-form"',
+            'id="episode-transition-form"',
+            'id="episode-history"',
+            "expectedVersion: episode.version",
+            "expectedPriorityVersion",
+            'error.status === 409',
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_new_patient_can_start_as_incomplete_draft_without_pathway_default(self) -> None:
+        form_start = self.html.index('id="new-patient-form"')
+        pathway_start = self.html.index('<select name="carePathway">', form_start)
+        pathway_end = self.html.index("</select>", pathway_start)
+        pathway_markup = self.html[pathway_start:pathway_end]
+        self.assertIn('<option value="" selected>Sin registrar</option>', pathway_markup)
+        self.assertNotIn("required", pathway_markup)
+
+    def test_admission_save_does_not_ask_for_an_edit_reason(self) -> None:
+        form_start = self.javascript.index('id="episode-edit-form"')
+        form_end = self.javascript.index("</form>", form_start)
+        admission_form = self.javascript[form_start:form_end]
+        self.assertNotIn('name="changeReason"', admission_form)
+        self.assertIn("Guardar ingreso clínico", admission_form)
+
+    def test_i2_client_exposes_management_without_supervision(self) -> None:
+        for marker in (
+            'data-view="tasks"',
+            'id="tasks-view"',
+            'id="task-filters"',
+            'id="task-center-list"',
+        ):
+            self.assertIn(marker, self.html)
+        for marker in (
+            'id="problem-create-form"',
+            'id="objective-create-form"',
+            'id="plan-create-form"',
+            'id="task-create-form"',
+            'id="consultation-create-form"',
+            "Visita clínica",
+            "expectedTaskVersion",
+            "task_reconciliations",
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertNotIn("listo para revisión", self.html.lower())
+        self.assertNotIn("listo para revisión", self.javascript.lower())
+
+    def test_i3_client_exposes_empty_encounters_three_lab_methods_and_no_auto_assessment(self) -> None:
+        for marker in (
+            'id="encounter-create-form"',
+            'data-encounter-draft',
+            'data-encounter-correction',
+            'Crear encuentro vacío',
+            'No se copió en los campos actuales',
+            'id="device-create-form"',
+            'id="lab-individual-form"',
+            'id="panel-create-form"',
+            'id="lab-text-create-form"',
+            'data-lab-correction',
+            'data-lab-history',
+            '<option value="">Selecciona un examen</option>',
+            '<span>Examen</span><select name="analyteId" required>',
+            'name="value" inputmode="decimal"',
+            'name="sampleDate" type="date"',
+            'Opciones avanzadas',
+            'id="lab-unit-settings-form"',
+            'Configuración · Unidades predeterminadas',
+            'workspace-section-disclosure',
+            'Resultados anteriores (${results.length})',
+            'Al registrar confirmas que comprobaste el examen, valor, unidad y fecha.',
+            'name="sampleDatetime" type="datetime-local"',
+            'Nada se registra hasta confirmarlas',
+            'No reconocidas; no se adivinó contenido',
+            'Sin calificación clínica automática',
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertNotIn('<span>Analito</span>', self.javascript)
+        self.assertNotIn('Marcar revisado', self.javascript)
+        self.assertNotIn('value="Paciente', self.html)
+
+    def test_simplified_task_ui_and_professional_controls_are_visible(self) -> None:
+        for marker in (
+            'id="global-patient-search"',
+            'id="global-task-alerts"',
+            'id="theme-toggle"',
+            'id="round-mode-toggle"',
+            'Vista compacta',
+            'Sin asignación',
+        ):
+            self.assertIn(marker, self.html + self.javascript)
+        for marker in ("data-task-close", "Cerrar tarea", "closureNote", "Deshacer"):
+            self.assertIn(marker, self.javascript)
+        for retired in ("closeCriterionLabels", "executorLabel", "reevaluateWhen", "closeEvidence"):
+            self.assertNotIn(retired, self.javascript)
+
+    def test_i4_client_exposes_live_visit_automatic_soap_and_safe_copy_semantics(self) -> None:
+        for marker in (
+            'id="visit-summary"',
+            'id="course-create-form"',
+            'id="imaging-create-form"',
+            "SOAP automático, trazable y editable",
+            "Al confirmar o corregir el encuentro",
+            "data-evolution-draft",
+            "sourceRefs",
+            "Origen confirmado",
+            "no registrado oficialmente",
+            "No se registró ningún evento de copia",
+            "navigator.clipboard.writeText",
+            "separadas del plan clínico",
+            "data-evolution-buffer-status",
+            "sameEvolutionTexts",
+            "/edit-buffer",
+            "El texto visible no fue reemplazado",
+            "renderVisitImagingResults",
+            "item.human_summary || item.report_text",
+            "visit-imaging-result",
+            "renderVisitTrajectory",
+            "Trayectoria desde el ingreso",
+            "Orden cronológico; WardOS no interpreta mejoría ni deterioro.",
+            "renderVisitLaboratory",
+            "Unidad sin registrar",
+            "visit-lab-result",
+            'const recordedUnit = value.unit ? ` ${value.unit}` : "";',
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertNotIn('class="brief-presentation"', self.javascript)
+        self.assertNotIn('id="evolution-compose-form"', self.javascript)
+        self.assertNotIn("registrado automáticamente en la ficha", self.javascript.lower())
+
+    def test_visit_laboratory_uses_clinical_group_order_and_unit_contract(self) -> None:
+        expected_groups = (
+            '["HEMOGRAMA", "Hemograma"]',
+            '["ELECTROLITOS", "Electrolitos"]',
+            '["INFLAMACION", "Parámetros inflamatorios"]',
+            '["HEPATICO", "Perfil hepático"]',
+            '["RENAL", "Perfil renal"]',
+            '["OTHER", "Otros"]',
+        )
+        positions = [self.javascript.index(marker) for marker in expected_groups]
+        self.assertEqual(positions, sorted(positions))
+        for marker in (
+            "visitLaboratoryGroupOrder",
+            "visit-lab-group",
+            "Unidad sin registrar",
+            'localeCompare(String(right.analyte_name), "es")',
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_visit_trend_curves_are_compact_and_collapsed_by_default(self) -> None:
+        for marker in (
+            "function renderVisitTrends(trends)",
+            'class="visit-trends-disclosure"',
+            "Curvas de tendencia",
+            '? "examen" : "exámenes"',
+            " · desplegar",
+            "no infieren mejoría ni deterioro",
+        ):
+            self.assertIn(marker, self.javascript)
+        disclosure = self.javascript.split('class="visit-trends-disclosure"', 1)[1].split(">", 1)[0]
+        self.assertNotIn(" open", disclosure)
+
+    def test_visit_context_and_plan_use_simple_clinical_labels(self) -> None:
+        for marker in (
+            "visit-context-meta",
+            "Motivo de hospitalización",
+            "Condición al ingreso",
+            "Antecedentes y problemas",
+            "Evaluación clínica de ingreso",
+            "renderVisitObjective",
+            "Plan: ${escapeHtml(item.text)}",
+            "separadas del plan clínico",
+        ):
+            self.assertIn(marker, self.javascript)
+        visit_section = self.javascript.split('id="visit-summary"', 1)[1].split('class="workspace-panel composition-inputs"', 1)[0]
+        self.assertNotIn("Plan humano:", visit_section)
+        self.assertNotIn("Propuesto por usuario", visit_section)
+
+    def test_visit_tasks_prioritize_urgency_and_deadline_without_inference(self) -> None:
+        for marker in (
+            "function renderVisitTasks(items)",
+            "const priorityOrder = { CRITICAL: 0, HIGH: 1, ROUTINE: 2, LOW: 3 }",
+            'class="visit-task-list"',
+            'data-priority=',
+            'data-overdue="true"',
+            "Sin plazo registrado",
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertIn("isTaskOverdue(item)", self.javascript)
+
+    def test_visit_mode_exposes_latest_saved_soap_as_read_only_disclosure(self) -> None:
+        for marker in (
+            "function renderVisitSoap(drafts)",
+            'class="visit-soap-disclosure"',
+            "SOAP más reciente",
+            "Revisado y guardado",
+            "última versión guardada",
+            "Vista de lectura. Edita y guarda el SOAP desde Evolucionar",
+            "visit-soap-sections",
+        ):
+            self.assertIn(marker, self.javascript)
+        disclosure = self.javascript.split('class="visit-soap-disclosure"', 1)[1].split(">", 1)[0]
+        self.assertNotIn(" open", disclosure)
+
+    def test_visit_omits_routine_empty_sections_but_keeps_essential_missing_summary(self) -> None:
+        for marker in (
+            "function renderVisitEssentialMissing",
+            "Información importante pendiente",
+            "Alergias",
+            "Evolución de hoy",
+            "Signos vitales de hoy",
+            "Examen físico de hoy",
+            "Laboratorio actual",
+            'if (current.encounter && !drafts.length) missing.push("SOAP")',
+            'class="visit-essential-missing"',
+            "showMissing = true",
+        ):
+            self.assertIn(marker, self.javascript)
+        current_state = self.javascript.index('renderVisitList(currentComponents, ([type, item]) =>')
+        treatment = self.javascript.index("${currentTreatment}", current_state)
+        laboratory = self.javascript.index("${renderVisitLaboratory(latestLabs)}", treatment)
+        self.assertLess(current_state, treatment)
+        self.assertLess(treatment, laboratory)
+
+    def test_copy_action_requires_explicit_disclosure_and_remains_nonofficial(self) -> None:
+        for marker in (
+            'class="copy-action-disclosure"',
+            "Copiar para ficha hospitalaria",
+            "Copiar texto revisado",
+            "No lo registra en la ficha hospitalaria",
+            'form.querySelectorAll("[data-evolution-copy], [data-evolution-register]")',
+        ):
+            self.assertIn(marker, self.javascript)
+        disclosure = self.javascript.split('class="copy-action-disclosure"', 1)[1].split(">", 1)[0]
+        self.assertNotIn(" open", disclosure)
+
+    def test_visit_separates_regular_medication_from_hospital_treatment(self) -> None:
+        for marker in (
+            "const regularTreatment = [",
+            '["Medicamentos habituales", profile.regularMedications]',
+            '["Antiagregación / anticoagulación", profile.antithromboticTherapy]',
+            "Tratamiento habitual",
+            "visit-regular-treatment",
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_visit_current_treatment_uses_only_explicit_structured_records(self) -> None:
+        for marker in (
+            "function renderVisitCurrentTreatment(treatments, courses)",
+            'item.status === "ACTIVE"',
+            'course.status === "ACTIVE"',
+            "Tratamiento actual",
+            "Antimicrobianos",
+            "course.dayCount ?? course.day_count",
+            "renderVisitCurrentTreatment(composition.hospitalTreatments, composition.antimicrobialCourses)",
+            "course.route",
+            "course.indication",
+            "Solo tratamientos consignados explícitamente en WardOS",
+            "no se deducen del plan",
+            'id="hospital-treatment-create-form"',
+            "data-hospital-treatment-update",
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_adaptive_census_keeps_filters_progressive_and_patient_selection_visible(self) -> None:
+        for marker in (
+            'id="toggle-census-filters"',
+            'aria-controls="census-filters"',
+            'id="census-filters" class="census-filters" role="search" hidden',
+        ):
+            self.assertIn(marker, self.html)
+        for marker in (
+            "toggleCensusFilters",
+            'class="patient-card${state.activeEpisodeId === episode.id ? " is-selected" : ""}"',
+            'role", "tablist"',
+            '"ArrowLeft", "ArrowRight", "Home", "End"',
+            'patient-panel-open',
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_session_expiry_closes_dialogs_and_saved_soap_state_remains_visible(self) -> None:
+        for marker in (
+            'document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close())',
+            'error.code = "SESSION_EXPIRED"',
+            "los datos que ya guardaste se conservan",
+            "SOAP guardado y comprobado sección por sección",
+            'status.classList.add("is-saved")',
+            'button.textContent = "Ocultar historial"',
+            'button.setAttribute("aria-expanded", "false")',
+            'DRAFT_SAVED: "Revisión guardada"',
+            'COMPOSED: "Borrador generado"',
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_i5_client_exposes_since_review_stale_warning_and_nonclinical_handoff(self) -> None:
+        for marker in (
+            "Cambios desde mi última revisión",
+            'id="mark-episode-reviewed"',
+            "Puede haber datos desactualizados",
+            'id="handoff-form"',
+            "El traspaso cambia responsabilidad",
+            "ningún dato clínico fue reiniciado",
+            "expectedResponsibilityVersion",
+        ):
+            self.assertIn(marker, self.javascript)
+
+    def test_i6_client_exposes_print_metrics_and_verified_focus_styles(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            'id="print-census"',
+            "Iniciar preparación",
+            "Terminar preparación",
+            "Pendientes olvidados",
+            "Imprimir hoja de este paciente",
+            "no se registró la exportación",
+            "Sin registrar",
+        ):
+            self.assertIn(marker, self.html + self.javascript)
+        self.assertIn(":focus-visible", styles)
+        self.assertIn("outline: 3px solid var(--blue-700)", styles)
+        self.assertEqual(1, self.html.count('tabindex="-1"'))
+        self.assertIn('id="main-content" class="main-content" tabindex="-1"', self.html)
+
+    def test_i7_client_keeps_evidence_visually_separate_and_exposes_missing_data(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "Evidencia silenciosa · I7",
+            'id="toggle-evidence-library"',
+            'id="evaluate-evidence"',
+            "Datos usados",
+            "Datos ausentes",
+            "No se emite recomendación",
+            "Nunca modifica el plan escrito por el profesional",
+            "committeeStatus",
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertIn(".evidence-workspace", styles)
+        self.assertIn(".evidence-recommendation", styles)
+        self.assertIn(".evidence-withheld", styles)
+
+    def test_patient_workspace_uses_three_clinical_paths_and_collapsed_progressive_disclosure(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            '["admission", "Ingreso clínico", "button--secondary"]',
+            '["evolve", "Evolucionar", "button--primary"]',
+            '["visit", "Visita", "button--secondary"]',
+            'root, "admission", "Ingreso clínico"',
+            'root, "evolve", "Evolucionar"',
+            'root, "visit", "Modo visita"',
+            'root, "more", "Más opciones del paciente"',
+            "openPatientWorkspaces: new Set()",
+            "simplifyPatientWorkspace(elements.patientDialogContent)",
+            'role", "tablist"',
+            "patient-panel-open",
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertNotIn('["soap", "Preparar SOAP"', self.javascript)
+        self.assertNotIn('root, "soap", "Preparar evolución SOAP"', self.javascript)
+        self.assertIn(".patient-primary-actions", styles)
+        self.assertIn("repeat(3, minmax(0, 1fr))", styles)
+        for marker in (
+            "WardOS no está disponible en este momento",
+            "INICIAR_WARDOS.cmd",
+            "function pathologyExamGuide",
+            "Recordatorio contextual, no autocompletado",
+            'class="clinical-form-group"',
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertIn(".clinical-form-group", styles)
+        self.assertIn(".pathology-exam-guide", styles)
+        self.assertIn(".workspace-disclosure", styles)
+        self.assertIn(".workspace-disclosure__content", styles)
+        self.assertNotIn('<details class="workspace-disclosure" open', self.javascript)
+
+    def test_complete_admission_imaging_recovery_and_three_level_priority_are_visible(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "Historia de la enfermedad actual",
+            "Examen físico de ingreso detallado y dirigido",
+            "renderAdmissionProfileForVisit",
+            "Ver ingreso clínico de esta versión",
+            "Borrador guardado automáticamente",
+            "data-imaging-correct",
+            "data-imaging-history",
+            "data-set-episode-priority",
+            'MEDIUM: "Media"',
+        ):
+            self.assertIn(marker, self.javascript)
+        self.assertIn('name="sort"', self.html)
+        self.assertIn(".priority-quick-control", styles)
+        self.assertIn(".admission-form-sections", styles)
+
+
+if __name__ == "__main__":
+    unittest.main()

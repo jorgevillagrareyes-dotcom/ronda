@@ -1,0 +1,561 @@
+from pathlib import Path
+import tempfile
+import sys
+import unittest
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from wardos.database import Database  # noqa: E402
+
+
+class MigrationTests(unittest.TestCase):
+    def test_evolution_edit_recovery_migration_is_reversible_and_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "evolution-edit-recovery.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                rows = connection.execute("SELECT COUNT(*) FROM evolution_edit_buffers").fetchone()[0]
+            self.assertIn("evolution_edit_buffers", tables)
+            self.assertEqual(0, rows)
+
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "014_evolution_edit_recovery.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            self.assertNotIn("evolution_edit_buffers", tables)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            self.assertIn("evolution_edit_buffers", tables)
+
+    def test_round_priority_three_levels_migration_is_reversible(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "round-priority-three-levels.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                schema = connection.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name='round_priorities'"
+                ).fetchone()[0]
+            self.assertIn("'MEDIUM'", schema)
+            self.assertNotIn("'CRITICAL'", schema)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "013_round_priority_three_levels.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                connection.execute(
+                    "DELETE FROM schema_migrations WHERE version = ?",
+                    ("013_round_priority_three_levels.sql",),
+                )
+                schema = connection.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name='round_priorities'"
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertIn("'CRITICAL'", schema)
+            self.assertIn("'ROUTINE'", schema)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                schema = connection.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name='round_priorities'"
+                ).fetchone()[0]
+            self.assertIn("'MEDIUM'", schema)
+
+    def test_imaging_capture_safety_migration_is_reversible_and_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "imaging-capture-safety.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {
+                    row[0]
+                    for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(imaging_records)").fetchall()
+                }
+                drafts = connection.execute("SELECT COUNT(*) FROM imaging_capture_drafts").fetchone()[0]
+            self.assertIn("imaging_capture_drafts", tables)
+            self.assertTrue({"workflow_status", "relevant_finding"} <= columns)
+            self.assertEqual(0, drafts)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "012_imaging_capture_safety.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                connection.execute(
+                    "DELETE FROM schema_migrations WHERE version = ?",
+                    ("012_imaging_capture_safety.sql",),
+                )
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(imaging_records)").fetchall()
+                }
+                tables = {
+                    row[0]
+                    for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("imaging_capture_drafts", tables)
+            self.assertFalse({"workflow_status", "relevant_finding"} & columns)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(imaging_records)").fetchall()
+                }
+            self.assertTrue({"workflow_status", "relevant_finding"} <= columns)
+
+    def test_complete_admission_migration_is_reversible_and_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "complete-admission.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            expected_columns = {
+                "present_illness_history",
+                "allergies_with_reactions",
+                "admission_temperature_c",
+                "admission_physical_exam",
+                "admission_neurologic_status",
+            }
+            with database.connect() as connection:
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(hospital_episodes)").fetchall()
+                }
+                patient_rows = connection.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+            self.assertTrue(expected_columns <= columns)
+            self.assertEqual(0, patient_rows)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "011_complete_admission_history.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                connection.execute(
+                    "DELETE FROM schema_migrations WHERE version = ?",
+                    ("011_complete_admission_history.sql",),
+                )
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(hospital_episodes)").fetchall()
+                }
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertFalse(expected_columns & columns)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                columns = {
+                    row[1]
+                    for row in connection.execute("PRAGMA table_info(hospital_episodes)").fetchall()
+                }
+            self.assertTrue(expected_columns <= columns)
+
+    def test_lab_entry_preferences_migration_is_reversible_and_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "lab-preferences.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                exists = connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='user_analyte_preferences'"
+                ).fetchone()[0]
+                rows = connection.execute("SELECT COUNT(*) FROM user_analyte_preferences").fetchone()[0]
+            self.assertEqual(1, exists)
+            self.assertEqual(0, rows)
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "010_lab_entry_preferences.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                exists = connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='user_analyte_preferences'"
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(0, exists)
+            self.assertEqual("ok", integrity)
+
+    def test_i1_migration_applies_from_zero_and_has_tested_rollback(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+            self.assertIn("episode_revisions", tables)
+            self.assertIn("episode_intake_items", tables)
+            self.assertIn("episode_state_transitions", tables)
+
+            rollback = (
+                PROJECT_ROOT
+                / "migrations"
+                / "rollback"
+                / "002_i1_episode_lifecycle.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+            with database.connect() as connection:
+                remaining = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+            self.assertNotIn("episode_revisions", remaining)
+            self.assertNotIn("episode_intake_items", remaining)
+            self.assertNotIn("episode_state_transitions", remaining)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                reapplied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
+                    ("002_i1_episode_lifecycle.sql",),
+                ).fetchone()[0]
+            self.assertEqual(1, reapplied)
+
+    def test_i2_migration_applies_rolls_back_and_reapplies_on_synthetic_database(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i2-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+                task_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(clinical_tasks)").fetchall()
+                }
+                objective_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(daily_objectives)").fetchall()
+                }
+            self.assertEqual("ok", integrity)
+            self.assertIn("clinical_problems", tables)
+            self.assertIn("daily_objectives", tables)
+            self.assertIn("human_plan_entries", tables)
+            self.assertIn("clinical_tasks", tables)
+            self.assertIn("consultation_task_details", tables)
+            self.assertIn("closure_note", task_columns)
+            self.assertNotIn("close_evidence", task_columns)
+            self.assertFalse({"executor_label", "reevaluate_when", "close_criterion"} & task_columns)
+            self.assertNotIn("horizon", objective_columns)
+
+            i6_rollback = (PROJECT_ROOT / "migrations" / "rollback" / "008_i6_contingency_metrics.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i6_rollback)
+            i5_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "007_i5_continuity.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i5_rollback)
+
+            i4_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "006_i4_visit_evolution.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i4_rollback)
+
+            i3_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "005_i3_clinical_encounters_labs.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i3_rollback)
+
+            simplification_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "004_simplify_task_model.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(simplification_rollback)
+                restored_task_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(clinical_tasks)").fetchall()
+                }
+                restored_objective_columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(daily_objectives)").fetchall()
+                }
+            self.assertIn("close_evidence", restored_task_columns)
+            self.assertTrue({"executor_label", "reevaluate_when", "close_criterion"} <= restored_task_columns)
+            self.assertIn("horizon", restored_objective_columns)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "003_i2_management.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+            with database.connect() as connection:
+                remaining = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                transition_table = connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'episode_state_transitions'"
+                ).fetchone()[0]
+            self.assertNotIn("clinical_tasks", remaining)
+            self.assertNotIn("clinical_problems", remaining)
+            self.assertEqual(1, transition_table)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                reapplied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
+                    ("003_i2_management.sql",),
+                ).fetchone()[0]
+                simplification_reapplied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
+                    ("004_simplify_task_model.sql",),
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(1, reapplied)
+            self.assertEqual(1, simplification_reapplied)
+            self.assertEqual("ok", integrity)
+
+    def test_i3_migration_has_catalogs_tested_rollback_and_reapplication(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i3-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                analytes = connection.execute("SELECT COUNT(*) FROM analyte_catalog").fetchone()[0]
+                panels = connection.execute("SELECT COUNT(*) FROM lab_panel_templates").fetchone()[0]
+                patient_rows = connection.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+            for table in (
+                "clinical_encounters",
+                "clinical_encounter_components",
+                "clinical_devices",
+                "lab_results",
+                "lab_panel_drafts",
+                "lab_text_extraction_drafts",
+            ):
+                self.assertIn(table, tables)
+            self.assertGreaterEqual(analytes, 20)
+            self.assertGreaterEqual(panels, 5)
+            self.assertEqual(0, patient_rows)
+
+            i6_rollback = (PROJECT_ROOT / "migrations" / "rollback" / "008_i6_contingency_metrics.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i6_rollback)
+            i5_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "007_i5_continuity.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i5_rollback)
+
+            i4_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "006_i4_visit_evolution.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i4_rollback)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "005_i3_clinical_encounters_labs.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                remaining = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    ).fetchall()
+                }
+                capability_count = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM team_memberships tm, json_each(tm.capabilities_json)
+                    WHERE value IN ('clinical:read','encounter:write','lab:write')
+                    """
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("clinical_encounters", remaining)
+            self.assertNotIn("lab_results", remaining)
+            self.assertEqual(0, capability_count)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                reapplied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
+                    ("005_i3_clinical_encounters_labs.sql",),
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(1, reapplied)
+            self.assertEqual("ok", integrity)
+
+    def test_i4_migration_rolls_back_and_reapplies_without_patient_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i4-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            expected_tables = {
+                "antimicrobial_courses",
+                "imaging_records",
+                "evolution_drafts",
+                "evolution_copy_events",
+            }
+            with database.connect() as connection:
+                tables = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()}
+                patient_rows = connection.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+            self.assertTrue(expected_tables <= tables)
+            self.assertEqual(0, patient_rows)
+
+            i6_rollback = (PROJECT_ROOT / "migrations" / "rollback" / "008_i6_contingency_metrics.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i6_rollback)
+            i5_rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "007_i5_continuity.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i5_rollback)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "006_i4_visit_evolution.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                remaining = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()}
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertFalse(expected_tables & remaining)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '006_i4_visit_evolution.sql'"
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(1, applied)
+            self.assertEqual("ok", integrity)
+
+    def test_i5_migration_rolls_back_and_reapplies_without_clinical_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i5-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            expected = {"episode_user_reviews", "episode_handoffs"}
+            with database.connect() as connection:
+                tables = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()}
+                columns = {row[1] for row in connection.execute(
+                    "PRAGMA table_info(hospital_episodes)"
+                ).fetchall()}
+            self.assertTrue(expected <= tables)
+            self.assertTrue({"responsible_user_id", "responsibility_version"} <= columns)
+
+            i6_rollback = (PROJECT_ROOT / "migrations" / "rollback" / "008_i6_contingency_metrics.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(i6_rollback)
+
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "007_i5_continuity.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                remaining = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()}
+                columns = {row[1] for row in connection.execute(
+                    "PRAGMA table_info(hospital_episodes)"
+                ).fetchall()}
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertFalse(expected & remaining)
+            self.assertFalse({"responsible_user_id", "responsibility_version"} & columns)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '007_i5_continuity.sql'"
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(1, applied)
+            self.assertEqual("ok", integrity)
+
+    def test_i6_metrics_migration_is_reversible_and_contains_no_patient_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i6-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                exists = connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workflow_metric_events'"
+                ).fetchone()[0]
+                rows = connection.execute("SELECT COUNT(*) FROM workflow_metric_events").fetchone()[0]
+            self.assertEqual(1, exists)
+            self.assertEqual(0, rows)
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "008_i6_contingency_metrics.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                exists = connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='workflow_metric_events'"
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(0, exists)
+            self.assertEqual("ok", integrity)
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version='008_i6_contingency_metrics.sql'"
+                ).fetchone()[0]
+            self.assertEqual(1, applied)
+
+    def test_i7_evidence_migration_is_versioned_reversible_and_empty_of_patient_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "i7-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                entries = connection.execute("SELECT COUNT(*) FROM evidence_library_entries").fetchone()[0]
+                evaluations = connection.execute("SELECT COUNT(*) FROM clinical_suggestion_evaluations").fetchone()[0]
+                entry = connection.execute(
+                    "SELECT card_version, card_revision_date, committee_status, content_sha256 FROM evidence_library_entries"
+                ).fetchone()
+            self.assertEqual(1, entries)
+            self.assertEqual(0, evaluations)
+            self.assertEqual("0.3", entry["card_version"])
+            self.assertEqual("2026-08-09", entry["card_revision_date"])
+            self.assertEqual("DRAFT", entry["committee_status"])
+            self.assertEqual(64, len(entry["content_sha256"]))
+
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "009_i7_silent_evidence.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                tables = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                capability_count = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM team_memberships tm, json_each(tm.capabilities_json)
+                    WHERE value IN ('evidence:read','evidence:evaluate','evidence:configure')
+                    """
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("evidence_library_entries", tables)
+            self.assertNotIn("clinical_suggestion_evaluations", tables)
+            self.assertEqual(0, capability_count)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version='009_i7_silent_evidence.sql'"
+                ).fetchone()[0]
+            self.assertEqual(1, applied)
+
+
+if __name__ == "__main__":
+    unittest.main()

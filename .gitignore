@@ -1,0 +1,23 @@
+# WardOS: la bóveda y el código son fuente; datos ejecutables y secretos no.
+*.sqlite3
+*.sqlite3-*
+*.zip
+*.log
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.coverage
+playwright-report/
+test-results/
+
+# Estado local de Obsidian que cambia por ventana/dispositivo.
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache/
+.obsidian/plugins/
+.obsidian/themes/
+
+# Respaldos binarios locales; conservar sus manifiestos Markdown.
+application/backups/*.sqlite3
+application/backups/*.zip

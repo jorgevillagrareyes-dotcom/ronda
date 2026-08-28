@@ -1,0 +1,1570 @@
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+import hashlib
+import json
+import sqlite3
+from typing import Any
+
+from .audit import append_audit_event
+from .clinical import get_clinical_bundle
+from .repository import ConflictError, _new_id, get_episode, utc_iso
+from .security import SessionPrincipal
+
+
+EVOLUTION_FORMATS = frozenset({"BRIEF", "VISIT", "COMPLETE"})
+EVOLUTION_STATUSES = frozenset({"DRAFT", "REGISTERED_INTERNAL", "COPIED", "CORRECTED"})
+IMAGING_STATUSES = frozenset({"AVAILABLE", "REVIEWED", "INCORPORATED"})
+IMAGING_WORKFLOW_STATUSES = frozenset({"PENDING", "PERFORMED", "RESULT_AVAILABLE"})
+IMAGING_TRANSITIONS = {
+    "AVAILABLE": frozenset({"REVIEWED"}),
+    "REVIEWED": frozenset({"INCORPORATED"}),
+    "INCORPORATED": frozenset(),
+}
+COURSE_STATUSES = frozenset({"ACTIVE", "COMPLETED", "CANCELLED"})
+TREATMENT_STATUSES = frozenset({"ACTIVE", "COMPLETED", "CANCELLED"})
+SOAP_SECTIONS = ("S", "O", "A", "P")
+
+
+def _text(value: Any, label: str, *, minimum: int = 0, maximum: int = 4000) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{label} debe ser texto")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) < minimum or len(cleaned) > maximum:
+        raise ValueError(f"{label} debe tener entre {minimum} y {maximum} caracteres")
+    return cleaned
+
+
+def _expected(payload: dict[str, Any]) -> int:
+    value = payload.get("expectedVersion")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("Debes indicar una versión vigente")
+    return value
+
+
+def _episode_or_raise(
+    connection: sqlite3.Connection, principal: SessionPrincipal, episode_id: str
+) -> dict[str, Any]:
+    episode = get_episode(connection, principal, episode_id)
+    if not episode:
+        raise LookupError("Episodio no encontrado")
+    return episode
+
+
+def _iso_datetime(value: Any, label: str, *, required: bool = False) -> str | None:
+    if value in {None, ""}:
+        if required:
+            raise ValueError(f"{label} es obligatorio")
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{label} no es válida")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{label} no es válida") from exc
+    return parsed.isoformat(timespec="seconds")
+
+
+def _boolean(value: Any, label: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value in {0, 1}:
+        return bool(value)
+    raise ValueError(f"{label} debe ser verdadero o falso")
+
+
+def _imaging_workflow_status(value: Any) -> str:
+    status = str(value or "PENDING").strip().upper()
+    if status not in IMAGING_WORKFLOW_STATUSES:
+        raise ValueError("El estado del estudio o procedimiento no es válido")
+    return status
+
+
+def _course_row(
+    connection: sqlite3.Connection, principal: SessionPrincipal, course_id: str
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT ac.*, creator.display_name AS created_by_name,
+               updater.display_name AS updated_by_name
+        FROM antimicrobial_courses ac
+        JOIN team_memberships tm ON tm.team_id = ac.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users creator ON creator.id = ac.created_by
+        JOIN users updater ON updater.id = ac.updated_by
+        WHERE ac.id = ? AND ac.team_id = ?
+        """,
+        (principal.user_id, course_id, principal.team_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _treatment_row(
+    connection: sqlite3.Connection, principal: SessionPrincipal, treatment_id: str
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT ht.*, creator.display_name AS created_by_name,
+               updater.display_name AS updated_by_name
+        FROM hospital_treatments ht
+        JOIN team_memberships tm ON tm.team_id = ht.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users creator ON creator.id = ht.created_by
+        JOIN users updater ON updater.id = ht.updated_by
+        WHERE ht.id = ? AND ht.team_id = ?
+        """,
+        (principal.user_id, treatment_id, principal.team_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _treatment_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    treatment: dict[str, Any],
+    reason: str,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO hospital_treatment_revisions(
+            id, treatment_id, episode_id, team_id, version, change_reason,
+            snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), treatment["id"], treatment["episode_id"], principal.team_id,
+            treatment["version"], reason,
+            json.dumps(treatment, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def create_hospital_treatment(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    name = _text(payload.get("name"), "El tratamiento", minimum=1, maximum=200) or ""
+    started_at = _iso_datetime(payload.get("startedAt"), "El inicio")
+    treatment_id = _new_id()
+    now = utc_iso()
+    connection.execute(
+        """
+        INSERT INTO hospital_treatments(
+            id, episode_id, team_id, name, dose, route, frequency, indication,
+            started_at, created_by, updated_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            treatment_id, episode_id, principal.team_id, name,
+            _text(payload.get("dose"), "La dosis", maximum=120),
+            _text(payload.get("route"), "La vía", maximum=80),
+            _text(payload.get("frequency"), "La frecuencia", maximum=120),
+            _text(payload.get("indication"), "La indicación", maximum=500),
+            started_at, principal.user_id, principal.user_id, now, now,
+        ),
+    )
+    treatment = _treatment_row(connection, principal, treatment_id)
+    assert treatment is not None
+    _treatment_revision(connection, principal, treatment, "Tratamiento hospitalario registrado por el usuario", now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="HOSPITAL_TREATMENT_CREATED", entity_type="HospitalTreatment",
+        entity_id=treatment_id, request_id=request_id, after=treatment,
+    )
+    return treatment
+
+
+def update_hospital_treatment(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    treatment_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _treatment_row(connection, principal, treatment_id)
+    if not current:
+        raise LookupError("Tratamiento hospitalario no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El tratamiento cambió en otra sesión")
+    reason = _text(payload.get("changeReason"), "El motivo", minimum=3, maximum=500) or "Estado actualizado por el usuario"
+    status = str(payload.get("status", current["status"])).upper()
+    if status not in TREATMENT_STATUSES:
+        raise ValueError("El estado del tratamiento no es válido")
+    ended_at = _iso_datetime(payload.get("endedAt"), "El término") if "endedAt" in payload else current["ended_at"]
+    if status == "COMPLETED" and not ended_at:
+        ended_at = utc_iso()
+    if ended_at and current["started_at"] and ended_at < current["started_at"]:
+        raise ValueError("El término no puede preceder al inicio")
+    before = dict(current)
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE hospital_treatments
+        SET status = ?, ended_at = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (status, ended_at, principal.user_id, now, treatment_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El tratamiento fue modificado en otra sesión")
+    updated = _treatment_row(connection, principal, treatment_id)
+    assert updated is not None
+    _treatment_revision(connection, principal, updated, reason, now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="HOSPITAL_TREATMENT_UPDATED", entity_type="HospitalTreatment",
+        entity_id=treatment_id, request_id=request_id, before=before, after=updated,
+        metadata={"changeReason": reason},
+    )
+    return updated
+
+
+def _course_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    course: dict[str, Any],
+    reason: str,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO antimicrobial_course_revisions(
+            id, course_id, episode_id, team_id, version, change_reason,
+            snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), course["id"], course["episode_id"], principal.team_id,
+            course["version"], reason,
+            json.dumps(course, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def create_antimicrobial_course(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    agent = _text(payload.get("agentName"), "El antimicrobiano", minimum=1, maximum=160) or ""
+    started_at = _iso_datetime(payload.get("startedAt"), "El inicio", required=True) or ""
+    course_id = _new_id()
+    now = utc_iso()
+    connection.execute(
+        """
+        INSERT INTO antimicrobial_courses(
+            id, episode_id, team_id, agent_name, route, indication, started_at,
+            created_by, updated_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            course_id, episode_id, principal.team_id, agent,
+            _text(payload.get("route"), "La vía", maximum=80),
+            _text(payload.get("indication"), "La indicación", maximum=500),
+            started_at, principal.user_id, principal.user_id, now, now,
+        ),
+    )
+    course = _course_row(connection, principal, course_id)
+    assert course is not None
+    _course_revision(connection, principal, course, "Curso antimicrobiano registrado por el usuario", now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="ANTIMICROBIAL_COURSE_CREATED", entity_type="AntimicrobialCourse",
+        entity_id=course_id, request_id=request_id, after=course,
+    )
+    return course
+
+
+def update_antimicrobial_course(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    course_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _course_row(connection, principal, course_id)
+    if not current:
+        raise LookupError("Curso antimicrobiano no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El curso antimicrobiano cambió en otra sesión")
+    reason = _text(payload.get("changeReason"), "El motivo", minimum=3, maximum=500) or ""
+    status = str(payload.get("status", current["status"])).upper()
+    if status not in COURSE_STATUSES:
+        raise ValueError("El estado del curso no es válido")
+    ended_at = _iso_datetime(payload.get("endedAt"), "El término") if "endedAt" in payload else current["ended_at"]
+    if status == "COMPLETED" and not ended_at:
+        raise ValueError("Un curso completado requiere fecha de término")
+    if ended_at and ended_at < current["started_at"]:
+        raise ValueError("El término no puede preceder al inicio")
+    before = dict(current)
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE antimicrobial_courses
+        SET status = ?, ended_at = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (status, ended_at, principal.user_id, now, course_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El curso antimicrobiano fue modificado en otra sesión")
+    updated = _course_row(connection, principal, course_id)
+    assert updated is not None
+    _course_revision(connection, principal, updated, reason, now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="ANTIMICROBIAL_COURSE_UPDATED", entity_type="AntimicrobialCourse",
+        entity_id=course_id, request_id=request_id, before=before, after=updated,
+        metadata={"changeReason": reason},
+    )
+    return updated
+
+
+def _imaging_row(
+    connection: sqlite3.Connection, principal: SessionPrincipal, imaging_id: str
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT ir.*, author.display_name AS author_name, updater.display_name AS updated_by_name
+        FROM imaging_records ir
+        JOIN team_memberships tm ON tm.team_id = ir.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users author ON author.id = ir.author_user_id
+        JOIN users updater ON updater.id = ir.updated_by
+        WHERE ir.id = ? AND ir.team_id = ?
+        """,
+        (principal.user_id, imaging_id, principal.team_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _imaging_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    imaging: dict[str, Any],
+    *, kind: str,
+    reason: str,
+    previous_version: int | None,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO imaging_record_revisions(
+            id, imaging_record_id, episode_id, team_id, version, previous_version,
+            change_kind, change_reason, snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), imaging["id"], imaging["episode_id"], principal.team_id,
+            imaging["version"], previous_version, kind, reason,
+            json.dumps(imaging, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def _imaging_draft_content(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "studyType": _text(payload.get("studyType"), "El tipo", maximum=160),
+        "studyDatetime": _iso_datetime(payload.get("studyDatetime"), "La fecha"),
+        "workflowStatus": _imaging_workflow_status(payload.get("workflowStatus")),
+        "resultText": _text(payload.get("resultText"), "El resultado", maximum=12000),
+        "relevantFinding": _boolean(payload.get("relevantFinding", False), "El hallazgo relevante"),
+    }
+
+
+def _imaging_draft_row(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT * FROM imaging_capture_drafts
+        WHERE episode_id = ? AND team_id = ? AND user_id = ?
+        """,
+        (episode_id, principal.team_id, principal.user_id),
+    ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    item["content"] = json.loads(item.pop("content_json"))
+    return item
+
+
+def save_imaging_capture_draft(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    expected = payload.get("expectedVersion", 0)
+    if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
+        raise ValueError("La versión del borrador no es válida")
+    current = _imaging_draft_row(connection, principal, episode_id)
+    current_version = current["version"] if current else 0
+    if current_version != expected:
+        raise ConflictError("El borrador de estudio cambió en otra sesión")
+    content = _imaging_draft_content(payload)
+    now = utc_iso()
+    if current:
+        cursor = connection.execute(
+            """
+            UPDATE imaging_capture_drafts
+            SET content_json = ?, updated_at = ?, version = version + 1
+            WHERE id = ? AND team_id = ? AND user_id = ? AND version = ?
+            """,
+            (
+                json.dumps(content, ensure_ascii=False, separators=(",", ":")),
+                now, current["id"], principal.team_id, principal.user_id, expected,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise ConflictError("El borrador de estudio cambió en otra sesión")
+    else:
+        connection.execute(
+            """
+            INSERT INTO imaging_capture_drafts(
+                id, episode_id, team_id, user_id, content_json,
+                created_at, updated_at, version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (
+                _new_id(), episode_id, principal.team_id, principal.user_id,
+                json.dumps(content, ensure_ascii=False, separators=(",", ":")),
+                now, now,
+            ),
+        )
+    saved = _imaging_draft_row(connection, principal, episode_id)
+    assert saved is not None
+    return saved
+
+
+def discard_imaging_capture_draft(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+) -> None:
+    _episode_or_raise(connection, principal, episode_id)
+    connection.execute(
+        "DELETE FROM imaging_capture_drafts WHERE episode_id = ? AND team_id = ? AND user_id = ?",
+        (episode_id, principal.team_id, principal.user_id),
+    )
+
+
+def create_imaging_record(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    study_type = _text(payload.get("studyType"), "El tipo de estudio", minimum=1, maximum=160) or ""
+    result_text = _text(
+        payload.get("resultText", payload.get("reportText")),
+        "El resultado",
+        maximum=12000,
+    )
+    workflow_status = _imaging_workflow_status(
+        payload.get("workflowStatus", "RESULT_AVAILABLE" if result_text else "PENDING")
+    )
+    if workflow_status == "RESULT_AVAILABLE" and not result_text:
+        raise ValueError("Un resultado disponible requiere registrar su texto")
+    relevant_finding = _boolean(payload.get("relevantFinding", False), "El hallazgo relevante")
+    imaging_id = _new_id()
+    now = utc_iso()
+    connection.execute(
+        """
+        INSERT INTO imaging_records(
+            id, episode_id, team_id, study_type, body_region, study_datetime,
+            source_reference, report_text, human_summary, author_user_id,
+            updated_by, created_at, updated_at, workflow_status, relevant_finding
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            imaging_id, episode_id, principal.team_id, study_type,
+            _text(payload.get("bodyRegion"), "La región", maximum=160),
+            _iso_datetime(payload.get("studyDatetime"), "La fecha del estudio"),
+            _text(payload.get("sourceReference"), "La referencia", maximum=500),
+            result_text,
+            _text(payload.get("humanSummary"), "La síntesis humana", maximum=4000),
+            principal.user_id, principal.user_id, now, now,
+            workflow_status, int(relevant_finding),
+        ),
+    )
+    connection.execute(
+        "DELETE FROM imaging_capture_drafts WHERE episode_id = ? AND team_id = ? AND user_id = ?",
+        (episode_id, principal.team_id, principal.user_id),
+    )
+    imaging = _imaging_row(connection, principal, imaging_id)
+    assert imaging is not None
+    reason = "Estudio o procedimiento confirmado por el usuario"
+    _imaging_revision(connection, principal, imaging, kind="CREATED", reason=reason, previous_version=None, now=now)
+    connection.execute(
+        """
+        INSERT INTO imaging_state_transitions(
+            id, imaging_record_id, episode_id, team_id, from_status, to_status,
+            reason, actor_user_id, occurred_at, version_before, version_after
+        ) VALUES (?, ?, ?, ?, NULL, 'AVAILABLE', ?, ?, ?, 0, 1)
+        """,
+        (_new_id(), imaging_id, episode_id, principal.team_id, reason, principal.user_id, now),
+    )
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="IMAGING_RECORD_CREATED", entity_type="ImagingRecord", entity_id=imaging_id,
+        request_id=request_id, after=imaging,
+    )
+    return imaging
+
+
+def correct_imaging_record(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    imaging_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _imaging_row(connection, principal, imaging_id)
+    if not current:
+        raise LookupError("Registro de imagen no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El registro de imagen cambió en otra sesión")
+    reason = _text(payload.get("correctionReason"), "El motivo de corrección", minimum=3, maximum=500) or "Corrección confirmada por el usuario"
+    before = dict(current)
+    now = utc_iso()
+    study_type = (
+        _text(payload.get("studyType"), "El tipo de estudio", minimum=1, maximum=160)
+        if "studyType" in payload else current["study_type"]
+    ) or ""
+    result_text = (
+        _text(payload.get("resultText"), "El resultado", maximum=12000)
+        if "resultText" in payload else current["report_text"]
+    )
+    workflow_status = (
+        _imaging_workflow_status(payload.get("workflowStatus"))
+        if "workflowStatus" in payload else current["workflow_status"]
+    )
+    if workflow_status == "RESULT_AVAILABLE" and not result_text:
+        raise ValueError("Un resultado disponible requiere registrar su texto")
+    relevant_finding = (
+        _boolean(payload.get("relevantFinding"), "El hallazgo relevante")
+        if "relevantFinding" in payload else bool(current["relevant_finding"])
+    )
+    values = {
+        "bodyRegion": _text(payload.get("bodyRegion"), "La región", maximum=160) if "bodyRegion" in payload else current["body_region"],
+        "studyDatetime": _iso_datetime(payload.get("studyDatetime"), "La fecha del estudio") if "studyDatetime" in payload else current["study_datetime"],
+        "sourceReference": _text(payload.get("sourceReference"), "La referencia", maximum=500) if "sourceReference" in payload else current["source_reference"],
+        "reportText": result_text,
+        "humanSummary": _text(payload.get("humanSummary"), "La síntesis humana", maximum=4000) if "humanSummary" in payload else current["human_summary"],
+    }
+    cursor = connection.execute(
+        """
+        UPDATE imaging_records
+        SET study_type = ?, body_region = ?, study_datetime = ?, source_reference = ?, report_text = ?,
+            human_summary = ?, workflow_status = ?, relevant_finding = ?,
+            correction_reason = ?, corrects_version = ?, updated_by = ?,
+            updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (
+            study_type, values["bodyRegion"], values["studyDatetime"], values["sourceReference"],
+            values["reportText"], values["humanSummary"], workflow_status,
+            int(relevant_finding), reason, expected,
+            principal.user_id, now, imaging_id, principal.team_id, expected,
+        ),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El registro de imagen fue modificado en otra sesión")
+    updated = _imaging_row(connection, principal, imaging_id)
+    assert updated is not None
+    _imaging_revision(connection, principal, updated, kind="CORRECTED", reason=reason, previous_version=expected, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="IMAGING_RECORD_CORRECTED", entity_type="ImagingRecord", entity_id=imaging_id,
+        request_id=request_id, before=before, after=updated, metadata={"correctionReason": reason},
+    )
+    return updated
+
+
+def get_imaging_history(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    imaging_id: str,
+) -> dict[str, Any]:
+    item = _imaging_row(connection, principal, imaging_id)
+    if not item:
+        raise LookupError("Registro de estudio o procedimiento no encontrado")
+    revisions = []
+    for row in connection.execute(
+        """
+        SELECT irr.*, u.display_name AS actor_name
+        FROM imaging_record_revisions irr
+        JOIN users u ON u.id = irr.changed_by
+        WHERE irr.imaging_record_id = ? AND irr.team_id = ?
+        ORDER BY irr.version DESC
+        """,
+        (imaging_id, principal.team_id),
+    ).fetchall():
+        revision = dict(row)
+        revision["snapshot"] = json.loads(revision.pop("snapshot_json"))
+        revisions.append(revision)
+    return {"item": item, "revisions": revisions}
+
+
+def transition_imaging_record(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    imaging_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _imaging_row(connection, principal, imaging_id)
+    if not current:
+        raise LookupError("Registro de imagen no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El registro de imagen cambió en otra sesión")
+    target = str(payload.get("targetStatus", "")).upper()
+    if target not in IMAGING_TRANSITIONS[current["status"]]:
+        raise ValueError("La transición de imagen no es válida")
+    reason = _text(payload.get("reason"), "El motivo", minimum=3, maximum=500) or ""
+    before = dict(current)
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE imaging_records SET status = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (target, principal.user_id, now, imaging_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El registro de imagen fue modificado en otra sesión")
+    updated = _imaging_row(connection, principal, imaging_id)
+    assert updated is not None
+    _imaging_revision(connection, principal, updated, kind="TRANSITIONED", reason=reason, previous_version=expected, now=now)
+    connection.execute(
+        """
+        INSERT INTO imaging_state_transitions(
+            id, imaging_record_id, episode_id, team_id, from_status, to_status,
+            reason, actor_user_id, occurred_at, version_before, version_after
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (_new_id(), imaging_id, current["episode_id"], principal.team_id, current["status"], target, reason, principal.user_id, now, expected, updated["version"]),
+    )
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="IMAGING_STATUS_CHANGED", entity_type="ImagingRecord", entity_id=imaging_id,
+        request_id=request_id, before=before, after=updated, metadata={"reason": reason},
+    )
+    return updated
+
+
+def _course_days(course: dict[str, Any]) -> int:
+    start = datetime.fromisoformat(course["started_at"].replace("Z", "+00:00")).date()
+    if course.get("ended_at"):
+        end = datetime.fromisoformat(course["ended_at"].replace("Z", "+00:00")).date()
+    else:
+        end = datetime.now(timezone.utc).date()
+    return max(1, (end - start).days + 1)
+
+
+def _latest_subjective(encounter: dict[str, Any]) -> str | None:
+    component = encounter.get("components", {}).get("SUBJECTIVE")
+    if not component or component.get("data_state") != "RECORDED":
+        return None
+    narrative = component.get("content", {}).get("narrative", {})
+    value = narrative.get("value") if isinstance(narrative, dict) else None
+    return str(value).strip() if value not in {None, ""} else None
+
+
+def _recorded_component_values(encounter: dict[str, Any], component_type: str) -> list[str]:
+    component = encounter.get("components", {}).get(component_type)
+    if not component or component.get("data_state") != "RECORDED":
+        return []
+    values: list[str] = []
+
+    def collect(value: Any) -> None:
+        if isinstance(value, dict):
+            if value.get("state") == "RECORDED" and value.get("value") not in (None, ""):
+                values.append(str(value["value"]).strip())
+                return
+            for nested in value.values():
+                collect(nested)
+        elif isinstance(value, list):
+            for nested in value:
+                collect(nested)
+
+    collect(component.get("content", {}))
+    return [value for value in values if value]
+
+
+def _visit_summary(
+    episode: dict[str, Any],
+    management: dict[str, Any],
+    clinical: dict[str, Any],
+    courses: list[dict[str, Any]],
+    imaging: list[dict[str, Any]],
+) -> dict[str, Any]:
+    confirmed = [item for item in clinical["encounters"] if item["status"] in {"CONFIRMED", "CORRECTED"}]
+    problems = management["problems"]
+    active_tasks = [item for item in management["tasks"] if item["status"] in {"DRAFT", "PENDING", "IN_PROGRESS", "WAITING"}]
+    objectives = [item for item in management["objectives"] if item["state"] in {"PROPOSED", "ACTIVE"}]
+    lab_latest: dict[str, dict[str, Any]] = {}
+    for result in clinical["results"]:
+        lab_latest.setdefault(result["analyte_id"], result)
+    trajectory = []
+    daily_confirmed = [item for item in confirmed if item["encounter_type"] != "ADMISSION"]
+    for encounter in reversed(daily_confirmed[:14]):
+        trajectory.append({
+            "encounterId": encounter["id"],
+            "type": encounter["encounter_type"],
+            "periodStart": encounter["period_start"],
+            "periodEnd": encounter["period_end"],
+            "author": encounter["author_name"],
+            "subjective": _latest_subjective(encounter),
+            "physicalExam": _recorded_component_values(encounter, "PHYSICAL_EXAM")[:4],
+            "physicalExamState": encounter.get("components", {}).get("PHYSICAL_EXAM", {}).get("data_state", "MISSING"),
+        })
+    course_items = [{
+        "id": item["id"], "agentName": item["agent_name"], "status": item["status"],
+        "startedAt": item["started_at"], "endedAt": item["ended_at"], "dayCount": _course_days(item),
+        "route": item["route"], "indication": item["indication"],
+    } for item in courses if item["status"] != "CANCELLED"]
+    admission_encounter = next(
+        (item for item in reversed(confirmed) if item["encounter_type"] == "ADMISSION"),
+        None,
+    )
+    latest_encounter = confirmed[0] if confirmed else None
+    plans = management["plans"]
+    summary = {
+        "identificationAndTime": {
+            "displayAlias": episode["display_alias"], "ageYears": episode["age_years"],
+            "hospitalDays": episode["hospital_days"], "antimicrobialCourses": course_items,
+            "antibioticDaysState": "RECORDED" if course_items else "MISSING",
+        },
+        "clinicalContext": {
+            "basePathologies": [item for item in problems if item["problem_type"] == "COMORBIDITY"],
+            "hospitalizationProblems": [item for item in problems if item["problem_type"] != "COMORBIDITY"],
+            "reasonForAdmission": episode["reason_for_admission"],
+            "carePathway": episode["care_pathway"],
+            "admissionDate": episode["admission_date"],
+        },
+        "historyAndTrajectory": {
+            "admissionContext": episode["reason_for_admission"], "encounters": trajectory,
+            "admissionEncounter": admission_encounter,
+            "state": "RECORDED" if trajectory or admission_encounter else "MISSING",
+        },
+        "currentState": {
+            "encounter": latest_encounter,
+            "laboratory": list(lab_latest.values()),
+            "trends": clinical["trends"],
+            "imaging": imaging,
+            "state": "RECORDED" if latest_encounter or lab_latest or imaging else "MISSING",
+            "automaticClinicalAssessment": None,
+        },
+        "resultsAndTrends": {
+            "laboratory": list(lab_latest.values()), "trends": clinical["trends"],
+            "imaging": imaging, "state": "RECORDED" if lab_latest or imaging else "MISSING",
+            "automaticClinicalAssessment": None,
+        },
+        "action": {
+            "openTasks": active_tasks, "activeObjectives": objectives,
+            "humanPlans": plans,
+            "consultations": [item for item in active_tasks if item["task_type"] == "CONSULTATION"],
+            "suggestions": {"state": "DISABLED", "items": []},
+        },
+    }
+    summary["briefPresentation"] = [
+        f"{episode['display_alias']} · {episode['age_years'] if episode['age_years'] is not None else 'Edad sin registrar'} · {episode['hospital_days'] if episode['hospital_days'] is not None else 'Días hospitalizado sin registrar'}.",
+        episode["reason_for_admission"] or "Causa de hospitalización: Sin registrar.",
+        f"{len(trajectory)} encuentros confirmados · {len(lab_latest)} laboratorios actuales · {len(imaging)} imágenes registradas.",
+        f"{len(active_tasks)} pendientes abiertos · {len(objectives)} objetivos activos.",
+    ]
+    return summary
+
+
+def _encounter_with_components(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    encounter_id: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT ce.*, u.display_name AS author_name
+        FROM clinical_encounters ce
+        JOIN users u ON u.id = ce.author_user_id
+        JOIN team_memberships tm ON tm.team_id = ce.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        WHERE ce.id = ? AND ce.team_id = ?
+        """,
+        (principal.user_id, encounter_id, principal.team_id),
+    ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    item["components"] = {}
+    for component in connection.execute(
+        "SELECT * FROM clinical_encounter_components WHERE encounter_id = ? AND team_id = ?",
+        (encounter_id, principal.team_id),
+    ).fetchall():
+        value = dict(component)
+        value["content"] = json.loads(value.pop("content_json"))
+        item["components"][value["component_type"]] = value
+    return item
+
+
+def _source_ref(entity_type: str, item: dict[str, Any]) -> dict[str, Any]:
+    return {"entityType": entity_type, "id": item["id"], "version": item.get("version", 1)}
+
+
+def _compose_content(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    encounter: dict[str, Any],
+    format_name: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    sentences: dict[str, list[dict[str, Any]]] = {section: [] for section in SOAP_SECTIONS}
+    warnings: list[dict[str, Any]] = []
+    sources: dict[str, Any] = {}
+
+    def add(section: str, text: str, refs: list[dict[str, Any]], snapshots: list[tuple[str, dict[str, Any]]]) -> None:
+        if not text.strip() or not refs:
+            return
+        sentence = {"id": _new_id(), "text": text.strip(), "sourceRefs": refs, "origin": "CONFIRMED_DATA"}
+        sentences[section].append(sentence)
+        for key, snapshot in snapshots:
+            sources[key] = snapshot
+
+    components = encounter["components"]
+    subjective = components.get("SUBJECTIVE")
+    subjective_value = None
+    if subjective and subjective["data_state"] == "RECORDED":
+        subjective_value = subjective["content"].get("narrative", {}).get("value")
+    if subjective_value:
+        ref = _source_ref("ClinicalEncounterComponent", subjective)
+        add("S", str(subjective_value), [ref], [(f"ClinicalEncounterComponent:{subjective['id']}", subjective)])
+    else:
+        warnings.append({"section": "S", "code": "SUBJECTIVE_MISSING", "message": "Subjetivo del período sin registrar; no se usó información previa."})
+
+    vitals = components.get("VITAL_SIGNS")
+    vital_parts = []
+    vital_labels = {"systolic": "PAS", "diastolic": "PAD", "heartRate": "FC", "respiratoryRate": "FR", "temperature": "T°", "oxygenSaturation": "SatO₂", "oxygenSupport": "soporte O₂", "pain": "dolor", "urineOutput": "diuresis"}
+    if vitals and vitals["data_state"] == "RECORDED":
+        for key, item in vitals["content"].get("items", {}).items():
+            if isinstance(item, dict) and item.get("state") == "RECORDED" and item.get("value") not in {None, ""}:
+                vital_parts.append(f"{vital_labels.get(key, key)} {item['value']}{(' ' + item['unit']) if item.get('unit') else ''}")
+    if vital_parts:
+        ref = _source_ref("ClinicalEncounterComponent", vitals)
+        add("O", "Signos vitales registrados: " + ", ".join(vital_parts) + ".", [ref], [(f"ClinicalEncounterComponent:{vitals['id']}", vitals)])
+    else:
+        warnings.append({"section": "O", "code": "VITALS_MISSING", "message": "Signos vitales del período sin registrar; no se asumieron valores normales."})
+
+    current_support_parts = []
+    bowel = components.get("BOWEL_TRANSIT")
+    if bowel and bowel["data_state"] == "RECORDED":
+        stool = bowel["content"].get("stool", {})
+        notes = bowel["content"].get("notes", {})
+        if stool.get("state") == "RECORDED" and stool.get("value"):
+            current_support_parts.append(
+                "deposiciones presentes" if stool["value"] == "PRESENT" else "deposiciones ausentes"
+            )
+        if notes.get("state") == "RECORDED" and notes.get("value"):
+            current_support_parts.append(str(notes["value"]))
+    nutrition = components.get("NUTRITION")
+    if nutrition and nutrition["data_state"] == "RECORDED":
+        route = nutrition["content"].get("route", {})
+        notes = nutrition["content"].get("notes", {})
+        route_labels = {"ORAL": "vía oral", "ENTERAL": "nutrición enteral", "PARENTERAL": "nutrición parenteral", "NPO": "régimen cero"}
+        if route.get("state") == "RECORDED" and route.get("value"):
+            current_support_parts.append(route_labels.get(route["value"], str(route["value"])))
+        if notes.get("state") == "RECORDED" and notes.get("value"):
+            current_support_parts.append(str(notes["value"]))
+    if current_support_parts:
+        support_components = [item for item in (bowel, nutrition) if item and item["data_state"] == "RECORDED"]
+        refs = [_source_ref("ClinicalEncounterComponent", item) for item in support_components]
+        snapshots = [(f"ClinicalEncounterComponent:{item['id']}", item) for item in support_components]
+        add("O", "Funciones y soporte actuales: " + "; ".join(current_support_parts) + ".", refs, snapshots)
+
+    physical = components.get("PHYSICAL_EXAM")
+    physical_parts = []
+    if physical and physical["data_state"] == "RECORDED":
+        physical_labels = {
+            "general": "Estado general", "perfusionHydration": "Perfusión e hidratación",
+            "respiratory": "Respiratorio", "cardiovascular": "Cardiovascular",
+            "abdominal": "Abdomen", "skin": "Piel", "extremities": "Extremidades y vascular",
+            "neurological": "Neurológico", "surgicalSite": "Herida o sitio quirúrgico",
+        }
+        physical_order = tuple(physical_labels)
+        systems = physical["content"].get("systems", {})
+        for key in physical_order:
+            item = systems.get(key)
+            if isinstance(item, dict) and item.get("state") == "RECORDED" and item.get("value"):
+                physical_parts.append(f"{physical_labels[key]}: {item['value']}")
+        for key, item in systems.items():
+            if key not in physical_labels and isinstance(item, dict) and item.get("state") == "RECORDED" and item.get("value"):
+                physical_parts.append(str(item["value"]))
+        if physical["content"].get("customText"):
+            physical_parts.append(str(physical["content"]["customText"]))
+    if physical_parts:
+        ref = _source_ref("ClinicalEncounterComponent", physical)
+        add("O", "Examen físico actual: " + "; ".join(physical_parts) + ".", [ref], [(f"ClinicalEncounterComponent:{physical['id']}", physical)])
+    else:
+        warnings.append({"section": "O", "code": "PHYSICAL_EXAM_MISSING", "message": "Examen físico actual no confirmado; el examen previo no fue copiado."})
+
+    results = [dict(row) for row in connection.execute(
+        """
+        SELECT lr.*, ac.name AS analyte_name, ac.category AS analyte_category
+        FROM lab_results lr JOIN analyte_catalog ac ON ac.id = lr.analyte_id
+        WHERE lr.episode_id = ? AND lr.team_id = ? AND lr.status IN ('AVAILABLE','REVIEWED','INCORPORATED')
+        ORDER BY CASE ac.category
+                    WHEN 'HEMOGRAMA' THEN 0
+                    WHEN 'ELECTROLITOS' THEN 1
+                    WHEN 'INFLAMACION' THEN 2
+                    WHEN 'HEPATICO' THEN 3
+                    WHEN 'RENAL' THEN 4
+                    ELSE 5
+                 END,
+                 COALESCE(lr.sample_datetime, lr.result_datetime, lr.created_at) DESC
+        LIMIT 20
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    lab_group_labels = {
+        "HEMOGRAMA": "Hemograma", "ELECTROLITOS": "Electrolitos",
+        "INFLAMACION": "Inflamación", "HEPATICO": "Perfil hepático", "RENAL": "Perfil renal",
+    }
+    grouped_results: dict[str, list[dict[str, Any]]] = {}
+    for result in results:
+        grouped_results.setdefault(result.get("analyte_category") or "OTROS", []).append(result)
+    for category, group in grouped_results.items():
+        parts = []
+        refs = []
+        snapshots = []
+        for result in group:
+            value = result["value_numeric"] if result["result_type"] == "QUANTITATIVE" else result["value_text"]
+            parts.append(f"{result['analyte_name']} {value}{(' ' + result['unit']) if result.get('unit') else ''}")
+            refs.append(_source_ref("LaboratoryResult", result))
+            snapshots.append((f"LaboratoryResult:{result['id']}", result))
+        add("O", f"{lab_group_labels.get(category, 'Otros exámenes')}: " + ", ".join(parts) + ".", refs, snapshots)
+    if not results:
+        warnings.append({"section": "O", "code": "REGISTERED_LABS_MISSING", "message": "No hay laboratorios registrados para redactar."})
+
+    imaging = [dict(row) for row in connection.execute(
+        """
+        SELECT * FROM imaging_records
+        WHERE episode_id = ? AND team_id = ? AND status IN ('AVAILABLE','REVIEWED','INCORPORATED')
+        ORDER BY COALESCE(study_datetime, created_at) DESC LIMIT 10
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    for image in imaging:
+        detail = image.get("human_summary") or image.get("report_text")
+        text = f"Imagen o procedimiento — {image['study_type']}"
+        if detail:
+            text += f": {detail}"
+        ref = _source_ref("ImagingRecord", image)
+        add(
+            "O",
+            text + ".",
+            [ref],
+            [(f"ImagingRecord:{image['id']}", image)],
+        )
+
+    problems = [dict(row) for row in connection.execute(
+        """
+        SELECT * FROM clinical_problems
+        WHERE episode_id = ? AND team_id = ? AND status IN ('ACTIVE','EVALUATING')
+        ORDER BY CASE problem_type WHEN 'PRIMARY' THEN 0 ELSE 1 END, updated_at DESC
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    if problems:
+        analysis_parts = []
+        analysis_refs = []
+        analysis_snapshots = []
+        for problem in problems:
+            part = problem["title"]
+            if problem.get("current_summary"):
+                part += f": {problem['current_summary']}"
+            analysis_parts.append(part)
+            analysis_refs.append(_source_ref("ClinicalProblem", problem))
+            analysis_snapshots.append((f"ClinicalProblem:{problem['id']}", problem))
+        add(
+            "A",
+            "Análisis general del paciente: " + "; ".join(analysis_parts) + ".",
+            analysis_refs,
+            analysis_snapshots,
+        )
+    else:
+        warnings.append({"section": "A", "code": "ACTIVE_PROBLEMS_MISSING", "message": "No hay problemas activos confirmados; WardOS no generó un análisis clínico."})
+
+    plans = [dict(row) for row in connection.execute(
+        """
+        SELECT hp.*, cp.title AS problem_title
+        FROM human_plan_entries hp LEFT JOIN clinical_problems cp ON cp.id = hp.problem_id
+        WHERE hp.episode_id = ? AND hp.team_id = ?
+        ORDER BY hp.updated_at DESC LIMIT 30
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    for plan in plans:
+        prefix = f"{plan['problem_title']}: " if plan.get("problem_title") else ""
+        ref = _source_ref("HumanPlanEntry", plan)
+        add("P", prefix + plan["text"], [ref], [(f"HumanPlanEntry:{plan['id']}", plan)])
+    if not plans:
+        warnings.append({"section": "P", "code": "HUMAN_PLAN_MISSING", "message": "Plan humano sin registrar; WardOS no agregó recomendaciones."})
+
+    limits = {"BRIEF": 1, "VISIT": 4, "COMPLETE": 100}
+    limit = limits[format_name]
+    content = {"sections": {}}
+    for section in SOAP_SECTIONS:
+        generated = sentences[section][:limit]
+        content["sections"][section] = {
+            "generatedSentences": generated,
+            "editedText": "\n".join(item["text"] for item in generated),
+        }
+    return content, warnings, sources
+
+
+def _evolution_row(
+    connection: sqlite3.Connection, principal: SessionPrincipal, draft_id: str
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT ed.*, author.display_name AS author_name, updater.display_name AS updated_by_name
+        FROM evolution_drafts ed
+        JOIN team_memberships tm ON tm.team_id = ed.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users author ON author.id = ed.author_user_id
+        JOIN users updater ON updater.id = ed.updated_by
+        WHERE ed.id = ? AND ed.team_id = ?
+        """,
+        (principal.user_id, draft_id, principal.team_id),
+    ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    item["content"] = json.loads(item.pop("content_json"))
+    item["sourceSnapshot"] = json.loads(item.pop("source_snapshot_json"))
+    item["warnings"] = json.loads(item.pop("warnings_json"))
+    return item
+
+
+def _evolution_snapshot(item: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in item.items() if not key.endswith("_name")}
+
+
+def _evolution_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft: dict[str, Any],
+    *, kind: str,
+    reason: str,
+    previous_version: int | None,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO evolution_draft_revisions(
+            id, evolution_draft_id, episode_id, team_id, version, previous_version,
+            change_kind, change_reason, snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), draft["id"], draft["episode_id"], principal.team_id,
+            draft["version"], previous_version, kind, reason,
+            json.dumps(_evolution_snapshot(draft), ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def compose_evolution_draft(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    encounter_id = _text(payload.get("encounterId"), "El encuentro", minimum=1, maximum=100) or ""
+    encounter = _encounter_with_components(connection, principal, encounter_id)
+    if not encounter or encounter["episode_id"] != episode_id:
+        raise LookupError("Encuentro no encontrado")
+    if encounter["status"] not in {"CONFIRMED", "CORRECTED"}:
+        raise ValueError("La evolución solo puede componerse desde un encuentro confirmado")
+    format_name = str(payload.get("format", "COMPLETE")).upper()
+    if format_name not in EVOLUTION_FORMATS:
+        raise ValueError("El formato de evolución no es válido")
+    content, warnings, sources = _compose_content(connection, principal, encounter, format_name)
+    draft_id = _new_id()
+    now = utc_iso()
+    connection.execute(
+        """
+        INSERT INTO evolution_drafts(
+            id, episode_id, encounter_id, team_id, format, content_json,
+            source_snapshot_json, warnings_json, author_user_id, updated_by,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            draft_id, episode_id, encounter_id, principal.team_id, format_name,
+            json.dumps(content, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(sources, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(warnings, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, principal.user_id, now, now,
+        ),
+    )
+    draft = _evolution_row(connection, principal, draft_id)
+    assert draft is not None
+    _evolution_revision(connection, principal, draft, kind="COMPOSED", reason="Borrador compuesto desde datos confirmados", previous_version=None, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="EVOLUTION_DRAFT_COMPOSED", entity_type="EvolutionDraft", entity_id=draft_id,
+        request_id=request_id, after=_evolution_snapshot(draft),
+        metadata={"confirmedSourcesOnly": True, "warnings": len(warnings)},
+    )
+    return draft
+
+
+def _validated_edited_texts(payload: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    edited = payload.get("editedTexts")
+    if not isinstance(edited, dict) or set(edited) - set(SOAP_SECTIONS):
+        raise ValueError("Las secciones editadas no son válidas")
+    content = json.loads(json.dumps(current["content"], ensure_ascii=False))
+    for section in SOAP_SECTIONS:
+        if section not in edited:
+            continue
+        value = edited[section]
+        if not isinstance(value, str) or len(value) > 12000:
+            raise ValueError(f"La sección {section} no es válida")
+        # El texto clínico se conserva byte por byte. No se recorta aquí: hacerlo
+        # impediría comprobar que lo persistido coincide exactamente con lo escrito.
+        content["sections"][section]["editedText"] = value
+        content["sections"][section]["editedByUser"] = True
+    return content
+
+
+def _evolution_edit_buffer_row(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT * FROM evolution_edit_buffers
+        WHERE evolution_draft_id = ? AND team_id = ? AND user_id = ?
+        """,
+        (draft_id, principal.team_id, principal.user_id),
+    ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    item["editedTexts"] = json.loads(item.pop("edited_texts_json"))
+    return item
+
+
+def _validated_edit_buffer_texts(payload: dict[str, Any]) -> dict[str, str]:
+    edited = payload.get("editedTexts")
+    if not isinstance(edited, dict) or set(edited) != set(SOAP_SECTIONS):
+        raise ValueError("El borrador de recuperación debe contener las cuatro secciones SOAP")
+    normalized: dict[str, str] = {}
+    for section in SOAP_SECTIONS:
+        value = edited.get(section)
+        if not isinstance(value, str) or len(value) > 12000:
+            raise ValueError(f"La sección {section} del borrador no es válida")
+        normalized[section] = value
+    return normalized
+
+
+def save_evolution_edit_buffer(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    draft = _evolution_row(connection, principal, draft_id)
+    if not draft:
+        raise LookupError("Borrador de evolución no encontrado")
+    draft_version = payload.get("draftVersion")
+    if isinstance(draft_version, bool) or not isinstance(draft_version, int) or draft_version < 1:
+        raise ValueError("La versión de la evolución no es válida")
+    if draft["version"] != draft_version:
+        raise ConflictError("La evolución cambió; el texto visible no se sobrescribió")
+    expected = payload.get("expectedVersion", 0)
+    if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
+        raise ValueError("La versión del borrador de recuperación no es válida")
+    edited_texts = _validated_edit_buffer_texts(payload)
+    current = _evolution_edit_buffer_row(connection, principal, draft_id)
+    current_version = current["version"] if current else 0
+    if current_version != expected:
+        raise ConflictError("El borrador de recuperación cambió en otra sesión")
+    now = utc_iso()
+    serialized = json.dumps(edited_texts, ensure_ascii=False, separators=(",", ":"))
+    if current:
+        cursor = connection.execute(
+            """
+            UPDATE evolution_edit_buffers
+            SET edited_texts_json = ?, draft_version = ?, updated_at = ?, version = version + 1
+            WHERE id = ? AND team_id = ? AND user_id = ? AND version = ?
+            """,
+            (serialized, draft_version, now, current["id"], principal.team_id, principal.user_id, expected),
+        )
+        if cursor.rowcount != 1:
+            raise ConflictError("El borrador de recuperación cambió en otra sesión")
+    else:
+        connection.execute(
+            """
+            INSERT INTO evolution_edit_buffers(
+                id, evolution_draft_id, episode_id, team_id, user_id,
+                edited_texts_json, draft_version, created_at, updated_at, version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """,
+            (
+                _new_id(), draft_id, draft["episode_id"], principal.team_id,
+                principal.user_id, serialized, draft_version, now, now,
+            ),
+        )
+    saved = _evolution_edit_buffer_row(connection, principal, draft_id)
+    assert saved is not None
+    return saved
+
+
+def discard_evolution_edit_buffer(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+) -> None:
+    if not _evolution_row(connection, principal, draft_id):
+        raise LookupError("Borrador de evolución no encontrado")
+    connection.execute(
+        """
+        DELETE FROM evolution_edit_buffers
+        WHERE evolution_draft_id = ? AND team_id = ? AND user_id = ?
+        """,
+        (draft_id, principal.team_id, principal.user_id),
+    )
+
+
+def _reviewed_by_user(draft: dict[str, Any]) -> bool:
+    sections = draft.get("content", {}).get("sections", {})
+    return all(
+        sections.get(section, {}).get("editedByUser") is True
+        for section in SOAP_SECTIONS
+    )
+
+
+def save_evolution_draft(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _evolution_row(connection, principal, draft_id)
+    if not current:
+        raise LookupError("Borrador de evolución no encontrado")
+    if current["status"] != "DRAFT":
+        raise ValueError("Un texto registrado o copiado solo puede cambiar mediante corrección")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El borrador cambió en otra sesión")
+    content = _validated_edited_texts(payload, current)
+    reason = _text(payload.get("changeReason"), "El motivo", maximum=500) or "Borrador editado por el usuario"
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE evolution_drafts
+        SET content_json = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ? AND status = 'DRAFT'
+        """,
+        (json.dumps(content, ensure_ascii=False, separators=(",", ":")), principal.user_id, now, draft_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El borrador fue modificado en otra sesión")
+    updated = _evolution_row(connection, principal, draft_id)
+    assert updated is not None
+    # Solo se elimina la copia de recuperación después de confirmar que la
+    # escritura versionada terminó correctamente.
+    connection.execute(
+        """
+        DELETE FROM evolution_edit_buffers
+        WHERE evolution_draft_id = ? AND team_id = ? AND user_id = ?
+        """,
+        (draft_id, principal.team_id, principal.user_id),
+    )
+    _evolution_revision(connection, principal, updated, kind="DRAFT_SAVED", reason=reason, previous_version=expected, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="EVOLUTION_DRAFT_SAVED", entity_type="EvolutionDraft", entity_id=draft_id,
+        request_id=request_id, before=_evolution_snapshot(current), after=_evolution_snapshot(updated),
+    )
+    return updated
+
+
+def register_evolution_internal(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _evolution_row(connection, principal, draft_id)
+    if not current:
+        raise LookupError("Borrador de evolución no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("La evolución cambió en otra sesión")
+    if current["status"] not in {"DRAFT", "CORRECTED"}:
+        raise ValueError("La evolución no está disponible para registro interno")
+    if not _reviewed_by_user(current):
+        raise ValueError("Debes revisar y guardar las cuatro secciones SOAP antes de registrar")
+    if _evolution_edit_buffer_row(connection, principal, draft_id):
+        raise ValueError("Hay cambios SOAP pendientes de guardar; el registro fue bloqueado")
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE evolution_drafts
+        SET status = 'REGISTERED_INTERNAL', registered_at = ?, updated_by = ?,
+            updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (now, principal.user_id, now, draft_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("La evolución fue modificada en otra sesión")
+    updated = _evolution_row(connection, principal, draft_id)
+    assert updated is not None
+    reason = "Evolución registrada internamente por el usuario; no equivale a ficha hospitalaria"
+    _evolution_revision(connection, principal, updated, kind="REGISTERED_INTERNAL", reason=reason, previous_version=expected, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="EVOLUTION_REGISTERED_INTERNAL", entity_type="EvolutionDraft", entity_id=draft_id,
+        request_id=request_id, before=_evolution_snapshot(current), after=_evolution_snapshot(updated),
+        metadata={"officialRegistration": False},
+    )
+    return updated
+
+
+def _evolution_plain_text(draft: dict[str, Any]) -> str:
+    labels = {"S": "S — Subjetivo", "O": "O — Objetivo", "A": "A — Análisis", "P": "P — Plan"}
+    lines = []
+    for section in SOAP_SECTIONS:
+        text = draft["content"]["sections"][section].get("editedText", "").strip()
+        lines.append(f"{labels[section]}\n{text or '[Sin registrar]'}")
+    return "\n\n".join(lines)
+
+
+def copy_evolution(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _evolution_row(connection, principal, draft_id)
+    if not current:
+        raise LookupError("Evolución no encontrada")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("La evolución cambió en otra sesión")
+    if not _reviewed_by_user(current):
+        raise ValueError("Debes revisar y guardar las cuatro secciones SOAP antes de copiar")
+    if _evolution_edit_buffer_row(connection, principal, draft_id):
+        raise ValueError("Hay cambios SOAP pendientes de guardar; la copia fue bloqueada")
+    text = _evolution_plain_text(current)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE evolution_drafts
+        SET status = 'COPIED', copied_at = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (now, principal.user_id, now, draft_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("La evolución fue modificada en otra sesión")
+    updated = _evolution_row(connection, principal, draft_id)
+    assert updated is not None
+    connection.execute(
+        """
+        INSERT INTO evolution_copy_events(
+            id, evolution_draft_id, episode_id, team_id, copied_version,
+            content_sha256, actor_user_id, copied_at, official_registration
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+        """,
+        (_new_id(), draft_id, current["episode_id"], principal.team_id, expected, digest, principal.user_id, now),
+    )
+    reason = "Texto copiado desde WardOS; no registrado en ficha hospitalaria"
+    _evolution_revision(connection, principal, updated, kind="COPIED", reason=reason, previous_version=expected, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="EVOLUTION_COPIED", entity_type="EvolutionDraft", entity_id=draft_id,
+        request_id=request_id, before=_evolution_snapshot(current), after=_evolution_snapshot(updated),
+        metadata={"contentSha256": digest, "officialRegistration": False},
+    )
+    return {"item": updated, "copyText": text, "officialRegistration": False, "message": "Copiado desde WardOS; no registrado oficialmente. Verifica y registra manualmente en la ficha hospitalaria."}
+
+
+def correct_evolution(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _evolution_row(connection, principal, draft_id)
+    if not current:
+        raise LookupError("Evolución no encontrada")
+    if current["status"] == "DRAFT":
+        raise ValueError("Un borrador se guarda; no requiere corrección")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("La evolución cambió en otra sesión")
+    reason = _text(payload.get("correctionReason"), "El motivo de corrección", minimum=3, maximum=500) or ""
+    content = _validated_edited_texts(payload, current)
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE evolution_drafts
+        SET status = 'CORRECTED', content_json = ?, correction_reason = ?,
+            corrects_version = ?, updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (json.dumps(content, ensure_ascii=False, separators=(",", ":")), reason, expected, principal.user_id, now, draft_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("La evolución fue modificada en otra sesión")
+    updated = _evolution_row(connection, principal, draft_id)
+    assert updated is not None
+    connection.execute(
+        """
+        DELETE FROM evolution_edit_buffers
+        WHERE evolution_draft_id = ? AND team_id = ? AND user_id = ?
+        """,
+        (draft_id, principal.team_id, principal.user_id),
+    )
+    _evolution_revision(connection, principal, updated, kind="CORRECTED", reason=reason, previous_version=expected, now=now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="EVOLUTION_CORRECTED", entity_type="EvolutionDraft", entity_id=draft_id,
+        request_id=request_id, before=_evolution_snapshot(current), after=_evolution_snapshot(updated),
+    )
+    return updated
+
+
+def get_evolution_history(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    draft_id: str,
+) -> dict[str, Any]:
+    draft = _evolution_row(connection, principal, draft_id)
+    if not draft:
+        raise LookupError("Evolución no encontrada")
+    revisions = []
+    for row in connection.execute(
+        """
+        SELECT edr.*, u.display_name AS actor_name
+        FROM evolution_draft_revisions edr JOIN users u ON u.id = edr.changed_by
+        WHERE edr.evolution_draft_id = ? AND edr.team_id = ?
+        ORDER BY edr.version DESC
+        """,
+        (draft_id, principal.team_id),
+    ).fetchall():
+        item = dict(row)
+        item["snapshot"] = json.loads(item.pop("snapshot_json"))
+        revisions.append(item)
+    copies = [dict(row) for row in connection.execute(
+        """
+        SELECT ece.*, u.display_name AS actor_name
+        FROM evolution_copy_events ece JOIN users u ON u.id = ece.actor_user_id
+        WHERE ece.evolution_draft_id = ? AND ece.team_id = ? ORDER BY ece.copied_at DESC
+        """,
+        (draft_id, principal.team_id),
+    ).fetchall()]
+    return {"item": draft, "revisions": revisions, "copyEvents": copies}
+
+
+def get_composition_bundle(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+) -> dict[str, Any]:
+    episode = _episode_or_raise(connection, principal, episode_id)
+    clinical = get_clinical_bundle(connection, principal, episode_id)
+    from .management import get_management_bundle
+    management = get_management_bundle(connection, principal, episode_id)
+    courses = [dict(row) for row in connection.execute(
+        """
+        SELECT ac.*, u.display_name AS updated_by_name
+        FROM antimicrobial_courses ac JOIN users u ON u.id = ac.updated_by
+        WHERE ac.episode_id = ? AND ac.team_id = ?
+        ORDER BY CASE ac.status WHEN 'ACTIVE' THEN 0 ELSE 1 END, ac.started_at DESC
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()]
+    for course in courses:
+        course["day_count"] = _course_days(course) if course["status"] != "CANCELLED" else None
+    treatments = [dict(row) for row in connection.execute(
+        """
+        SELECT ht.*, u.display_name AS updated_by_name
+        FROM hospital_treatments ht JOIN users u ON u.id = ht.updated_by
+        WHERE ht.episode_id = ? AND ht.team_id = ?
+        ORDER BY CASE ht.status WHEN 'ACTIVE' THEN 0 ELSE 1 END,
+                 COALESCE(ht.started_at, ht.created_at) DESC
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()]
+    imaging = [dict(row) for row in connection.execute(
+        """
+        SELECT ir.*, u.display_name AS author_name
+        FROM imaging_records ir JOIN users u ON u.id = ir.author_user_id
+        WHERE ir.episode_id = ? AND ir.team_id = ?
+        ORDER BY COALESCE(ir.study_datetime, ir.created_at) DESC
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()]
+    drafts = []
+    for row in connection.execute(
+        "SELECT id FROM evolution_drafts WHERE episode_id = ? AND team_id = ? ORDER BY updated_at DESC",
+        (episode_id, principal.team_id),
+    ).fetchall():
+        item = _evolution_row(connection, principal, row["id"])
+        if item:
+            item["editBuffer"] = _evolution_edit_buffer_row(connection, principal, item["id"])
+            drafts.append(item)
+    return {
+        "summary": _visit_summary(episode, management, clinical, courses, imaging),
+        "antimicrobialCourses": courses,
+        "hospitalTreatments": treatments,
+        "imaging": imaging,
+        "imagingDraft": _imaging_draft_row(connection, principal, episode_id),
+        "eligibleEncounters": [item for item in clinical["encounters"] if item["status"] in {"CONFIRMED", "CORRECTED"}],
+        "evolutionDrafts": drafts,
+        "contracts": {
+            "confirmedSourcesOnly": True,
+            "sentenceTraceability": True,
+            "copyIsOfficialRegistration": False,
+            "suggestionsMixedIntoSoap": False,
+        },
+    }

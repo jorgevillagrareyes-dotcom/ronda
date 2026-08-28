@@ -1,0 +1,390 @@
+from pathlib import Path
+import tempfile
+import sys
+import unittest
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
+from wardos.clinical import (  # noqa: E402
+    confirm_encounter,
+    confirm_panel_draft,
+    confirm_text_extraction_draft,
+    correct_encounter,
+    correct_lab_result,
+    create_encounter,
+    create_lab_result,
+    create_panel_draft,
+    create_text_extraction_draft,
+    get_clinical_bundle,
+    get_encounter_history,
+    save_analyte_unit_preferences,
+    save_encounter_draft,
+    save_panel_draft,
+)
+from wardos.database import Database  # noqa: E402
+from wardos.repository import ConflictError, create_episode  # noqa: E402
+from wardos.security import SessionPrincipal  # noqa: E402
+
+
+def principal_for(database: Database, email: str) -> SessionPrincipal:
+    with database.connect() as connection:
+        row = connection.execute(
+            """
+            SELECT u.id AS user_id, u.email, u.display_name,
+                   'clinical-csrf' AS csrf_token,
+                   ct.id AS team_id, ct.name AS team_name,
+                   tm.capabilities_json
+            FROM users u
+            JOIN team_memberships tm ON tm.user_id = u.id
+            JOIN care_teams ct ON ct.id = tm.team_id
+            WHERE u.email = ?
+            """,
+            (email,),
+        ).fetchone()
+    item = dict(row)
+    item.pop("capabilities_json")
+    return SessionPrincipal(**item)
+
+
+class ClinicalI3Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.database = Database(Path(self.tempdir.name) / "clinical.sqlite3")
+        self.database.migrate(PROJECT_ROOT / "migrations")
+        bootstrap_individual_pilot(
+            self.database,
+            email="clinical-a@example.test",
+            display_name="Médico ficticio clínico A",
+            password="clinical-a-password",
+        )
+        bootstrap_individual_pilot(
+            self.database,
+            email="clinical-b@example.test",
+            display_name="Médico ficticio clínico B",
+            password="clinical-b-password",
+        )
+        self.user_a = principal_for(self.database, "clinical-a@example.test")
+        self.user_b = principal_for(self.database, "clinical-b@example.test")
+        with self.database.transaction() as connection:
+            self.episode = create_episode(
+                connection,
+                self.user_a,
+                {
+                    "displayAlias": "Caso clínico I3 ficticio",
+                    "carePathway": "URGENT",
+                    "fictionalConfirmed": True,
+                },
+                "clinical-setup",
+            )
+
+    def tearDown(self) -> None:
+        self.tempdir.cleanup()
+
+    def create_encounter(self, start="2026-08-09T08:00:00+00:00", end="2026-08-09T10:00:00+00:00"):
+        with self.database.transaction() as connection:
+            return create_encounter(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"encounterType": "DAILY", "periodStart": start, "periodEnd": end},
+                "create-encounter",
+            )
+
+    def test_previous_physical_exam_is_reference_only_and_never_prefilled(self) -> None:
+        first = self.create_encounter()
+        previous_exam = {
+            "general": {"state": "RECORDED", "value": "Hallazgo ficticio previo"},
+            "abdomen": {"state": "RECORDED", "value": "Examen abdominal ficticio previo"},
+        }
+        with self.database.transaction() as connection:
+            first = save_encounter_draft(
+                connection,
+                self.user_a,
+                first["id"],
+                {
+                    "expectedVersion": 1,
+                    "components": {
+                        "PHYSICAL_EXAM": {"state": "RECORDED", "content": previous_exam}
+                    },
+                },
+                "save-previous-exam",
+            )
+            first = confirm_encounter(
+                connection,
+                self.user_a,
+                first["id"],
+                {"expectedVersion": first["version"]},
+                "confirm-previous-exam",
+            )
+        second = self.create_encounter(
+            "2026-08-10T08:00:00+00:00", "2026-08-10T10:00:00+00:00"
+        )
+        self.assertEqual({}, second["components"])
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        current = next(item for item in bundle["encounters"] if item["id"] == second["id"])
+        self.assertNotIn("PHYSICAL_EXAM", current["components"])
+        self.assertEqual(previous_exam, current["previousPhysicalExamReference"]["content"])
+        self.assertTrue(bundle["contracts"]["previousExamNeverPrefilled"])
+
+    def test_draft_persists_and_confirmed_encounter_correction_keeps_versions(self) -> None:
+        encounter = self.create_encounter()
+        with self.database.transaction() as connection:
+            draft = save_encounter_draft(
+                connection,
+                self.user_a,
+                encounter["id"],
+                {
+                    "expectedVersion": 1,
+                    "components": {
+                        "SUBJECTIVE": {
+                            "state": "RECORDED",
+                            "content": {"narrative": {"state": "RECORDED", "value": "Relato ficticio"}},
+                        },
+                        "PHYSICAL_EXAM": {
+                            "state": "NOT_EVALUATED",
+                            "content": {"general": {"state": "NOT_EVALUATED", "value": None}},
+                        },
+                    },
+                },
+                "save-persistent-draft",
+            )
+        with self.database.connect() as connection:
+            reopened_bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        reopened = next(item for item in reopened_bundle["encounters"] if item["id"] == encounter["id"])
+        self.assertEqual("DRAFT", reopened["status"])
+        self.assertEqual("Relato ficticio", reopened["components"]["SUBJECTIVE"]["content"]["narrative"]["value"])
+        with self.database.transaction() as connection:
+            confirmed = confirm_encounter(
+                connection,
+                self.user_a,
+                encounter["id"],
+                {"expectedVersion": draft["version"]},
+                "confirm-persistent-draft",
+            )
+            with self.assertRaisesRegex(ValueError, "corrección"):
+                save_encounter_draft(
+                    connection,
+                    self.user_a,
+                    encounter["id"],
+                    {"expectedVersion": confirmed["version"], "components": {}},
+                    "forbidden-overwrite",
+                )
+            corrected = correct_encounter(
+                connection,
+                self.user_a,
+                encounter["id"],
+                {
+                    "expectedVersion": confirmed["version"],
+                    "correctionReason": "Corregir relato ficticio",
+                    "components": {
+                        "SUBJECTIVE": {
+                            "state": "RECORDED",
+                            "content": {"narrative": {"state": "RECORDED", "value": "Relato ficticio corregido"}},
+                        }
+                    },
+                },
+                "correct-confirmed-encounter",
+            )
+        self.assertEqual("CORRECTED", corrected["status"])
+        self.assertEqual(confirmed["version"], corrected["corrects_version"])
+        with self.database.connect() as connection:
+            history = get_encounter_history(connection, self.user_a, encounter["id"])
+        self.assertEqual([4, 3, 2, 1], [item["version"] for item in history["revisions"]])
+        old = next(item for item in history["revisions"] if item["version"] == confirmed["version"])
+        self.assertEqual("Relato ficticio", old["snapshot"]["components"]["SUBJECTIVE"]["content"]["narrative"]["value"])
+
+    def test_lab_trends_split_incomparable_units_and_never_infer_clinical_assessment(self) -> None:
+        values = [
+            (100, "mg/L", "2026-08-08T08:00:00+00:00"),
+            (70, "mg/L", "2026-08-09T08:00:00+00:00"),
+            (7, "mg/dL", "2026-08-10T08:00:00+00:00"),
+        ]
+        with self.database.transaction() as connection:
+            for index, (value, unit, sample) in enumerate(values):
+                create_lab_result(
+                    connection,
+                    self.user_a,
+                    self.episode["id"],
+                    {
+                        "analyteId": "analyte-crp",
+                        "valueNumeric": value,
+                        "unit": unit,
+                        "sampleDatetime": sample,
+                        "humanConfirmed": True,
+                    },
+                    f"create-crp-{index}",
+                )
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        crp_trends = [item for item in bundle["trends"] if item["analyteId"] == "analyte-crp"]
+        self.assertEqual(2, len(crp_trends))
+        mg_l = next(item for item in crp_trends if item["unit"] == "mg/L")
+        self.assertEqual(-30.0, mg_l["points"][-1]["delta"])
+        self.assertEqual(-30.0, mg_l["points"][-1]["percentDelta"])
+        self.assertEqual("DECREASED", mg_l["points"][-1]["direction"])
+        self.assertIsNone(mg_l["points"][-1]["humanTrendAssessment"])
+        self.assertIsNone(mg_l["automaticClinicalAssessment"])
+
+    def test_text_extraction_never_creates_results_before_explicit_confirmation(self) -> None:
+        with self.database.transaction() as connection:
+            draft = create_text_extraction_draft(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"rawText": "PCR: 120 mg/L\nlínea clínica ambigua\nCreatinina = 1,2 mg/dL"},
+                "extract-text",
+            )
+            count_before = connection.execute(
+                "SELECT COUNT(*) FROM lab_results WHERE episode_id = ?",
+                (self.episode["id"],),
+            ).fetchone()[0]
+        self.assertEqual(0, count_before)
+        self.assertEqual(2, len(draft["proposed"]))
+        self.assertEqual(1, len(draft["unrecognized"]))
+        self.assertIn("no se adivinó", draft["unrecognized"][0]["reason"])
+        with self.database.transaction() as connection:
+            with self.assertRaisesRegex(ValueError, "confirmar explícitamente"):
+                confirm_text_extraction_draft(
+                    connection,
+                    self.user_a,
+                    draft["id"],
+                    {"expectedVersion": 1, "confirmedIndexes": [0]},
+                    "confirm-without-human",
+                )
+            confirmed = confirm_text_extraction_draft(
+                connection,
+                self.user_a,
+                draft["id"],
+                {"expectedVersion": 1, "confirmedIndexes": [0], "humanConfirmed": True},
+                "confirm-one-line",
+            )
+        self.assertEqual(1, len(confirmed["results"]))
+        self.assertEqual("PASTED_TEXT", confirmed["results"][0]["source_method"])
+
+    def test_lab_correction_can_change_the_selected_exam_and_sample_time(self) -> None:
+        with self.database.transaction() as connection:
+            original = create_lab_result(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {
+                    "analyteId": "analyte-glucose",
+                    "valueNumeric": 2.4,
+                    "unit": "mg/dL",
+                    "humanConfirmed": True,
+                },
+                "create-wrong-exam",
+            )
+            corrected = correct_lab_result(
+                connection,
+                self.user_a,
+                original["id"],
+                {
+                    "expectedVersion": original["version"],
+                    "analyteId": "analyte-creatinine",
+                    "valueNumeric": 2.4,
+                    "unit": "mg/dL",
+                    "sampleDatetime": "2026-08-11T08:30:00+00:00",
+                    "correctionReason": "Corregir examen seleccionado",
+                },
+                "correct-wrong-exam",
+            )
+        self.assertEqual("analyte-creatinine", corrected["analyte_id"])
+        self.assertEqual("Creatinina", corrected["analyte_name"])
+        self.assertEqual("Creatinina", corrected["original_name"])
+        self.assertEqual(2, corrected["version"])
+        self.assertTrue(corrected["sample_datetime"].startswith("2026-08-11T08:30:00"))
+
+    def test_personal_default_unit_overrides_catalog_without_changing_other_users(self) -> None:
+        with self.database.transaction() as connection:
+            saved = save_analyte_unit_preferences(
+                connection,
+                self.user_a,
+                {"entries": [{"analyteId": "analyte-crp", "defaultUnit": "mg/dL", "expectedVersion": 0}]},
+                "save-unit-preference",
+            )
+        self.assertEqual(1, saved[0]["version"])
+        with self.database.connect() as connection:
+            bundle_a = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+            catalog_unit = connection.execute(
+                "SELECT default_unit FROM analyte_catalog WHERE id = 'analyte-crp'"
+            ).fetchone()[0]
+        crp_a = next(item for item in bundle_a["analytes"] if item["id"] == "analyte-crp")
+        self.assertEqual("mg/dL", crp_a["default_unit"])
+        self.assertEqual(1, crp_a["preference_version"])
+        self.assertEqual("mg/L", catalog_unit)
+
+    def test_panel_draft_persists_before_confirmation_and_then_creates_individual_results(self) -> None:
+        with self.database.transaction() as connection:
+            draft = create_panel_draft(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"panelId": "panel-hemogram", "sampleDatetime": "2026-08-10T07:00:00+00:00"},
+                "create-panel-draft",
+            )
+            entries = draft["entries"]
+            entries[0]["valueNumeric"] = 12.3
+            entries[0]["unit"] = "g/dL"
+            saved = save_panel_draft(
+                connection,
+                self.user_a,
+                draft["id"],
+                {"expectedVersion": 1, "entries": entries},
+                "save-panel-draft",
+            )
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+            result_count = connection.execute(
+                "SELECT COUNT(*) FROM lab_results WHERE episode_id = ?",
+                (self.episode["id"],),
+            ).fetchone()[0]
+        self.assertEqual(0, result_count)
+        self.assertEqual(saved["id"], bundle["panelDrafts"][0]["id"])
+        with self.database.transaction() as connection:
+            confirmed = confirm_panel_draft(
+                connection,
+                self.user_a,
+                draft["id"],
+                {"expectedVersion": saved["version"], "humanConfirmed": True},
+                "confirm-panel-draft",
+            )
+        self.assertEqual(1, len(confirmed["results"]))
+        self.assertEqual("PANEL", confirmed["results"][0]["source_method"])
+
+    def test_encounter_and_lab_are_team_isolated_and_conflicts_reject_overwrite(self) -> None:
+        encounter = self.create_encounter()
+        with self.database.transaction() as connection:
+            saved = save_encounter_draft(
+                connection,
+                self.user_a,
+                encounter["id"],
+                {"expectedVersion": 1, "components": {"MOBILITY": {"state": "RECORDED", "content": {"level": {"state": "RECORDED", "value": "Deambulación ficticia"}}}}},
+                "save-for-conflict",
+            )
+            with self.assertRaises(ConflictError):
+                save_encounter_draft(
+                    connection,
+                    self.user_a,
+                    encounter["id"],
+                    {"expectedVersion": 1, "components": {}},
+                    "stale-encounter",
+                )
+            with self.assertRaisesRegex(LookupError, "Episodio"):
+                get_clinical_bundle(connection, self.user_b, self.episode["id"])
+            with self.assertRaisesRegex(LookupError, "Encuentro"):
+                save_encounter_draft(
+                    connection,
+                    self.user_b,
+                    encounter["id"],
+                    {"expectedVersion": saved["version"], "components": {}},
+                    "cross-team-encounter",
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

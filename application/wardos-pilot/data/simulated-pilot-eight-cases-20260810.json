@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-08-10",
+  "dataPolicy": "Solo casos ficticios; base temporal eliminada al finalizar",
+  "cases": [
+    {
+      "case": "Urgencia apendicular A",
+      "pathway": "URGENT",
+      "priority": "HIGH",
+      "daysSimulated": 2,
+      "lastEncounterId": "9f97733b6682d0277ef4d010f3b04723",
+      "labMethods": [
+        "INDIVIDUAL"
+      ],
+      "encounters": 2,
+      "liveVisitUpdated": true,
+      "soapDrafts": 2
+    },
+    {
+      "case": "Colecistitis B",
+      "pathway": "URGENT",
+      "priority": "ROUTINE",
+      "daysSimulated": 3,
+      "lastEncounterId": "55bdc408de4e637a621603c7064792b0",
+      "labMethods": [
+        "PANEL"
+      ],
+      "encounters": 3,
+      "liveVisitUpdated": true,
+      "soapDrafts": 3
+    },
+    {
+      "case": "Hernia electiva C",
+      "pathway": "ELECTIVE",
+      "priority": "LOW",
+      "daysSimulated": 2,
+      "lastEncounterId": "223184dab4c436503d662534fa7617c1",
+      "labMethods": [
+        "PASTED_TEXT"
+      ],
+      "encounters": 2,
+      "liveVisitUpdated": true,
+      "soapDrafts": 2
+    },
+    {
+      "case": "Obstrucción D",
+      "pathway": "URGENT",
+      "priority": "HIGH",
+      "daysSimulated": 4,
+      "lastEncounterId": "82e2de50fe0a8a098c70f83b83a37df7",
+      "labMethods": [
+        "INDIVIDUAL"
+      ],
+      "encounters": 4,
+      "liveVisitUpdated": true,
+      "soapDrafts": 4
+    },
+    {
+      "case": "Complicación posoperatoria E",
+      "pathway": "URGENT",
+      "priority": "CRITICAL",
+      "daysSimulated": 4,
+      "lastEncounterId": "fc4361f10ad5722282ee6171195a6ca1",
+      "labMethods": [
+        "PANEL"
+      ],
+      "encounters": 4,
+      "liveVisitUpdated": true,
+      "soapDrafts": 4
+    },
+    {
+      "case": "Oncología colorrectal F",
+      "pathway": "ELECTIVE",
+      "priority": "ROUTINE",
+      "daysSimulated": 3,
+      "lastEncounterId": "9075f56452baff0407cbd5347cc09c57",
+      "labMethods": [
+        "PASTED_TEXT"
+      ],
+      "encounters": 3,
+      "liveVisitUpdated": true,
+      "soapDrafts": 3
+    },
+    {
+      "case": "Isquemia vascular G",
+      "pathway": "URGENT",
+      "priority": "CRITICAL",
+      "daysSimulated": 3,
+      "lastEncounterId": "4851e84182994590552b159bd70126b9",
+      "labMethods": [
+        "INDIVIDUAL"
+      ],
+      "encounters": 3,
+      "liveVisitUpdated": true,
+      "soapDrafts": 3
+    },
+    {
+      "case": "Trauma abdominal H",
+      "pathway": "URGENT",
+      "priority": "HIGH",
+      "daysSimulated": 2,
+      "lastEncounterId": "56532a15ee1d7626b5e1cfe9a66d632a",
+      "labMethods": [
+        "PANEL"
+      ],
+      "encounters": 2,
+      "liveVisitUpdated": true,
+      "soapDrafts": 2
+    }
+  ],
+  "metrics": {
+    "episodes": 8,
+    "patients": 8,
+    "encounters": 23,
+    "openTasks": 8,
+    "overdueTasks": 3,
+    "auditEvents": 265,
+    "labResults": 28,
+    "tasksCreated": 8,
+    "soapDrafts": 23,
+    "systemVisitPreparationMedianMs": 2.33,
+    "systemVisitPreparationMaxMs": 2.48,
+    "humanPreparationTime": "No medido; requiere observación del piloto por un clínico"
+  },
+  "checks": {
+    "databaseIntegrity": "ok",
+    "crossPatientInheritance": "No detectada",
+    "allLiveVisitsUpdated": true,
+    "allSoapDraftsOneGeneralAnalysis": true,
+    "laboratoryMethodsCovered": [
+      "INDIVIDUAL",
+      "PANEL",
+      "PASTED_TEXT"
+    ]
+  },
+  "findings": [
+    "El flujo completo fue ejecutable en ocho escenarios y 23 días-paciente sin herencia cruzada.",
+    "Los pendientes vencidos se conservaron visibles; no fueron cerrados automáticamente.",
+    "El tiempo informado mide la preparación computacional de Modo visita, no el tiempo cognitivo del médico.",
+    "El evento operatorio usa el tipo POSTOPERATIVE/EVENT; aún no existe una ficha operatoria estructurada dedicada.",
+    "Los perfiles de examen son recordatorios contextuales y no escriben hallazgos por el usuario."
+  ]
+}

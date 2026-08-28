@@ -1,0 +1,647 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-11T03:57:02+00:00",
+  "sourcePolicy": "Local Obsidian vault; inventory only; no card is activated by this file.",
+  "cardCount": 44,
+  "activationEligibleCount": 10,
+  "applicationEntryCount": 1,
+  "cards": [
+    {
+      "vaultReference": "📁 04. Modules/00. Transversal/Complicaciones posoperatorias abdominales - Ficha clínica.md.md",
+      "title": "Complicaciones posoperatorias abdominales — Ficha clínica transversal",
+      "specialtyFolder": "00. Transversal",
+      "cardVersion": "0.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "b176709145c753aaebe317b01e25a04be2733f4cfe9bd60de804e153cd6b5bbd",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/01. Cirugía General/Apendicitis aguda - Ficha clínica.md.md",
+      "title": "Apendicitis aguda - Ficha clínica",
+      "specialtyFolder": "01. Cirugía General",
+      "cardVersion": "0.3",
+      "cardRevisionDate": "2026-08-09",
+      "declaredState": "Borrador clínico basado en evidencia; requiere validación local",
+      "contentSha256": "e38c5c4c426aa52758ad9b7927dbef08cfb455602966c0a29055ea8618308d1a",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": "lib_appendicitis_v03"
+    },
+    {
+      "vaultReference": "📁 04. Modules/01. Cirugía General/Hernia inguinal y femoral - Ficha clínica.md.md",
+      "title": "Hernia inguinal y femoral — Ficha clínica",
+      "specialtyFolder": "01. Cirugía General",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "1fb3badf02ec56738de994442af31f9f63b7bd96ccbc7bba1caf5281775499ed",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/01. Cirugía General/Hernia ventral e incisional - Ficha clínica.md.md",
+      "title": "Hernia ventral e incisional — Ficha clínica",
+      "specialtyFolder": "01. Cirugía General",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "13dbf9955c5957e1a617fed5ed7ccc30c6227c5b32b5977565050a77d47940a2",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Absceso hepático - Ficha clínica.md.md",
+      "title": "Absceso hepático — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "3c071c8a424e1fb7a5f5383e3bd240309154d746e9a8ba67f13ef07d128b093a",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Colecistitis alitiásica - Ficha clínica.md.md",
+      "title": "Colecistitis alitiásica — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "57b2e1a39703fec531543661a2ade3d545a7195730243d3aac31aaecc74e1a3e",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Coledocolitiasis y colangitis - Ficha clínica.md.md",
+      "title": "Coledocolitiasis y colangitis — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "95676007459850445932449255c246c63e0d59cccff90b0e64635392fc6743c1",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Colelitiasis y colecistitis aguda - Ficha clínica.md.md",
+      "title": "Colelitiasis y colecistitis aguda — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "2.0",
+      "cardRevisionDate": null,
+      "declaredState": "Borrador clínico basado en evidencia; no validado por comité clínico",
+      "contentSha256": "f5f4ef16ddbd7a1a5f966e2f452ffb04f64f02de7d1a3b314eea14df3c781051",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Cáncer de vía biliar hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer de vía biliar hospitalizado — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": "borrador clínico basado en evidencia; requiere validación local.",
+      "contentSha256": "3bd94d133e2a7ceb31ff573481e05f2ef1073d894fbfc9da2b8783addc912e44",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Cáncer esofagogástrico y pancreatobiliar hospitalizado - Ficha clínica.md.md",
+      "title": "Oncología digestiva hospitalaria — Índice",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": "Índice de navegación; la ficha agregada fue reemplazada para evitar duplicación.",
+      "contentSha256": "e70cef3e923d46c47b361c914b90f27077d7ecf3b78bac0d197fe02ca4fc4bf2",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "NAVIGATION_INDEX_NOT_CLINICAL_CARD"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Cáncer esofágico hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer esofágico hospitalizado — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "ffa974bbc1ee6d0a7d0ce17cbc0eb26898205a7eb17dbd1f12b0e5d629b1465f",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Cáncer gástrico hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer gástrico hospitalizado — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "aba74cfec0bfccaa4403e5ba16c21dd021d77865e46a13ce265ca0559bd7953a",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Cáncer pancreático y periampular hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer pancreático y periampular hospitalizado — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "423fbb0819bbe57dcb879d824d3efcc3169c3a7d2ecf2a4ffa82cdfd1aef35be",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Fístula y filtración digestiva - Ficha clínica.md.md",
+      "title": "Fístula y filtración digestiva — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "2092f0636f23dd3903a2b87c9116590c85b3c14ee069071e4ba071c3e0ca006b",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Obstrucción de intestino delgado - Ficha clínica.md.md",
+      "title": "Obstrucción de intestino delgado — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "ddc4eed8c89d9702c60bf2b9bcb400d576095f1cb749bf5aadf624d49cb5d0db",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Pancreatitis aguda y necrosis pancreática - Ficha clínica.md.md",
+      "title": "Pancreatitis aguda y necrosis pancreática — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "97dcc11750d92fd7cd6c040aee4935039be2217ff24ae5704189839d123d61b6",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Perforación gastroduodenal - Ficha clínica.md.md",
+      "title": "Perforación gastroduodenal — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "6666f7a4aeaa40600e9e427cf410bc652f75799056ffacceca784bb1b7c0fc9e",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/02. Cirugía Digestiva/Tumores hepáticos hospitalizados - Ficha clínica.md.md",
+      "title": "Tumores hepáticos hospitalizados — Ficha clínica",
+      "specialtyFolder": "02. Cirugía Digestiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "0ea6097a628a42bbd75d95b2cc03dc063c710ef052b547bf319ce3146efdecda",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/03. Cirugía Colorrectal/Cáncer colorrectal hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer colorrectal hospitalizado — Ficha clínica",
+      "specialtyFolder": "03. Cirugía Colorrectal",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "ab059d354e9dc7629bc8abb1edb86bdf896d2e211b5477e6531834bd9141c8d4",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/03. Cirugía Colorrectal/Diverticulitis aguda y complicada - Ficha clínica.md.md",
+      "title": "Diverticulitis aguda y complicada — Ficha clínica",
+      "specialtyFolder": "03. Cirugía Colorrectal",
+      "cardVersion": "1.1",
+      "cardRevisionDate": "2026-08-10",
+      "declaredState": "Borrador basado en evidencia, no validado clínicamente",
+      "contentSha256": "5d9a2404dbc9d837871327a42794f87b7abd129cab6e190de779d83a46748772",
+      "activationEligible": true,
+      "ineligibilityReasons": [],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/03. Cirugía Colorrectal/Filtración anastomótica colorrectal - Ficha clínica.md.md",
+      "title": "Filtración anastomótica colorrectal — Ficha clínica",
+      "specialtyFolder": "03. Cirugía Colorrectal",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "111944652cc601f3f08df789a60a5abe685fd32d98a3ae0cb2c422c3e6abffef",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/03. Cirugía Colorrectal/Hemorragia digestiva baja quirúrgica - Ficha clínica.md.md",
+      "title": "Hemorragia digestiva baja quirúrgica — Ficha clínica",
+      "specialtyFolder": "03. Cirugía Colorrectal",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Alcance quirúrgico propuesto",
+      "contentSha256": "96739b9b2f9a1c267a1b96642d93e42440cefebe5f3641cd6d5c89066040c3e8",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/03. Cirugía Colorrectal/Ostomías y hernia paraestomal - Ficha clínica.md.md",
+      "title": "Ostomías y hernia paraestomal — Ficha clínica",
+      "specialtyFolder": "03. Cirugía Colorrectal",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "9a620d7e2441613e50af55ddc1481aa90545ac847d0b5487275d502017ab7f0a",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Cáncer pulmonar hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer pulmonar hospitalizado — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Marco hospitalario propuesto",
+      "contentSha256": "fe2d6dec227ebdc6631e7752a6bf553efa5d147fbb70d2f1485412f01cf1d85a",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Derrame pleural maligno - Ficha clínica.md.md",
+      "title": "Derrame pleural maligno — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "ca46481824ff90388cabfaddc72a048d2b92a66e9890ddbbb668c455ddc1edbf",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Drenaje pleural y fuga aérea - Ficha clínica.md.md",
+      "title": "Drenaje pleural y fuga aérea — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "8bf292b4b7e66fece753dd0dff2752b65b3894cfa1cf320fe1d5336cd32975f3",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Hemotórax y trauma torácico - Ficha clínica.md.md",
+      "title": "Hemotórax y trauma torácico — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "a1c978528e93d77cdea25cd34a535bb3ee8d0d128996552def962469fcf8f139",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Infección pleural y empiema - Ficha clínica.md.md",
+      "title": "Infección pleural y empiema — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "69ef9a72cd757dff2b940eb566ec093cf04357fbbee0d57e233bdffe967d5f71",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/04. Cirugía de Tórax/Neumotórax - Ficha clínica.md.md",
+      "title": "Neumotórax — Ficha clínica",
+      "specialtyFolder": "04. Cirugía de Tórax",
+      "cardVersion": "1.0",
+      "cardRevisionDate": null,
+      "declaredState": "Propuesta para comité",
+      "contentSha256": "3cf3546792cf16bb05dfa73d488c89e1f3be55185de24a5c8a41959962918b24",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_REVISION_DATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/05. Cirugía Vascular/Aneurisma aortoilíaco - Ficha clínica.md.md",
+      "title": "Aneurisma aortoilíaco — Ficha clínica",
+      "specialtyFolder": "05. Cirugía Vascular",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "e61f3b0289c355dbb43cac88f4972dd5421e9c121885e56968f4625a3582bbee",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/05. Cirugía Vascular/Infección de prótesis vascular - Ficha clínica.md.md",
+      "title": "Infección de prótesis vascular — Ficha clínica",
+      "specialtyFolder": "05. Cirugía Vascular",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "3ddc6b45cb5eca28e7664ccf690ea265e50bcd9244786036434f95adbc3d714a",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/05. Cirugía Vascular/Isquemia aguda de extremidad - Ficha clínica.md.md",
+      "title": "Isquemia aguda de extremidad — Ficha clínica",
+      "specialtyFolder": "05. Cirugía Vascular",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "f6f214d32d33103d6dcaec544851580c25d95437eff0a2844d9b524ac9421546",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/05. Cirugía Vascular/Isquemia crónica amenazante y pie diabético - Ficha clínica.md.md",
+      "title": "Isquemia crónica amenazante y pie diabético — Ficha clínica",
+      "specialtyFolder": "05. Cirugía Vascular",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "66dc09e73585a43faae54e812ccf1afb45cf41760a3127b75b0a5dfd3e6d71e6",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/06. Cirugía Plástica y Reconstructiva/Gran quemado - Ficha clínica.md.md",
+      "title": "Gran quemado — Ficha clínica",
+      "specialtyFolder": "06. Cirugía Plástica y Reconstructiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "ae53adb0f204c1d91d9a7d6a65bf25481b45756ee3cf8100675e107dc23776fb",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/06. Cirugía Plástica y Reconstructiva/Heridas complejas, injertos y colgajos - Ficha clínica.md.md",
+      "title": "Heridas complejas, injertos y colgajos — Ficha clínica",
+      "specialtyFolder": "06. Cirugía Plástica y Reconstructiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "64f1ed7e70c128ddc0b9b2f727686053ba6145b7ce2203453bccc334fe478542",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/06. Cirugía Plástica y Reconstructiva/Infección necrotizante de partes blandas - Ficha clínica.md.md",
+      "title": "Infección necrotizante de partes blandas — Ficha clínica",
+      "specialtyFolder": "06. Cirugía Plástica y Reconstructiva",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "4250a8a75b428e6996e67b52ee6639562367b45cd429d3aa8152263518aca0fa",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/07. Cirugía de Trauma/Abdomen abierto y control de daños - Ficha clínica.md.md",
+      "title": "Abdomen abierto y control de daños — Ficha clínica",
+      "specialtyFolder": "07. Cirugía de Trauma",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "543688019aafbecdf1eb1995654648f002cb03a32ffffb10e1aea4cc63f46689",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/07. Cirugía de Trauma/Politrauma y hemorragia masiva - Ficha clínica.md.md",
+      "title": "Politrauma y hemorragia masiva — Ficha clínica",
+      "specialtyFolder": "07. Cirugía de Trauma",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "235be2872766f138f159deb728422fbbd24a3a8a3e82e66d1f88077451981644",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/07. Cirugía de Trauma/Trauma abdominal y de órganos sólidos - Ficha clínica.md.md",
+      "title": "Trauma abdominal y de órganos sólidos — Ficha clínica",
+      "specialtyFolder": "07. Cirugía de Trauma",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "c9b01e17ad62546e407170beecea16efa588e50ab77d8cde62803594415a930d",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/07. Cirugía de Trauma/Trauma de pared torácica - Ficha clínica.md.md",
+      "title": "Trauma de pared torácica — Ficha clínica",
+      "specialtyFolder": "07. Cirugía de Trauma",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "ed78408eecb5697ea38efe728f83946bf48f10be24b0d8d8ea06f41098641d13",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/08. Cirugía de Mama/Complicaciones de cirugía y reconstrucción mamaria - Ficha clínica.md.md",
+      "title": "Complicaciones de cirugía y reconstrucción mamaria — Ficha clínica",
+      "specialtyFolder": "08. Cirugía de Mama",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "64ef9e0f7ac79f80ab85a5c346e7f474c344d3b937819d4af7e8fe050c62bdc1",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/08. Cirugía de Mama/Cáncer de mama hospitalizado - Ficha clínica.md.md",
+      "title": "Cáncer de mama hospitalizado — Ficha clínica",
+      "specialtyFolder": "08. Cirugía de Mama",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "8a7a94d5fe105f9333e4734192aac41e23d3cf7e83637c7896531a59ea8bf7e3",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/08. Cirugía de Mama/Infecciones y lesiones inflamatorias de mama - Ficha clínica.md.md",
+      "title": "Infecciones y lesiones inflamatorias de mama — Ficha clínica",
+      "specialtyFolder": "08. Cirugía de Mama",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "b331d42f38d157f8b727843c7f7ba9518939b6e851234a6575b4611306bb41de",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    },
+    {
+      "vaultReference": "📁 04. Modules/08. Cirugía de Mama/Manejo axilar - Ficha clínica.md.md",
+      "title": "Manejo axilar — Ficha clínica",
+      "specialtyFolder": "08. Cirugía de Mama",
+      "cardVersion": null,
+      "cardRevisionDate": null,
+      "declaredState": null,
+      "contentSha256": "24418c979a343aa65e6f77460002e75b06fd4e5786445ebded9d551272fe1b76",
+      "activationEligible": false,
+      "ineligibilityReasons": [
+        "MISSING_VERSION",
+        "MISSING_REVISION_DATE",
+        "MISSING_DECLARED_STATE"
+      ],
+      "applicationEntryId": null
+    }
+  ]
+}
