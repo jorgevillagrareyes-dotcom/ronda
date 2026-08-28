@@ -1003,6 +1003,22 @@ def _create_lab_result(
         human_assessment = human_assessment.upper()
         if human_assessment not in HUMAN_TREND_ASSESSMENTS:
             raise ValueError("La evaluación humana de tendencia no es válida")
+    if "unit" in payload:
+        unit = _text(payload.get("unit"), "La unidad", maximum=60)
+    else:
+        preference = connection.execute(
+            """
+            SELECT default_unit
+            FROM user_analyte_preferences
+            WHERE user_id = ? AND team_id = ? AND analyte_id = ?
+            """,
+            (principal.user_id, principal.team_id, analyte_id),
+        ).fetchone()
+        unit = preference["default_unit"] if preference else analyte["default_unit"]
+    sample_datetime = _iso_datetime(payload.get("sampleDatetime"), "La fecha de muestra")
+    if sample_datetime is None:
+        # El piloto asume el día local de registro, sin inventar una hora.
+        sample_datetime = datetime.now().astimezone().date().isoformat()
     lab_id = _new_id()
     now = utc_iso()
     connection.execute(
@@ -1019,11 +1035,11 @@ def _create_lab_result(
             lab_id, episode_id, principal.team_id, encounter_id, analyte_id,
             _text(payload.get("originalName"), "El nombre original", maximum=120) or analyte["name"],
             analyte["result_type"], value_numeric, value_text,
-            _text(payload.get("unit"), "La unidad", maximum=60),
+            unit,
             _text(payload.get("referenceRangeFromSource"), "El rango de referencia", maximum=200),
             _text(payload.get("sourceFlag"), "La bandera de la fuente", maximum=60),
             _text(payload.get("specimen"), "La muestra", maximum=100),
-            _iso_datetime(payload.get("sampleDatetime"), "La fecha de muestra"),
+            sample_datetime,
             _iso_datetime(payload.get("resultDatetime"), "La fecha de resultado"),
             source_method, source_text, human_assessment,
             principal.user_id, principal.user_id, now, now,

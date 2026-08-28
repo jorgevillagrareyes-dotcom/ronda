@@ -2089,6 +2089,7 @@ async function handleEpisodeEdit(event, episode) {
       method: "PATCH",
       body: JSON.stringify({
         expectedVersion: episode.version,
+        activateAfterSave: episode.status === "DRAFT",
         displayAlias: data.get("displayAlias"),
         ageYears: data.get("ageYears") || null,
         carePathway: data.get("carePathway") || null,
@@ -2100,7 +2101,11 @@ async function handleEpisodeEdit(event, episode) {
         changeReason: data.get("changeReason"),
       }),
     });
-    toast("Ingreso actualizado y versión anterior conservada.");
+    if (episode.status === "DRAFT") {
+      state.openPatientWorkspaces.delete("admission");
+      state.openPatientWorkspaces.add("evolve");
+    }
+    toast(episode.status === "DRAFT" ? "Ingreso guardado; seguimiento iniciado. Continúa con la evolución." : "Ingreso actualizado y versión anterior conservada.");
     await refreshEpisode(episode.id);
     await loadCensus();
   } catch (error) {
@@ -2248,7 +2253,9 @@ function bindManagementHandlers(episode) {
     event.preventDefault(); const data = new FormData(form);
     await managementMutation(form, `/api/plans/${encodeURIComponent(form.dataset.planEdit)}`, "PATCH", { expectedVersion: Number(form.dataset.version), text: data.get("text"), changeReason: data.get("changeReason") }, "Plan corregido y versión anterior conservada.");
   }));
-  root.querySelector("#task-create-form")?.addEventListener("submit", async (event) => {
+  const taskCreateForm = root.querySelector("#task-create-form");
+  if (taskCreateForm) taskCreateForm.querySelector('button[type="submit"]').textContent = "Registrar pendiente";
+  taskCreateForm?.addEventListener("submit", async (event) => {
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
     await managementMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/tasks`, "POST", {
       problemId: data.get("problemId") || null, planEntryId: data.get("planEntryId") || null,
@@ -2257,7 +2264,8 @@ function bindManagementHandlers(episode) {
       priority: data.get("priority"), priorityReason: data.get("priorityReason") || null,
       dueAt: data.get("dueAt") || null, source: data.get("planEntryId") ? "HUMAN_PLAN" : "USER",
       dependsOnTaskId: data.get("dependsOnTaskId") || null,
-    }, "Tarea creada en borrador; aún no se considera confirmada.");
+      startPending: true,
+    }, "Pendiente registrado y visible en la visita.");
   });
   root.querySelectorAll("[data-task-edit]").forEach((form) => form.addEventListener("submit", async (event) => {
     event.preventDefault(); const data = new FormData(form);

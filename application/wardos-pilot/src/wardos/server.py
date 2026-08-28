@@ -435,6 +435,18 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 item = update_episode(
                     connection, principal, episode_id, payload, self.request_id
                 )
+                if payload.get("activateAfterSave") is True and item["status"] == "DRAFT":
+                    item = transition_episode(
+                        connection,
+                        principal,
+                        episode_id,
+                        {
+                            "expectedVersion": item["version"],
+                            "targetStatus": "ACTIVE",
+                            "reason": "Ingreso guardado; seguimiento iniciado por el usuario",
+                        },
+                        self.request_id + ":activate",
+                    )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith(
@@ -525,7 +537,20 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             self._require_capability(principal, "task:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/tasks")
             with self.app.database.transaction() as connection:
-                item = create_task(connection, principal, episode_id, self._read_json(), self.request_id)
+                payload = self._read_json()
+                item = create_task(connection, principal, episode_id, payload, self.request_id)
+                if payload.get("startPending") is True:
+                    item = transition_task(
+                        connection,
+                        principal,
+                        item["id"],
+                        {
+                            "expectedVersion": item["version"],
+                            "targetStatus": "PENDING",
+                            "reason": "Pendiente registrado por el usuario",
+                        },
+                        self.request_id + ":pending",
+                    )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/tasks/") and path.count("/") == 3:
