@@ -968,6 +968,62 @@ def _compose_content(
     if not results:
         warnings.append({"section": "O", "code": "REGISTERED_LABS_MISSING", "message": "No hay laboratorios registrados para redactar."})
 
+    treatments = [dict(row) for row in connection.execute(
+        """
+        SELECT * FROM hospital_treatments
+        WHERE episode_id = ? AND team_id = ? AND status = 'ACTIVE'
+        ORDER BY COALESCE(started_at, created_at), created_at
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    if treatments:
+        parts = []
+        refs = []
+        snapshots = []
+        for treatment in treatments:
+            detail = " ".join(
+                str(value) for value in (
+                    treatment["dose"], treatment["route"], treatment["frequency"]
+                ) if value
+            )
+            parts.append(f"{treatment['name']}{(' ' + detail) if detail else ''}")
+            refs.append(_source_ref("HospitalTreatment", treatment))
+            snapshots.append((f"HospitalTreatment:{treatment['id']}", treatment))
+        add(
+            "O",
+            "Tratamiento hospitalario actual registrado: " + "; ".join(parts) + ".",
+            refs,
+            snapshots,
+        )
+
+    antimicrobial_courses = [dict(row) for row in connection.execute(
+        """
+        SELECT * FROM antimicrobial_courses
+        WHERE episode_id = ? AND team_id = ? AND status = 'ACTIVE'
+        ORDER BY started_at, created_at
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    if antimicrobial_courses:
+        parts = []
+        refs = []
+        snapshots = []
+        for course in antimicrobial_courses:
+            detail = [f"día {_course_days(course)}"]
+            if course["route"]:
+                detail.append(course["route"])
+            if course["indication"]:
+                detail.append(course["indication"])
+            parts.append(f"{course['agent_name']} ({', '.join(detail)})")
+            refs.append(_source_ref("AntimicrobialCourse", course))
+            snapshots.append((f"AntimicrobialCourse:{course['id']}", course))
+        add(
+            "O",
+            "Antimicrobianos actuales registrados: " + "; ".join(parts) + ".",
+            refs,
+            snapshots,
+        )
+
     imaging = [dict(row) for row in connection.execute(
         """
         SELECT * FROM imaging_records
@@ -1144,6 +1200,90 @@ def compose_evolution_draft(
         metadata={"confirmedSourcesOnly": True, "warnings": len(warnings)},
     )
     return draft
+
+
+def refresh_unedited_evolution_drafts(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    request_id: str,
+    *,
+    reason: str,
+) -> list[dict[str, Any]]:
+    """Actualiza SOAP no revisados cuando cambia una fuente confirmada.
+
+    Nunca reemplaza texto escrito por el usuario ni un búfer de recuperación.
+    """
+    refreshed: list[dict[str, Any]] = []
+    rows = connection.execute(
+        """
+        SELECT id FROM evolution_drafts
+        WHERE episode_id = ? AND team_id = ? AND status = 'DRAFT'
+        ORDER BY updated_at DESC
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()
+    for row in rows:
+        current = _evolution_row(connection, principal, row["id"])
+        if not current:
+            continue
+        sections = current.get("content", {}).get("sections", {})
+        if any(section.get("editedByUser") is True for section in sections.values()):
+            continue
+        if _evolution_edit_buffer_row(connection, principal, current["id"]):
+            continue
+        encounter = _encounter_with_components(connection, principal, current["encounter_id"])
+        if not encounter or encounter["status"] not in {"CONFIRMED", "CORRECTED"}:
+            continue
+        content, warnings, sources = _compose_content(
+            connection, principal, encounter, current["format"]
+        )
+        now = utc_iso()
+        cursor = connection.execute(
+            """
+            UPDATE evolution_drafts
+            SET content_json = ?, source_snapshot_json = ?, warnings_json = ?,
+                updated_by = ?, updated_at = ?, version = version + 1
+            WHERE id = ? AND team_id = ? AND version = ? AND status = 'DRAFT'
+            """,
+            (
+                json.dumps(content, ensure_ascii=False, separators=(",", ":")),
+                json.dumps(sources, ensure_ascii=False, separators=(",", ":")),
+                json.dumps(warnings, ensure_ascii=False, separators=(",", ":")),
+                principal.user_id,
+                now,
+                current["id"],
+                principal.team_id,
+                current["version"],
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise ConflictError("El borrador SOAP cambió mientras se actualizaban sus fuentes")
+        updated = _evolution_row(connection, principal, current["id"])
+        assert updated is not None
+        _evolution_revision(
+            connection,
+            principal,
+            updated,
+            kind="DRAFT_SAVED",
+            reason=reason,
+            previous_version=current["version"],
+            now=now,
+        )
+        append_audit_event(
+            connection,
+            actor_user_id=principal.user_id,
+            team_id=principal.team_id,
+            action="EVOLUTION_DRAFT_RECOMPOSED",
+            entity_type="EvolutionDraft",
+            entity_id=updated["id"],
+            request_id=request_id + f":soap:{updated['id']}",
+            before=_evolution_snapshot(current),
+            after=_evolution_snapshot(updated),
+            metadata={"reason": reason, "userTextProtected": True},
+        )
+        refreshed.append(updated)
+    return refreshed
 
 
 def _validated_edited_texts(payload: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:

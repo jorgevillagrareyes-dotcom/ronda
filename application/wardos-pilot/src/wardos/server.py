@@ -55,6 +55,7 @@ from .composition import (
     get_evolution_history,
     get_imaging_history,
     register_evolution_internal,
+    refresh_unedited_evolution_drafts,
     save_evolution_draft,
     save_evolution_edit_buffer,
     save_imaging_capture_draft,
@@ -482,6 +483,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/problems")
             with self.app.database.transaction() as connection:
                 item = create_problem(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar un problema clínico",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/problems/") and path.count("/") == 3:
@@ -489,6 +494,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             problem_id = path.removeprefix("/api/problems/")
             with self.app.database.transaction() as connection:
                 item = update_problem(connection, principal, problem_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras corregir un problema clínico",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/problems/") and path.endswith("/transitions"):
@@ -496,6 +505,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             problem_id = path.removeprefix("/api/problems/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_problem(connection, principal, problem_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar un problema clínico",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/objectives"):
@@ -524,6 +537,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/plans")
             with self.app.database.transaction() as connection:
                 item = create_plan_entry(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar el plan del profesional",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/plans/") and path.count("/") == 3:
@@ -531,6 +548,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             plan_id = path.removeprefix("/api/plans/")
             with self.app.database.transaction() as connection:
                 item = update_plan_entry(connection, principal, plan_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras corregir el plan del profesional",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/tasks"):
@@ -605,8 +626,18 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
         if method == "POST" and path.startswith("/api/encounters/") and path.endswith("/confirm"):
             self._require_capability(principal, "encounter:write")
             encounter_id = path.removeprefix("/api/encounters/").removesuffix("/confirm")
+            payload = self._read_json()
             with self.app.database.transaction() as connection:
-                item = confirm_encounter(connection, principal, encounter_id, self._read_json(), self.request_id)
+                if isinstance(payload.get("components"), dict):
+                    item = save_encounter_draft(
+                        connection,
+                        principal,
+                        encounter_id,
+                        payload,
+                        self.request_id + ":save",
+                    )
+                    payload = {"expectedVersion": item["version"]}
+                item = confirm_encounter(connection, principal, encounter_id, payload, self.request_id)
                 evolution_draft = None
                 if "evolution:write" in principal.capabilities:
                     evolution_draft = compose_evolution_draft(
@@ -673,6 +704,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-results")
             with self.app.database.transaction() as connection:
                 item = create_lab_result(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar laboratorio",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/lab-results/") and path.count("/") == 3:
@@ -680,6 +715,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             lab_id = path.removeprefix("/api/lab-results/")
             with self.app.database.transaction() as connection:
                 item = correct_lab_result(connection, principal, lab_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras corregir laboratorio",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/lab-results/") and path.endswith("/transitions"):
@@ -687,6 +726,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             lab_id = path.removeprefix("/api/lab-results/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_lab_result(connection, principal, lab_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar el estado de laboratorio",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-panel-drafts"):
@@ -708,6 +751,11 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             draft_id = path.removeprefix("/api/lab-panel-drafts/").removesuffix("/confirm")
             with self.app.database.transaction() as connection:
                 result = confirm_panel_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+                if result["results"]:
+                    refresh_unedited_evolution_drafts(
+                        connection, principal, result["results"][0]["episode_id"], self.request_id,
+                        reason="SOAP actualizado tras confirmar un panel de laboratorio",
+                    )
             self._json(HTTPStatus.OK, result)
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-text-drafts"):
@@ -722,6 +770,11 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             draft_id = path.removeprefix("/api/lab-text-drafts/").removesuffix("/confirm")
             with self.app.database.transaction() as connection:
                 result = confirm_text_extraction_draft(connection, principal, draft_id, self._read_json(), self.request_id)
+                if result["results"]:
+                    refresh_unedited_evolution_drafts(
+                        connection, principal, result["results"][0]["episode_id"], self.request_id,
+                        reason="SOAP actualizado tras confirmar laboratorio desde texto",
+                    )
             self._json(HTTPStatus.OK, result)
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/antimicrobials"):
@@ -729,6 +782,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/antimicrobials")
             with self.app.database.transaction() as connection:
                 item = create_antimicrobial_course(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar un antimicrobiano",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/antimicrobials/") and path.count("/") == 3:
@@ -736,6 +793,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             course_id = path.removeprefix("/api/antimicrobials/")
             with self.app.database.transaction() as connection:
                 item = update_antimicrobial_course(connection, principal, course_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar un antimicrobiano",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/hospital-treatments"):
@@ -743,6 +804,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/hospital-treatments")
             with self.app.database.transaction() as connection:
                 item = create_hospital_treatment(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar tratamiento hospitalario",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/hospital-treatments/") and path.count("/") == 3:
@@ -750,6 +815,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             treatment_id = path.removeprefix("/api/hospital-treatments/")
             with self.app.database.transaction() as connection:
                 item = update_hospital_treatment(connection, principal, treatment_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar tratamiento hospitalario",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/imaging"):
@@ -757,6 +826,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging")
             with self.app.database.transaction() as connection:
                 item = create_imaging_record(connection, principal, episode_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar una imagen o procedimiento",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/imaging-draft"):
@@ -780,6 +853,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             imaging_id = path.removeprefix("/api/imaging/")
             with self.app.database.transaction() as connection:
                 item = correct_imaging_record(connection, principal, imaging_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras corregir una imagen o procedimiento",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/imaging/") and path.endswith("/transitions"):
@@ -787,6 +864,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             imaging_id = path.removeprefix("/api/imaging/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_imaging_record(connection, principal, imaging_id, self._read_json(), self.request_id)
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar una imagen o procedimiento",
+                )
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/evolutions/compose"):

@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-adaptive-15', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-visit-14', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-session-a-16', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-adaptive-15', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -129,6 +129,7 @@ class StaticAssetTests(unittest.TestCase):
             'data-encounter-draft',
             'data-encounter-correction',
             'Crear encuentro vacío',
+            'Confirmar y generar SOAP',
             'No se copió en los campos actuales',
             'id="device-create-form"',
             'id="lab-individual-form"',
@@ -167,6 +168,12 @@ class StaticAssetTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.html + self.javascript)
         for marker in ("data-task-close", "Cerrar tarea", "closureNote", "Deshacer"):
+            self.assertIn(marker, self.javascript)
+        for marker in (
+            'prioritySelect.value = "ROUTINE"',
+            'ownerSelect.value = state.session.user.id',
+            'priorityReasonField.hidden = !needsReason',
+        ):
             self.assertIn(marker, self.javascript)
         for retired in ("closeCriterionLabels", "executorLabel", "reevaluateWhen", "closeEvidence"):
             self.assertNotIn(retired, self.javascript)
@@ -426,6 +433,9 @@ class StaticAssetTests(unittest.TestCase):
             'root, "visit", "Modo visita"',
             'root, "more", "Más opciones del paciente"',
             "openPatientWorkspaces: new Set()",
+            'state.openPatientWorkspaces = new Set(["admission"])',
+            'state.openPatientWorkspaces = new Set(["evolve"])',
+            'evolveWorkspace?.scrollIntoView',
             "simplifyPatientWorkspace(elements.patientDialogContent)",
             'role", "tablist"',
             "patient-panel-open",

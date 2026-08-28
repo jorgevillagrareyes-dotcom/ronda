@@ -1003,9 +1003,8 @@ def _create_lab_result(
         human_assessment = human_assessment.upper()
         if human_assessment not in HUMAN_TREND_ASSESSMENTS:
             raise ValueError("La evaluación humana de tendencia no es válida")
-    if "unit" in payload:
-        unit = _text(payload.get("unit"), "La unidad", maximum=60)
-    else:
+    unit = _text(payload.get("unit"), "La unidad", maximum=60)
+    if unit is None:
         preference = connection.execute(
             """
             SELECT default_unit
@@ -1014,7 +1013,7 @@ def _create_lab_result(
             """,
             (principal.user_id, principal.team_id, analyte_id),
         ).fetchone()
-        unit = preference["default_unit"] if preference else analyte["default_unit"]
+        unit = preference["default_unit"] if preference and preference["default_unit"] else analyte["default_unit"]
     sample_datetime = _iso_datetime(payload.get("sampleDatetime"), "La fecha de muestra")
     if sample_datetime is None:
         # El piloto asume el día local de registro, sin inventar una hora.

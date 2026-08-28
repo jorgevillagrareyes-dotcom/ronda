@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 import tempfile
 import sys
@@ -307,6 +308,13 @@ class ClinicalI3Tests(unittest.TestCase):
                 {"entries": [{"analyteId": "analyte-crp", "defaultUnit": "mg/dL", "expectedVersion": 0}]},
                 "save-unit-preference",
             )
+            result = create_lab_result(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"analyteId": "analyte-crp", "valueNumeric": 12, "humanConfirmed": True},
+                "create-with-default-unit",
+            )
         self.assertEqual(1, saved[0]["version"])
         with self.database.connect() as connection:
             bundle_a = get_clinical_bundle(connection, self.user_a, self.episode["id"])
@@ -317,6 +325,8 @@ class ClinicalI3Tests(unittest.TestCase):
         self.assertEqual("mg/dL", crp_a["default_unit"])
         self.assertEqual(1, crp_a["preference_version"])
         self.assertEqual("mg/L", catalog_unit)
+        self.assertEqual("mg/dL", result["unit"])
+        self.assertEqual(datetime.now().astimezone().date().isoformat(), result["sample_datetime"])
 
     def test_panel_draft_persists_before_confirmation_and_then_creates_individual_results(self) -> None:
         with self.database.transaction() as connection:

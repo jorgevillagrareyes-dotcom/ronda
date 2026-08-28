@@ -163,19 +163,12 @@ class CompleteClinicalFlowHttpTests(unittest.TestCase):
                 },
             },
         }
-        saved_encounter = self.api(
-            200,
-            "PATCH",
-            f"/api/encounters/{encounter['id']}",
-            headers,
-            {"expectedVersion": encounter["version"], "components": components},
-        )["item"]
         confirmed = self.api(
             200,
             "POST",
             f"/api/encounters/{encounter['id']}/confirm",
             headers,
-            {"expectedVersion": saved_encounter["version"]},
+            {"expectedVersion": encounter["version"], "components": components},
         )
         soap = confirmed["evolutionDraft"]
         self.assertEqual("DRAFT", soap["status"])
@@ -290,6 +283,45 @@ class CompleteClinicalFlowHttpTests(unittest.TestCase):
         self.assertEqual(task["id"], visit["summary"]["action"]["openTasks"][0]["id"])
         self.assertEqual(plan["id"], visit["summary"]["action"]["humanPlans"][0]["id"])
         self.assertEqual(soap["id"], visit["evolutionDrafts"][0]["id"])
+        refreshed_soap = visit["evolutionDrafts"][0]
+        objective_text = refreshed_soap["content"]["sections"]["O"]["editedText"]
+        plan_text = refreshed_soap["content"]["sections"]["P"]["editedText"]
+        self.assertGreater(refreshed_soap["version"], soap["version"])
+        self.assertIn("42.0 mg/L", objective_text)
+        self.assertIn("Analgesia ficticia", objective_text)
+        self.assertIn("Hallazgo ecográfico enteramente ficticio", objective_text)
+        self.assertIn("Continuar observación ficticia", plan_text)
+
+        exact_review = {
+            "S": "S revisado ficticio",
+            "O": "O revisado ficticio",
+            "A": "A revisado ficticio",
+            "P": "P revisado ficticio",
+        }
+        reviewed_soap = self.api(
+            200,
+            "PATCH",
+            f"/api/evolutions/{refreshed_soap['id']}",
+            headers,
+            {"expectedVersion": refreshed_soap["version"], "editedTexts": exact_review},
+        )["item"]
+        self.api(
+            201,
+            "POST",
+            f"/api/episodes/{created['id']}/lab-results",
+            headers,
+            {"analyteId": "analyte-creatinine", "valueNumeric": 1.1, "humanConfirmed": True},
+        )
+        protected = self.api(
+            200,
+            "GET",
+            f"/api/episodes/{created['id']}/composition",
+            read_headers,
+        )["evolutionDrafts"][0]
+        self.assertEqual(reviewed_soap["version"], protected["version"])
+        self.assertEqual(exact_review, {
+            key: protected["content"]["sections"][key]["editedText"] for key in ("S", "O", "A", "P")
+        })
 
         episode_history = self.api(200, "GET", f"/api/episodes/{created['id']}/history", read_headers)
         encounter_history = self.api(200, "GET", f"/api/encounters/{encounter['id']}/history", read_headers)
@@ -311,7 +343,8 @@ class CompleteClinicalFlowHttpTests(unittest.TestCase):
             {"Cookie": second_headers["Cookie"]},
         )
         self.assertEqual(task["id"], reopened["summary"]["action"]["openTasks"][0]["id"])
-        self.assertEqual(soap["id"], reopened["evolutionDrafts"][0]["id"])
+        self.assertEqual(reviewed_soap["id"], reopened["evolutionDrafts"][0]["id"])
+        self.assertEqual(exact_review["O"], reopened["evolutionDrafts"][0]["content"]["sections"]["O"]["editedText"])
 
         blank = self.api(
             201,

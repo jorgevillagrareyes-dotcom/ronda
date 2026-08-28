@@ -483,7 +483,7 @@ async function openEpisode(episodeId) {
     ]);
     if (state.activeEpisodeId !== episodeId) state.openPatientWorkspaces = new Set(["visit"]);
     if (state.openAdmissionAfterCreation) {
-      state.openPatientWorkspaces.add("admission");
+      state.openPatientWorkspaces = new Set(["admission"]);
       state.openAdmissionAfterCreation = false;
     }
     state.activeEpisodeId = episodeId;
@@ -888,8 +888,16 @@ function bindClinicalHandlers(episode, clinical) {
   const root = elements.patientDialogContent;
   root.querySelector("#encounter-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/encounters`, "POST", { encounterType:data.get("encounterType") }, "Encuentro creado con la fecha y hora actuales; no heredó datos previos."); });
   root.querySelectorAll("[data-encounter-draft]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await clinicalMutation(form, `/api/encounters/${encodeURIComponent(form.dataset.encounterDraft)}`, "PATCH", { expectedVersion:Number(form.dataset.version), changeReason:data.get("changeReason") || null, components:encounterComponentsFromForm(form) }, "Borrador clínico guardado en el servidor."); }));
-  root.querySelectorAll("[data-confirm-encounter]").forEach((button) => button.addEventListener("click", async () => {
-    const confirmed = await clinicalMutation(button.closest("form"), `/api/encounters/${encodeURIComponent(button.dataset.confirmEncounter)}/confirm`, "POST", { expectedVersion:Number(button.dataset.version) }, "Encuentro confirmado y SOAP generado automáticamente para revisión.");
+  root.querySelectorAll("[data-confirm-encounter]").forEach((button) => {
+    button.textContent = "Confirmar y generar SOAP";
+    button.addEventListener("click", async () => {
+    const form = button.closest("form");
+    const data = new FormData(form);
+    const confirmed = await clinicalMutation(form, `/api/encounters/${encodeURIComponent(button.dataset.confirmEncounter)}/confirm`, "POST", {
+      expectedVersion:Number(button.dataset.version),
+      changeReason:data.get("changeReason") || null,
+      components:encounterComponentsFromForm(form),
+    }, "Datos guardados, encuentro confirmado y SOAP generado para revisión.");
     if (!confirmed) return;
     const soap = elements.patientDialogContent.querySelector(".evolution-card textarea");
     if (!soap) return;
@@ -900,7 +908,8 @@ function bindClinicalHandlers(episode, clinical) {
     }
     soap.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
     soap.focus({ preventScroll: true });
-  }));
+    });
+  });
   root.querySelectorAll("[data-encounter-correction]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await clinicalMutation(form, `/api/encounters/${encodeURIComponent(form.dataset.encounterCorrection)}/correct`, "POST", { expectedVersion:Number(form.dataset.version), correctionReason:data.get("correctionReason"), components:encounterComponentsFromForm(form) }, "Corrección guardada y SOAP actualizado en una nueva versión."); }));
   root.querySelectorAll("[data-encounter-history]").forEach((button) => button.addEventListener("click", async () => { const target=root.querySelector(`[data-encounter-history-output="${CSS.escape(button.dataset.encounterHistory)}"]`); target.hidden=false; target.innerHTML='<div class="loading-card">Cargando versiones…</div>'; try { const history=await api(`/api/encounters/${encodeURIComponent(button.dataset.encounterHistory)}/history`); target.innerHTML=`<ol class="revision-list">${history.revisions.map((item) => `<li><strong>v${item.version} · ${escapeHtml(revisionKindLabels[item.change_kind] || item.change_kind)}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(item.actor_name)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("")}</ol>`; } catch(error) { target.innerHTML=`<p class="form-error">${escapeHtml(error.message)}</p>`; } }));
   root.querySelector("#device-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/devices`, "POST", { deviceTypeId:data.get("deviceTypeId"), customLabel:data.get("customLabel") || null, location:data.get("location") || null, installedAt:data.get("installedAt") || null, notes:data.get("notes") || null }, "Dispositivo registrado."); });
@@ -2102,11 +2111,22 @@ async function handleEpisodeEdit(event, episode) {
       }),
     });
     if (episode.status === "DRAFT") {
-      state.openPatientWorkspaces.delete("admission");
-      state.openPatientWorkspaces.add("evolve");
+      state.openPatientWorkspaces = new Set(["evolve"]);
     }
     toast(episode.status === "DRAFT" ? "Ingreso guardado; seguimiento iniciado. Continúa con la evolución." : "Ingreso actualizado y versión anterior conservada.");
     await refreshEpisode(episode.id);
+    if (episode.status === "DRAFT") {
+      const evolveWorkspace = elements.patientDialogContent.querySelector('details[data-workspace="evolve"]');
+      const firstSection = evolveWorkspace?.querySelector("details.workspace-section-disclosure");
+      if (firstSection) {
+        firstSection.open = true;
+        state.openPatientSections.add(firstSection.dataset.patientSection);
+      }
+      evolveWorkspace?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    }
     await loadCensus();
   } catch (error) {
     errorElement.textContent = error.status === 409 ? `${error.message}. Se recargará la versión vigente.` : error.message;
@@ -2254,7 +2274,23 @@ function bindManagementHandlers(episode) {
     await managementMutation(form, `/api/plans/${encodeURIComponent(form.dataset.planEdit)}`, "PATCH", { expectedVersion: Number(form.dataset.version), text: data.get("text"), changeReason: data.get("changeReason") }, "Plan corregido y versión anterior conservada.");
   }));
   const taskCreateForm = root.querySelector("#task-create-form");
-  if (taskCreateForm) taskCreateForm.querySelector('button[type="submit"]').textContent = "Registrar pendiente";
+  if (taskCreateForm) {
+    taskCreateForm.querySelector('button[type="submit"]').textContent = "Registrar pendiente";
+    const prioritySelect = taskCreateForm.querySelector('[name="priority"]');
+    const priorityReason = taskCreateForm.querySelector('[name="priorityReason"]');
+    const priorityReasonField = priorityReason?.closest("label");
+    const ownerSelect = taskCreateForm.querySelector('[name="ownerUserId"]');
+    prioritySelect.value = "ROUTINE";
+    if (state.session?.user?.id) ownerSelect.value = state.session.user.id;
+    const updatePriorityReason = () => {
+      const needsReason = ["CRITICAL", "HIGH"].includes(prioritySelect.value);
+      priorityReasonField.hidden = !needsReason;
+      priorityReason.required = needsReason;
+      if (!needsReason) priorityReason.value = "";
+    };
+    prioritySelect.addEventListener("change", updatePriorityReason);
+    updatePriorityReason();
+  }
   taskCreateForm?.addEventListener("submit", async (event) => {
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
     await managementMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/tasks`, "POST", {

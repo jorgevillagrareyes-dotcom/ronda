@@ -78,6 +78,12 @@ Demostrar que identidad, ciclo del episodio, gestión, clínica diaria, composic
 - tres métodos de laboratorio con confirmación explícita y borradores persistentes;
 - historial de correcciones y transiciones de laboratorio;
 - capacidad I3 e aislamiento por equipo.
+- recorrido clínico completo desde un paciente vacío hasta Modo visita, incluido cierre de sesión y reapertura;
+- guardado y confirmación atómicos del encuentro en una sola acción;
+- ingreso guardado y activación operativa del episodio en una sola transacción;
+- pendiente creado directamente en estado operativo, sin borrador intermedio invisible;
+- recomposición del SOAP no editado cuando cambian fuentes confirmadas posteriores;
+- protección del SOAP desde la primera edición del profesional, sin sobreescritura automática.
 
 ### Interfaz manual
 
@@ -144,7 +150,17 @@ python -m unittest discover -s tests -v
 
 Cada prueba crea su propia base temporal. Ninguna debe depender de `data/wardos.sqlite3`.
 
+Para repetir únicamente el recorrido completo automatizado de la Sesión A:
+
+```text
+python -m unittest tests.test_complete_clinical_flow -v
+```
+
+El caso utiliza exclusivamente datos ficticios y comprueba, en este orden: paciente vacío, ingreso, activación, prioridad, evolución, SOAP, laboratorio, tratamiento, imagen, problema, plan, pendiente y visita. Después cierra la sesión, vuelve a entrar, verifica persistencia e historial, y crea un segundo paciente vacío para detectar cualquier herencia cruzada.
+
 La ejecución final debe registrar el total exacto informado por `unittest`; el número es evidencia de una ejecución concreta, no un umbral permanente. Toda capacidad nueva debe añadir sus casos de riesgo.
+
+Resultado de cierre de la Sesión A (2026-08-28): **114 pruebas aprobadas, 1 agregada y 0 fallidas**, en 57,753 segundos. La sintaxis del cliente también fue validada con Node antes de ejecutar la suite.
 
 ## 5. Guion visual de escritorio
 

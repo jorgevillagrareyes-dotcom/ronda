@@ -312,7 +312,7 @@ La suite verifica:
 - estudios de imagen y procedimientos al lado de la cama con captura mínima, borrador recuperable, confirmación y corrección versionada;
 - censo ordenable por prioridad alta, media, baja o sin priorizar, con controles visibles en la tarjeta y dentro del paciente.
 
-Resultado de la compuerta actual del 2026-08-28: **113 pruebas aprobadas** en 106,527 segundos. Además, 15 migraciones aplicadas, integridad SQLite `ok`, respaldo/restauración `PASS` y validación de la interfaz real en 1440 × 1024 y 390 × 844 px sin desbordamiento.
+Resultado de la compuerta actual del 2026-08-28: **114 pruebas aprobadas** en 57,753 segundos. La suite incluye ahora el recorrido HTTP completo nuevo paciente → ingreso → prioridad → evolución/SOAP → laboratorio → tratamiento → pendientes → visita, con cierre de sesión y reapertura sin pérdida ni herencia cruzada. Además, 15 migraciones aplicadas, integridad SQLite `ok`, respaldo/restauración `PASS` y validación de la interfaz real en 1440 × 1024 y 390 × 844 px sin desbordamiento.
 
 Consulta `docs/TESTING.md` para la matriz completa y las pruebas manuales móviles.
 
