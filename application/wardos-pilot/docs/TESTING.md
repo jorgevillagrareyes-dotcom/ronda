@@ -292,3 +292,17 @@ La revisión visual real de escritorio y móvil continúa pendiente porque el co
 - Revisión real en navegador de escritorio y viewport móvil de 390 × 844 px: ingreso, visita, historial, recuperación/edición de estudio y prioridad desde censo y paciente sin errores de consola ni desbordamiento horizontal.
 
 Resultado final de la versión 0.9.0 del 2026-08-11: **95 pruebas automáticas aprobadas en 74,489 s**, sin fallos.
+
+## 15. Compuerta de Sesión B — bloque perioperatorio
+
+- Migración `016_perioperative_module.sql` reversible, sin filas clínicas iniciales y con capacidades de lectura/escritura explícitas.
+- Creación mínima que exige solo procedimiento planificado y no inventa urgencia, fechas, preparación, consentimiento ni checklist.
+- Varias operaciones posibles por hospitalización, sin herencia hacia otro episodio.
+- Guardado progresivo, historial de instantáneas, auditoría y conflicto optimista sin sobrescritura.
+- Transiciones válidas; una operación realizada exige procedimiento y fecha, una cancelada exige motivo.
+- Aislamiento por equipo y protección CSRF/permiso por HTTP.
+- Integración trazable en SOAP y Modo visita, sin generar recomendaciones ni afirmar autorización.
+- Interfaz propia con resumen esencial siempre visible y preparación/operación desplegables.
+- Prueba estática de cuatro accesos principales y adaptación a una columna en pantalla pequeña.
+
+Resultado automatizado de cierre: **121 pruebas aprobadas y 0 fallidas**. Consulta `docs/PERIOPERATIVE_MODULE.md` para el criterio de selección de campos y los límites del módulo.
