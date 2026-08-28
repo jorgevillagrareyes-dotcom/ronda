@@ -304,6 +304,84 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual("COMPLETED", updated["item"]["status"])
         self.assertIsNotNone(updated["item"]["ended_at"])
 
+    def test_perioperative_http_flow_is_progressive_versioned_and_scoped(self) -> None:
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        created = self.create_episode(headers, "Caso perioperatorio HTTP ficticio")
+
+        status, empty, _ = self.request(
+            "GET", f"/api/episodes/{created['id']}/perioperative", headers={"Cookie": cookie}
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([], empty["items"])
+        self.assertFalse(empty["contracts"]["officialChecklistReplaced"])
+        self.assertFalse(empty["contracts"]["consentOrAuthorizationGranted"])
+
+        status, missing_csrf, _ = self.request(
+            "POST",
+            f"/api/episodes/{created['id']}/perioperative",
+            {"plannedProcedure": "Procedimiento ficticio por HTTP"},
+            {"Cookie": cookie},
+        )
+        self.assertEqual(403, status)
+        self.assertIn("Token de seguridad", missing_csrf["error"]["message"])
+
+        status, created_record, _ = self.request(
+            "POST",
+            f"/api/episodes/{created['id']}/perioperative",
+            {
+                "plannedProcedure": "Procedimiento ficticio por HTTP",
+                "indication": "Indicación completamente ficticia",
+            },
+            headers,
+        )
+        self.assertEqual(201, status)
+        record = created_record["item"]
+        self.assertEqual("PLANNED", record["status"])
+        self.assertIsNone(record["consent_status"])
+
+        status, ready_response, _ = self.request(
+            "PATCH",
+            f"/api/perioperative/{record['id']}",
+            {
+                "expectedVersion": record["version"],
+                "status": "READY",
+                "urgency": "EXPEDITED",
+                "scheduledAt": "2026-08-29T08:30:00-04:00",
+                "consentStatus": "REPORTED_COMPLETE",
+                "anesthesiaAssessmentStatus": "PENDING",
+                "readinessBlockers": "Evaluación anestésica informada como pendiente",
+                "nextMilestone": "Revisar preparación ficticia",
+            },
+            headers,
+        )
+        self.assertEqual(200, status)
+        ready = ready_response["item"]
+        self.assertEqual(2, ready["version"])
+        self.assertEqual("READY", ready["status"])
+
+        status, conflict, _ = self.request(
+            "PATCH",
+            f"/api/perioperative/{record['id']}",
+            {"expectedVersion": 1, "nextMilestone": "Cambio obsoleto"},
+            headers,
+        )
+        self.assertEqual(409, status)
+        self.assertIn("cambió", conflict["error"]["message"])
+
+        status, history, _ = self.request(
+            "GET", f"/api/perioperative/{record['id']}/history", headers={"Cookie": cookie}
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([1, 2], [item["version"] for item in history["revisions"]])
+
+        status, bundle, _ = self.request(
+            "GET", f"/api/episodes/{created['id']}/perioperative", headers={"Cookie": cookie}
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(record["id"], bundle["items"][0]["id"])
+        self.assertEqual("PREOPERATIVE", bundle["items"][0]["phase"])
+
     def test_three_level_priority_needs_no_reason_and_can_order_census(self) -> None:
         cookie, csrf = self.login()
         headers = {"Cookie": cookie, "X-CSRF-Token": csrf}

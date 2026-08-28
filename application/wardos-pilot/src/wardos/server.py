@@ -102,6 +102,12 @@ from .management import (
     update_problem,
     update_task,
 )
+from .perioperative import (
+    create_perioperative_record,
+    get_perioperative_bundle,
+    get_perioperative_history,
+    update_perioperative_record,
+)
 from .security import (
     SESSION_COOKIE,
     create_session,
@@ -327,6 +333,25 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             imaging_id = path.removeprefix("/api/imaging/").removesuffix("/history")
             with self.app.database.connect() as connection:
                 result = get_imaging_history(connection, principal, imaging_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/perioperative/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "perioperative:read")
+            record_id = path.removeprefix("/api/perioperative/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_perioperative_history(connection, principal, record_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/perioperative"):
+            principal = self._principal()
+            self._require_capability(principal, "perioperative:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/perioperative")
+            with self.app.database.connect() as connection:
+                result = get_perioperative_bundle(connection, principal, episode_id)
+            if result is None:
+                self._json_error(HTTPStatus.NOT_FOUND, "Episodio no encontrado")
+                return
             self._json(HTTPStatus.OK, result)
             return
         if path.startswith("/api/episodes/") and path.endswith("/composition"):
@@ -809,6 +834,24 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                     reason="SOAP actualizado tras registrar tratamiento hospitalario",
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/perioperative"):
+            self._require_capability(principal, "perioperative:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/perioperative")
+            with self.app.database.transaction() as connection:
+                item = create_perioperative_record(
+                    connection, principal, episode_id, self._read_json(), self.request_id
+                )
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/perioperative/") and path.count("/") == 3:
+            self._require_capability(principal, "perioperative:write")
+            record_id = path.removeprefix("/api/perioperative/")
+            with self.app.database.transaction() as connection:
+                item = update_perioperative_record(
+                    connection, principal, record_id, self._read_json(), self.request_id
+                )
+            self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/hospital-treatments/") and path.count("/") == 3:
             self._require_capability(principal, "treatment:write")
