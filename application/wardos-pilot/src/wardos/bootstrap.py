@@ -28,6 +28,8 @@ DEFAULT_CAPABILITIES = [
     "evolution:write",
     "imaging:write",
     "treatment:write",
+    "perioperative:read",
+    "perioperative:write",
     "continuity:read",
     "continuity:write",
     "contingency:read",

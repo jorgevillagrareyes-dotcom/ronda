@@ -8,9 +8,61 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from wardos.database import Database  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
 
 
 class MigrationTests(unittest.TestCase):
+    def test_perioperative_migration_is_reversible_empty_and_grants_scoped_capabilities(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "perioperative-migration.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            bootstrap_individual_pilot(
+                database,
+                email="migration-perioperative@example.test",
+                display_name="Profesional perioperatorio ficticio",
+                password="migration-perioperative-password",
+            )
+            with database.connect() as connection:
+                tables = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                rows = connection.execute("SELECT COUNT(*) FROM perioperative_records").fetchone()[0]
+                capabilities = {row[0] for row in connection.execute(
+                    """
+                    SELECT value FROM team_memberships tm, json_each(tm.capabilities_json)
+                    WHERE value LIKE 'perioperative:%'
+                    """
+                ).fetchall()}
+            self.assertIn("perioperative_records", tables)
+            self.assertIn("perioperative_record_revisions", tables)
+            self.assertEqual(0, rows)
+            self.assertEqual({"perioperative:read", "perioperative:write"}, capabilities)
+
+            rollback = (PROJECT_ROOT / "migrations" / "rollback" / "016_perioperative_module.down.sql").read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                tables = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                capabilities = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM team_memberships tm, json_each(tm.capabilities_json)
+                    WHERE value LIKE 'perioperative:%'
+                    """
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("perioperative_records", tables)
+            self.assertNotIn("perioperative_record_revisions", tables)
+            self.assertEqual(0, capabilities)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version='016_perioperative_module.sql'"
+                ).fetchone()[0]
+            self.assertEqual(1, applied)
+
     def test_evolution_edit_recovery_migration_is_reversible_and_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tempdir:
             database = Database(Path(tempdir) / "evolution-edit-recovery.sqlite3")
