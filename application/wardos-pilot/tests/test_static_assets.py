@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-session-a-16', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-adaptive-15', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-session-b-17', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-session-a-16', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -422,14 +422,16 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn(".evidence-recommendation", styles)
         self.assertIn(".evidence-withheld", styles)
 
-    def test_patient_workspace_uses_three_clinical_paths_and_collapsed_progressive_disclosure(self) -> None:
+    def test_patient_workspace_uses_four_clinical_paths_and_collapsed_progressive_disclosure(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
             '["admission", "Ingreso clínico", "button--secondary"]',
             '["evolve", "Evolucionar", "button--primary"]',
+            '["perioperative", "Perioperatorio", "button--secondary"]',
             '["visit", "Visita", "button--secondary"]',
             'root, "admission", "Ingreso clínico"',
             'root, "evolve", "Evolucionar"',
+            'root, "perioperative", "Perioperatorio"',
             'root, "visit", "Modo visita"',
             'root, "more", "Más opciones del paciente"',
             "openPatientWorkspaces: new Set()",
@@ -444,7 +446,7 @@ class StaticAssetTests(unittest.TestCase):
         self.assertNotIn('["soap", "Preparar SOAP"', self.javascript)
         self.assertNotIn('root, "soap", "Preparar evolución SOAP"', self.javascript)
         self.assertIn(".patient-primary-actions", styles)
-        self.assertIn("repeat(3, minmax(0, 1fr))", styles)
+        self.assertIn("repeat(4, minmax(0, 1fr))", styles)
         for marker in (
             "WardOS no está disponible en este momento",
             "INICIAR_WARDOS.cmd",
@@ -458,6 +460,32 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn(".workspace-disclosure", styles)
         self.assertIn(".workspace-disclosure__content", styles)
         self.assertNotIn('<details class="workspace-disclosure" open', self.javascript)
+
+    def test_perioperative_module_is_progressive_separate_and_non_authorizing(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "renderPerioperativeWorkspace",
+            'id="perioperative-create-form"',
+            "data-perioperative-update",
+            "data-perioperative-history",
+            "Evaluación anestésica informada",
+            "Consentimiento informado por el profesional",
+            "Lista institucional informada",
+            "No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio",
+            "renderVisitPerioperative",
+            'api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`)',
+            'compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`',
+        ):
+            self.assertIn(marker, self.javascript)
+        for marker in (
+            ".perioperative-workspace",
+            ".perioperative-card",
+            ".perioperative-core-grid",
+            ".perioperative-readiness-grid",
+        ):
+            self.assertIn(marker, styles)
+        self.assertNotIn("Autorizar cirugía", self.javascript)
+        self.assertNotIn("Aprobar cirugía", self.javascript)
 
     def test_complete_admission_imaging_recovery_and_three_level_priority_are_visible(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")

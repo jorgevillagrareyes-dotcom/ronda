@@ -8,6 +8,7 @@ from typing import Any
 
 from .audit import append_audit_event
 from .clinical import get_clinical_bundle
+from .perioperative import get_perioperative_bundle
 from .repository import ConflictError, _new_id, get_episode, utc_iso
 from .security import SessionPrincipal
 
@@ -723,6 +724,7 @@ def _visit_summary(
     clinical: dict[str, Any],
     courses: list[dict[str, Any]],
     imaging: list[dict[str, Any]],
+    perioperative: list[dict[str, Any]],
 ) -> dict[str, Any]:
     confirmed = [item for item in clinical["encounters"] if item["status"] in {"CONFIRMED", "CORRECTED"}]
     problems = management["problems"]
@@ -786,6 +788,7 @@ def _visit_summary(
             "imaging": imaging, "state": "RECORDED" if lab_latest or imaging else "MISSING",
             "automaticClinicalAssessment": None,
         },
+        "perioperative": perioperative,
         "action": {
             "openTasks": active_tasks, "activeObjectives": objectives,
             "humanPlans": plans,
@@ -1045,6 +1048,78 @@ def _compose_content(
             [(f"ImagingRecord:{image['id']}", image)],
         )
 
+    perioperative_records = [dict(row) for row in connection.execute(
+        """
+        SELECT * FROM perioperative_records
+        WHERE episode_id = ? AND team_id = ?
+        ORDER BY CASE status WHEN 'READY' THEN 0 WHEN 'PLANNED' THEN 1
+                     WHEN 'POSTPONED' THEN 2 WHEN 'COMPLETED' THEN 3 ELSE 4 END,
+                 COALESCE(scheduled_at, performed_at, created_at) DESC
+        LIMIT 5
+        """,
+        (encounter["episode_id"], principal.team_id),
+    ).fetchall()]
+    perioperative_status_labels = {
+        "PLANNED": "planificado", "READY": "preparado según registro",
+        "POSTPONED": "postergado", "COMPLETED": "realizado",
+        "CANCELLED": "cancelado", "CLOSED": "seguimiento perioperatorio cerrado",
+    }
+    perioperative_plan_added = False
+    for record in perioperative_records:
+        ref = _source_ref("PerioperativeRecord", record)
+        snapshot = [(f"PerioperativeRecord:{record['id']}", record)]
+        if record["status"] in {"COMPLETED", "CLOSED"}:
+            objective_parts = [
+                f"Procedimiento realizado: {record['actual_procedure']}",
+                f"fecha {record['performed_at']}",
+            ]
+            if record.get("operative_findings"):
+                objective_parts.append(f"hallazgos: {record['operative_findings']}")
+            if record.get("intraoperative_events"):
+                objective_parts.append(f"eventos: {record['intraoperative_events']}")
+            if record.get("estimated_blood_loss_ml") is not None:
+                objective_parts.append(f"pérdida sanguínea estimada {record['estimated_blood_loss_ml']} ml")
+            if record.get("drains"):
+                objective_parts.append(f"drenajes: {record['drains']}")
+            if record.get("postoperative_destination"):
+                objective_parts.append(f"destino: {record['postoperative_destination']}")
+            add("O", "Perioperatorio registrado — " + "; ".join(objective_parts) + ".", [ref], snapshot)
+        else:
+            objective_parts = [
+                f"procedimiento {record['planned_procedure']}",
+                f"estado {perioperative_status_labels[record['status']]}",
+            ]
+            if record.get("urgency") != "NOT_RECORDED":
+                objective_parts.append(f"urgencia {record['urgency'].lower()}")
+            if record.get("surgical_site"):
+                objective_parts.append(f"sitio/lateralidad {record['surgical_site']}")
+            if record.get("scheduled_at"):
+                objective_parts.append(f"programado {record['scheduled_at']}")
+            if record.get("readiness_blockers"):
+                objective_parts.append(f"bloqueos informados: {record['readiness_blockers']}")
+            add("O", "Perioperatorio registrado — " + "; ".join(objective_parts) + ".", [ref], snapshot)
+
+        plan_parts = []
+        for label, key in (
+            ("ayuno", "fasting_plan"),
+            ("manejo antitrombótico", "antithrombotic_plan"),
+            ("profilaxis antimicrobiana", "antimicrobial_prophylaxis_plan"),
+            ("prevención de TEV", "vte_prophylaxis_plan"),
+            ("preparación sanguínea", "blood_preparation_plan"),
+            ("indicaciones posoperatorias", "postoperative_instructions"),
+            ("próximo hito", "next_milestone"),
+        ):
+            if record.get(key):
+                plan_parts.append(f"{label}: {record[key]}")
+        if plan_parts:
+            perioperative_plan_added = True
+            add(
+                "P",
+                "Plan perioperatorio escrito por el profesional — " + "; ".join(plan_parts) + ".",
+                [ref],
+                snapshot,
+            )
+
     problems = [dict(row) for row in connection.execute(
         """
         SELECT * FROM clinical_problems
@@ -1086,7 +1161,7 @@ def _compose_content(
         prefix = f"{plan['problem_title']}: " if plan.get("problem_title") else ""
         ref = _source_ref("HumanPlanEntry", plan)
         add("P", prefix + plan["text"], [ref], [(f"HumanPlanEntry:{plan['id']}", plan)])
-    if not plans:
+    if not plans and not perioperative_plan_added:
         warnings.append({"section": "P", "code": "HUMAN_PLAN_MISSING", "message": "Plan humano sin registrar; WardOS no agregó recomendaciones."})
 
     limits = {"BRIEF": 1, "VISIT": 4, "COMPLETE": 100}
@@ -1654,6 +1729,8 @@ def get_composition_bundle(
     clinical = get_clinical_bundle(connection, principal, episode_id)
     from .management import get_management_bundle
     management = get_management_bundle(connection, principal, episode_id)
+    perioperative_bundle = get_perioperative_bundle(connection, principal, episode_id)
+    perioperative_records = perioperative_bundle["items"] if perioperative_bundle else []
     courses = [dict(row) for row in connection.execute(
         """
         SELECT ac.*, u.display_name AS updated_by_name
@@ -1694,10 +1771,11 @@ def get_composition_bundle(
             item["editBuffer"] = _evolution_edit_buffer_row(connection, principal, item["id"])
             drafts.append(item)
     return {
-        "summary": _visit_summary(episode, management, clinical, courses, imaging),
+        "summary": _visit_summary(episode, management, clinical, courses, imaging, perioperative_records),
         "antimicrobialCourses": courses,
         "hospitalTreatments": treatments,
         "imaging": imaging,
+        "perioperativeRecords": perioperative_records,
         "imagingDraft": _imaging_draft_row(connection, principal, episode_id),
         "eligibleEncounters": [item for item in clinical["encounters"] if item["status"] in {"CONFIRMED", "CORRECTED"}],
         "evolutionDrafts": drafts,

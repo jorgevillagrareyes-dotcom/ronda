@@ -842,6 +842,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 item = create_perioperative_record(
                     connection, principal, episode_id, self._read_json(), self.request_id
                 )
+                refresh_unedited_evolution_drafts(
+                    connection, principal, episode_id, self.request_id,
+                    reason="SOAP actualizado tras registrar información perioperatoria",
+                )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
         if method == "PATCH" and path.startswith("/api/perioperative/") and path.count("/") == 3:
@@ -850,6 +854,10 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             with self.app.database.transaction() as connection:
                 item = update_perioperative_record(
                     connection, principal, record_id, self._read_json(), self.request_id
+                )
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras cambiar información perioperatoria",
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return

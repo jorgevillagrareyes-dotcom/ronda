@@ -7,6 +7,7 @@ const state = {
   activeManagement: null,
   activeClinical: null,
   activeComposition: null,
+  activePerioperative: null,
   activeContinuity: null,
   activeContingency: null,
   activeEvidence: null,
@@ -472,11 +473,12 @@ async function handleNewPatient(event) {
 
 async function openEpisode(episodeId) {
   try {
-    const [response, management, clinical, composition, continuity, contingency, evidence] = await Promise.all([
+    const [response, management, clinical, composition, perioperative, continuity, contingency, evidence] = await Promise.all([
       api(`/api/episodes/${encodeURIComponent(episodeId)}`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/management`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/clinical`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/composition`),
+      api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/continuity`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/contingency`),
       api(`/api/episodes/${encodeURIComponent(episodeId)}/evidence`),
@@ -490,6 +492,7 @@ async function openEpisode(episodeId) {
     state.activeManagement = management;
     state.activeClinical = clinical;
     state.activeComposition = composition;
+    state.activePerioperative = perioperative;
     state.activeContinuity = continuity;
     state.activeContingency = contingency;
     state.activeEvidence = evidence;
@@ -502,7 +505,7 @@ async function openEpisode(episodeId) {
         else openButton.removeAttribute("aria-current");
       }
     });
-    renderEpisode(response.item, management, clinical, composition, continuity, contingency, evidence);
+    renderEpisode(response.item, management, clinical, composition, perioperative, continuity, contingency, evidence);
     presentPatientWorkspace();
   } catch (error) {
     toast(error.message, true);
@@ -969,6 +972,23 @@ const imagingStatusLabels = { AVAILABLE: "Disponible", REVIEWED: "Revisada", INC
 const imagingWorkflowStatusLabels = { PENDING: "Pendiente", PERFORMED: "Realizado", RESULT_AVAILABLE: "Resultado disponible" };
 const evolutionFormatLabels = { BRIEF: "Breve", VISIT: "Visita", COMPLETE: "Completo" };
 const antimicrobialStatusLabels = { ACTIVE: "Activo", COMPLETED: "Completado", CANCELLED: "Cancelado" };
+const perioperativeStatusLabels = {
+  PLANNED: "Planificada", READY: "Preparada según registro", POSTPONED: "Postergada",
+  COMPLETED: "Realizada", CANCELLED: "Cancelada", CLOSED: "Seguimiento cerrado",
+};
+const perioperativeUrgencyLabels = {
+  NOT_RECORDED: "Urgencia sin registrar", ELECTIVE: "Electiva", EXPEDITED: "Acelerada",
+  URGENT: "Urgente", IMMEDIATE: "Inmediata",
+};
+const perioperativeReportedStatusLabels = {
+  "": "Sin registrar", PENDING: "Pendiente", REPORTED_COMPLETE: "Informado como completado",
+  NOT_APPLICABLE: "No aplica",
+};
+const perioperativeStatusTransitions = {
+  PLANNED: ["READY", "POSTPONED", "COMPLETED", "CANCELLED"],
+  READY: ["PLANNED", "POSTPONED", "COMPLETED", "CANCELLED"],
+  POSTPONED: ["PLANNED", "CANCELLED"], COMPLETED: ["CLOSED"], CANCELLED: [], CLOSED: [],
+};
 
 function presentOrMissing(value, emptyText = "Sin registrar") {
   return value === null || value === undefined || value === ""
@@ -989,6 +1009,17 @@ function renderVisitImagingResults(items) {
     const status = imagingWorkflowStatusLabels[item.workflow_status] || item.workflow_status;
     return `<article class="visit-imaging-result" data-relevant="${Boolean(item.relevant_finding)}"><header><strong>${escapeHtml(item.study_type)}</strong><span>${escapeHtml(moment)} · ${escapeHtml(status)}</span></header><p>${result ? escapeHtml(result) : '<span class="missing">Resultado sin registrar</span>'}</p>${item.relevant_finding ? '<small>Hallazgo relevante marcado por el profesional</small>' : ""}</article>`;
   }).join("")}</div>`;
+}
+
+function renderVisitPerioperative(items) {
+  if (!items?.length) return "";
+  return `<article class="visit-perioperative"><strong>Situación perioperatoria</strong><div class="visit-perioperative-list">${items.map((item) => {
+    const procedure = item.actual_procedure || item.planned_procedure;
+    const timing = item.performed_at
+      ? `${formatDateTime(item.performed_at)}${item.postoperative_day == null ? "" : ` · día posoperatorio ${item.postoperative_day}`}`
+      : (item.scheduled_at ? `Programada ${formatDateTime(item.scheduled_at)}` : "Fecha sin registrar");
+    return `<section><header><b>${escapeHtml(procedure)}</b><span>${escapeHtml(perioperativeStatusLabels[item.status] || item.status)}</span></header><p>${escapeHtml(timing)} · ${escapeHtml(perioperativeUrgencyLabels[item.urgency] || item.urgency)}</p>${item.surgical_site ? `<p><strong>Sitio/lateralidad:</strong> ${escapeHtml(item.surgical_site)}</p>` : ""}${item.readiness_blockers ? `<p><strong>Bloqueos:</strong> ${escapeHtml(item.readiness_blockers)}</p>` : ""}${item.next_milestone ? `<p><strong>Próximo hito:</strong> ${escapeHtml(item.next_milestone)}</p>` : ""}</section>`;
+  }).join("")}</div></article>`;
 }
 
 function renderVisitTrajectory(items) {
@@ -1172,7 +1203,133 @@ function renderEvolutionCard(draft) {
   </article>`;
 }
 
-function renderCompositionWorkspace(episode, composition) {
+function perioperativeReportedStatusOptions(current) {
+  return Object.entries(perioperativeReportedStatusLabels).map(([value, label]) => `<option value="${value}" ${String(current || "") === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function perioperativeStatusOptions(current) {
+  const available = new Set([current, ...(perioperativeStatusTransitions[current] || [])]);
+  return Object.entries(perioperativeStatusLabels).filter(([value]) => available.has(value)).map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function perioperativeUrgencyOptions(current) {
+  return Object.entries(perioperativeUrgencyLabels).map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function renderPerioperativeWorkspace(episode, perioperative) {
+  const items = perioperative?.items || [];
+  const cards = items.map((item) => `<article class="perioperative-card" data-status="${escapeHtml(item.status)}">
+    <header><div><strong>${escapeHtml(item.actual_procedure || item.planned_procedure)}</strong><span>v${item.version} · ${escapeHtml(perioperativeStatusLabels[item.status] || item.status)}</span></div><span class="status-badge">${escapeHtml(perioperativeUrgencyLabels[item.urgency] || item.urgency)}</span></header>
+    <div class="perioperative-core-grid">
+      <div><span>Procedimiento planificado</span><strong>${presentOrMissing(item.planned_procedure)}</strong></div>
+      <div><span>Indicación</span><strong>${presentOrMissing(item.indication)}</strong></div>
+      <div><span>Sitio o lateralidad</span><strong>${presentOrMissing(item.surgical_site)}</strong></div>
+      <div><span>Fecha programada</span><strong>${item.scheduled_at ? escapeHtml(formatDateTime(item.scheduled_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
+      <div><span>Operación realizada</span><strong>${item.performed_at ? escapeHtml(formatDateTime(item.performed_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
+      <div><span>Día posoperatorio</span><strong>${item.postoperative_day == null ? '<span class="missing">No aplica aún</span>' : escapeHtml(`Día ${item.postoperative_day}`)}</strong></div>
+      <div><span>Bloqueos actuales</span><strong>${presentOrMissing(item.readiness_blockers)}</strong></div>
+      <div><span>Próximo hito</span><strong>${presentOrMissing(item.next_milestone)}</strong></div>
+    </div>
+    <details class="perioperative-edit"><summary>Actualizar este proceso perioperatorio</summary>
+      <form data-perioperative-update="${escapeHtml(item.id)}" data-version="${item.version}" class="perioperative-form">
+        <details class="clinical-form-group" open><summary><span>1 · Datos esenciales</span><small>Siempre visibles para coordinar el siguiente paso</small></summary><div class="clinical-form-group__body form-grid">
+          <label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" value="${escapeHtml(item.planned_procedure)}" required /></label>
+          <label class="field field--wide"><span>Indicación escrita por el profesional</span><textarea name="indication" rows="2" maxlength="4000">${escapeHtml(item.indication || "")}</textarea></label>
+          <label class="field"><span>Estado</span><select name="status">${perioperativeStatusOptions(item.status)}</select></label>
+          <label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions(item.urgency)}</select></label>
+          <label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" value="${escapeHtml(item.surgical_site || "")}" /></label>
+          <label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" value="${escapeHtml(String(item.scheduled_at || "").slice(0, 16))}" /></label>
+          <label class="field field--wide"><span>Bloqueos o pendientes para avanzar</span><textarea name="readinessBlockers" rows="2" maxlength="4000">${escapeHtml(item.readiness_blockers || "")}</textarea></label>
+          <label class="field field--wide"><span>Próximo hito</span><textarea name="nextMilestone" rows="2" maxlength="4000">${escapeHtml(item.next_milestone || "")}</textarea></label>
+        </div></details>
+        <details class="clinical-form-group"><summary><span>2 · Preparación preoperatoria</span><small>Estados informados; no son autorizaciones de WardOS</small></summary><div class="clinical-form-group__body form-grid perioperative-readiness-grid">
+          <label class="field"><span>Evaluación anestésica informada</span><select name="anesthesiaAssessmentStatus">${perioperativeReportedStatusOptions(item.anesthesia_assessment_status)}</select></label>
+          <label class="field"><span>Consentimiento informado por el profesional</span><select name="consentStatus">${perioperativeReportedStatusOptions(item.consent_status)}</select></label>
+          <label class="field"><span>Lista institucional informada</span><select name="safetyChecklistStatus">${perioperativeReportedStatusOptions(item.safety_checklist_status)}</select></label>
+          <label class="field field--wide"><span>Observaciones anestésicas registradas</span><textarea name="anesthesiaNotes" rows="2" maxlength="4000">${escapeHtml(item.anesthesia_notes || "")}</textarea></label>
+          <label class="field field--wide"><span>Plan de ayuno</span><textarea name="fastingPlan" rows="2" maxlength="4000">${escapeHtml(item.fasting_plan || "")}</textarea></label>
+          <label class="field field--wide"><span>Manejo antitrombótico perioperatorio</span><textarea name="antithromboticPlan" rows="2" maxlength="4000">${escapeHtml(item.antithrombotic_plan || "")}</textarea></label>
+          <label class="field field--wide"><span>Plan de profilaxis antimicrobiana</span><textarea name="antimicrobialProphylaxisPlan" rows="2" maxlength="4000">${escapeHtml(item.antimicrobial_prophylaxis_plan || "")}</textarea></label>
+          <label class="field field--wide"><span>Plan de prevención de TEV</span><textarea name="vteProphylaxisPlan" rows="2" maxlength="4000">${escapeHtml(item.vte_prophylaxis_plan || "")}</textarea></label>
+          <label class="field field--wide"><span>Preparación sanguínea prevista</span><textarea name="bloodPreparationPlan" rows="2" maxlength="4000">${escapeHtml(item.blood_preparation_plan || "")}</textarea></label>
+          <label class="field field--wide"><span>Evaluación de riesgo: herramienta y resultado</span><textarea name="riskAssessment" rows="2" maxlength="4000">${escapeHtml(item.risk_assessment || "")}</textarea></label>
+          <label class="field field--wide"><span>Riesgos críticos anticipados</span><textarea name="criticalRisks" rows="2" maxlength="4000">${escapeHtml(item.critical_risks || "")}</textarea></label>
+        </div></details>
+        <details class="clinical-form-group"><summary><span>3 · Operación y posoperatorio</span><small>Transcripción de lo realizado y continuidad inmediata</small></summary><div class="clinical-form-group__body form-grid">
+          <label class="field field--wide"><span>Procedimiento realizado</span><input name="actualProcedure" maxlength="1000" value="${escapeHtml(item.actual_procedure || "")}" /></label>
+          <label class="field"><span>Inicio de operación</span><input name="performedAt" type="datetime-local" value="${escapeHtml(String(item.performed_at || "").slice(0, 16))}" /></label>
+          <label class="field"><span>Término de operación</span><input name="endedAt" type="datetime-local" value="${escapeHtml(String(item.ended_at || "").slice(0, 16))}" /></label>
+          <label class="field field--wide"><span>Hallazgos operatorios</span><textarea name="operativeFindings" rows="4" maxlength="12000">${escapeHtml(item.operative_findings || "")}</textarea></label>
+          <label class="field field--wide"><span>Eventos o complicaciones intraoperatorias informadas</span><textarea name="intraoperativeEvents" rows="3" maxlength="8000">${escapeHtml(item.intraoperative_events || "")}</textarea></label>
+          <label class="field"><span>Pérdida sanguínea estimada · ml</span><input name="estimatedBloodLossMl" type="number" min="0" max="100000" step="1" value="${item.estimated_blood_loss_ml ?? ""}" /></label>
+          <label class="field"><span>Destino posoperatorio</span><input name="postoperativeDestination" maxlength="1000" value="${escapeHtml(item.postoperative_destination || "")}" /></label>
+          <label class="field field--wide"><span>Muestras registradas</span><textarea name="specimens" rows="2" maxlength="4000">${escapeHtml(item.specimens || "")}</textarea></label>
+          <label class="field field--wide"><span>Drenajes registrados</span><textarea name="drains" rows="2" maxlength="4000">${escapeHtml(item.drains || "")}</textarea></label>
+          <label class="field field--wide"><span>Indicaciones posoperatorias escritas por el profesional</span><textarea name="postoperativeInstructions" rows="4" maxlength="12000">${escapeHtml(item.postoperative_instructions || "")}</textarea></label>
+          <label class="field field--wide"><span>Motivo si se cancela</span><textarea name="cancellationReason" rows="2" maxlength="4000">${escapeHtml(item.cancellation_reason || "")}</textarea></label>
+        </div></details>
+        <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--primary" type="submit">Guardar actualización perioperatoria</button><button class="text-button" data-perioperative-history="${escapeHtml(item.id)}" type="button">Ver historial</button></div>
+      </form><div data-perioperative-history-output="${escapeHtml(item.id)}" hidden></div>
+    </details>
+  </article>`).join("");
+  return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><p class="eyebrow">Proceso quirúrgico longitudinal</p><h3>Perioperatorio</h3></div><span class="metric-pill">${items.length} ${items.length === 1 ? "proceso" : "procesos"}</span></div>
+    <p class="composition-contract"><strong>Herramienta de gestión:</strong> No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio. Los estados “informados” describen lo escrito por el profesional y no autorizan una cirugía.</p>
+    <details class="perioperative-create"><summary>Agregar una cirugía o procedimiento</summary><form id="perioperative-create-form" class="compact-form"><label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" required /></label><label class="field field--wide"><span>Indicación</span><textarea name="indication" rows="2" maxlength="4000"></textarea></label><label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions("NOT_RECORDED")}</select></label><label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" /></label><label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" /></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Crear proceso perioperatorio</button></form></details>
+    <div class="perioperative-list">${cards || '<p class="missing">No hay procesos perioperatorios registrados para esta hospitalización.</p>'}</div>
+  </section>`;
+}
+
+function perioperativeUpdatePayload(form) {
+  const data = new FormData(form);
+  const bloodLoss = data.get("estimatedBloodLossMl");
+  return {
+    expectedVersion: Number(form.dataset.version), plannedProcedure: data.get("plannedProcedure"),
+    indication: data.get("indication") || null, status: data.get("status"), urgency: data.get("urgency"),
+    surgicalSite: data.get("surgicalSite") || null, scheduledAt: data.get("scheduledAt") || null,
+    readinessBlockers: data.get("readinessBlockers") || null, nextMilestone: data.get("nextMilestone") || null,
+    anesthesiaAssessmentStatus: data.get("anesthesiaAssessmentStatus") || null,
+    anesthesiaNotes: data.get("anesthesiaNotes") || null, consentStatus: data.get("consentStatus") || null,
+    safetyChecklistStatus: data.get("safetyChecklistStatus") || null, fastingPlan: data.get("fastingPlan") || null,
+    antithromboticPlan: data.get("antithromboticPlan") || null,
+    antimicrobialProphylaxisPlan: data.get("antimicrobialProphylaxisPlan") || null,
+    vteProphylaxisPlan: data.get("vteProphylaxisPlan") || null, bloodPreparationPlan: data.get("bloodPreparationPlan") || null,
+    riskAssessment: data.get("riskAssessment") || null, criticalRisks: data.get("criticalRisks") || null,
+    actualProcedure: data.get("actualProcedure") || null, performedAt: data.get("performedAt") || null,
+    endedAt: data.get("endedAt") || null, operativeFindings: data.get("operativeFindings") || null,
+    intraoperativeEvents: data.get("intraoperativeEvents") || null,
+    estimatedBloodLossMl: bloodLoss === "" ? null : Number(bloodLoss), specimens: data.get("specimens") || null,
+    drains: data.get("drains") || null, postoperativeDestination: data.get("postoperativeDestination") || null,
+    postoperativeInstructions: data.get("postoperativeInstructions") || null,
+    cancellationReason: data.get("cancellationReason") || null,
+  };
+}
+
+function bindPerioperativeHandlers(episode) {
+  const root = elements.patientDialogContent;
+  root.querySelector("#perioperative-create-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    await compositionMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/perioperative`, "POST", {
+      plannedProcedure: data.get("plannedProcedure"), indication: data.get("indication") || null,
+      urgency: data.get("urgency"), surgicalSite: data.get("surgicalSite") || null,
+      scheduledAt: data.get("scheduledAt") || null,
+    }, "Proceso perioperatorio creado sin completar datos no informados.");
+  });
+  root.querySelectorAll("[data-perioperative-update]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`, "PATCH", perioperativeUpdatePayload(form), "Registro perioperatorio actualizado; la versión anterior permanece en el historial.");
+  }));
+  root.querySelectorAll("[data-perioperative-history]").forEach((button) => button.addEventListener("click", async () => {
+    const output = root.querySelector(`[data-perioperative-history-output="${CSS.escape(button.dataset.perioperativeHistory)}"]`);
+    if (!output.hidden) { output.hidden = true; return; }
+    output.hidden = false; output.innerHTML = '<div class="loading-card">Cargando historial…</div>';
+    try {
+      const history = await api(`/api/perioperative/${encodeURIComponent(button.dataset.perioperativeHistory)}/history`);
+      output.innerHTML = `<ol class="revision-list">${history.revisions.map((revision) => `<li><strong>v${revision.version} · ${escapeHtml(revisionKindLabels[revision.change_kind] || revision.change_kind)}</strong><span>${escapeHtml(revision.change_reason)} · ${escapeHtml(revision.changed_by_name)} · ${escapeHtml(formatDateTime(revision.created_at))}</span></li>`).join("")}</ol>`;
+    } catch (error) { output.innerHTML = `<p class="form-error">${escapeHtml(error.message)}</p>`; }
+  }));
+}
+
+function renderCompositionWorkspace(episode, composition, perioperative = state.activePerioperative) {
   if (!composition) return '<section class="workspace-panel"><p class="missing">Resumen de visita no cargado.</p></section>';
   const summary = composition.summary;
   const one = summary.identificationAndTime;
@@ -1213,6 +1370,7 @@ function renderCompositionWorkspace(episode, composition) {
       <article><strong>1 · Identificación y tiempo</strong><p>${escapeHtml(one.displayAlias)} · ${one.ageYears == null ? '<span class="missing">Edad sin registrar</span>' : `${escapeHtml(one.ageYears)} años`} · ${one.hospitalDays == null ? '<span class="missing">Días hospitalizado sin registrar</span>' : `día ${escapeHtml(one.hospitalDays)}`}</p><small>${antimicrobial}</small></article>
       <article><strong>2 · Historia y contexto de ingreso</strong><div class="visit-context-meta"><span>${escapeHtml(pathwayLabels[two.carePathway] || "Tipo de ingreso sin registrar")}</span><time>${two.admissionDate ? escapeHtml(two.admissionDate) : "Fecha de ingreso sin registrar"}</time></div><section class="visit-context-block"><h4>Motivo de hospitalización</h4><p>${presentOrMissing(two.reasonForAdmission, "Sin registrar")}</p></section>${renderAdmissionProfileForVisit(episode)}${contextProblems ? `<section class="visit-context-block"><h4>Antecedentes y problemas</h4>${contextProblems}</section>` : ""}${admissionEvaluation ? `<section class="visit-context-block"><h4>Evaluación clínica de ingreso</h4>${admissionEvaluation}</section>` : ""}${renderVisitTrajectory(three.encounters)}</article>
       <article><strong>3 · Estado actual confirmado</strong>${current.encounter ? `<p><time>${escapeHtml(formatDateTime(current.encounter.period_start))}</time> · ${escapeHtml(encounterTypeLabels[current.encounter.encounter_type] || current.encounter.encounter_type)} · ${escapeHtml(current.encounter.author_name)}</p>` : ""}${renderVisitList(currentComponents, ([type, item]) => `${escapeHtml(clinicalComponentLabels[type] || type)}: ${escapeHtml(summarizeClinicalContent(item.content))}`, "", false)}${currentTreatment}${renderVisitLaboratory(latestLabs)}${visitTrends}${renderVisitImagingResults(current.imaging)}</article>
+      ${renderVisitPerioperative(perioperative?.items)}
       <article><strong>4 · Pendientes y plan</strong><p>${(action.openTasks || []).length} pendientes · ${(action.activeObjectives || []).length} objetivos · ${(action.consultations || []).length} interconsultas</p>${renderVisitTasks(action.openTasks)}${renderVisitList(action.activeObjectives, renderVisitObjective, "", false)}${renderVisitList(action.humanPlans, (item) => `Plan: ${escapeHtml(item.text)}${item.problem_title ? ` · ${escapeHtml(item.problem_title)}` : ""}`, "", false)}<div class="suggestion-separation"><strong>Sugerencias WardOS</strong><span>Biblioteca ${state.activeEvidence?.setting?.enabled ? "activada" : "desactivada"} · separadas del plan clínico</span></div></article>
     </div>${visitSoap}</section>
     <section class="workspace-panel composition-inputs"><div class="panel-heading"><div><p class="eyebrow">Tratamientos y resultados</p><h3>Tratamiento actual, antimicrobianos e imágenes</h3></div><span class="metric-pill">Ingreso humano</span></div><div class="composition-two-column"><div class="composition-treatment-stack"><section><h4>Tratamiento hospitalario actual</h4><p class="form-help">Registra lo que el paciente está recibiendo. No es una prescripción.</p><form id="hospital-treatment-create-form" class="compact-form"><label class="field"><span>Tratamiento</span><input name="name" minlength="1" maxlength="200" placeholder="Ej.: analgesia, tromboprofilaxis" required /></label><label class="field"><span>Dosis</span><input name="dose" maxlength="120" /></label><label class="field"><span>Frecuencia</span><input name="frequency" maxlength="120" /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><details class="advanced-options"><summary>Más información</summary><label class="field"><span>Indicación</span><input name="indication" maxlength="500" /></label><label class="field"><span>Inicio <em>Opcional</em></span><input name="startedAt" type="datetime-local" /></label></details><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar tratamiento</button></form><div class="treatment-list">${hospitalTreatmentCards || '<p class="missing">Sin tratamientos hospitalarios registrados.</p>'}</div></section><section><h4>Cursos antimicrobianos</h4><form id="course-create-form" class="compact-form"><label class="field"><span>Fármaco</span><input name="agentName" minlength="1" maxlength="160" required /></label><label class="field"><span>Inicio confirmado</span><input name="startedAt" type="datetime-local" required /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><label class="field"><span>Indicación</span><input name="indication" maxlength="500" /></label><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar curso</button></form><div class="treatment-list">${courseCards || '<p class="missing">Sin cursos antimicrobianos registrados.</p>'}</div></section></div>
@@ -1763,6 +1921,11 @@ function simplifyPatientWorkspace(root) {
     "Presentación completa y en vivo, con pendientes y plan",
     [visit],
   );
+  const perioperative = createWorkspaceDisclosure(
+    root, "perioperative", "Perioperatorio",
+    "Preparación, operación y continuidad posoperatoria",
+    [root.querySelector(".perioperative-workspace")],
+  );
   const more = createWorkspaceDisclosure(
     root, "more", "Más opciones del paciente",
     "Prioridad, continuidad, impresión y biblioteca",
@@ -1781,6 +1944,7 @@ function simplifyPatientWorkspace(root) {
   [
     ["admission", "Ingreso clínico", "button--secondary"],
     ["evolve", "Evolucionar", "button--primary"],
+    ["perioperative", "Perioperatorio", "button--secondary"],
     ["visit", "Visita", "button--secondary"],
   ].forEach(([target, text, style]) => {
     const button = document.createElement("button");
@@ -1793,9 +1957,9 @@ function simplifyPatientWorkspace(root) {
     button.setAttribute("aria-controls", `patient-panel-${target}`);
     primary.append(button);
   });
-  const ordered = [primary, admission, evolve, liveVisit, more].filter(Boolean);
+  const ordered = [primary, admission, evolve, perioperative, liveVisit, more].filter(Boolean);
   root.querySelector(".episode-state-strip")?.after(...ordered);
-  [admission, evolve, liveVisit].filter(Boolean).forEach((details) => {
+  [admission, evolve, perioperative, liveVisit].filter(Boolean).forEach((details) => {
     details.id = `patient-panel-${details.dataset.workspace}`;
     details.setAttribute("role", "tabpanel");
     details.setAttribute("aria-labelledby", `patient-tab-${details.dataset.workspace}`);
@@ -1808,13 +1972,13 @@ function simplifyPatientWorkspace(root) {
       button.classList.toggle("is-selected", selected);
     });
   };
-  [admission, evolve, liveVisit].filter(Boolean).forEach((details) => details.addEventListener("toggle", updateClinicalTabs));
+  [admission, evolve, perioperative, liveVisit].filter(Boolean).forEach((details) => details.addEventListener("toggle", updateClinicalTabs));
   updateClinicalTabs();
   primary.querySelectorAll("[data-open-workspace]").forEach((button) => {
     button.addEventListener("click", () => {
       const details = root.querySelector(`details[data-workspace="${button.dataset.openWorkspace}"]`);
       if (!details) return;
-      root.querySelectorAll('details[data-workspace="admission"], details[data-workspace="evolve"], details[data-workspace="visit"]').forEach((item) => {
+      root.querySelectorAll('details[data-workspace="admission"], details[data-workspace="evolve"], details[data-workspace="perioperative"], details[data-workspace="visit"]').forEach((item) => {
         if (item !== details) {
           item.open = false;
           state.openPatientWorkspaces.delete(item.dataset.workspace);
@@ -1963,7 +2127,7 @@ function bindAdmissionAllergyControl(form) {
   update();
 }
 
-function renderEpisode(episode, management = state.activeManagement, clinical = state.activeClinical, composition = state.activeComposition, continuity = state.activeContinuity, contingency = state.activeContingency, evidence = state.activeEvidence) {
+function renderEpisode(episode, management = state.activeManagement, clinical = state.activeClinical, composition = state.activeComposition, perioperative = state.activePerioperative, continuity = state.activeContinuity, contingency = state.activeContingency, evidence = state.activeEvidence) {
   const age = episode.age_years == null ? "Edad sin registrar" : `${episode.age_years} años`;
   const days = episode.hospital_days == null ? "Días de hospitalización sin registrar" : `Día ${episode.hospital_days} de hospitalización`;
   const allergyText = String(episode.admission_profile?.allergiesWithReactions || "").trim();
@@ -1984,7 +2148,8 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
       ${priorityQuickControl(episode, "patient")}
     </div>
     ${allergyBanner}
-    ${renderCompositionWorkspace(episode, composition)}
+    ${renderCompositionWorkspace(episode, composition, perioperative)}
+    ${renderPerioperativeWorkspace(episode, perioperative)}
     ${renderEvidenceWorkspace(evidence)}
     ${renderContinuityWorkspace(episode, continuity)}
     ${renderContingencyWorkspace(contingency)}
@@ -2037,6 +2202,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   bindManagementHandlers(episode, management);
   bindClinicalHandlers(episode, clinical);
   bindCompositionHandlers(episode, composition);
+  bindPerioperativeHandlers(episode, perioperative);
   bindContinuityHandlers(episode);
   bindContingencyHandlers(episode);
   bindEvidenceHandlers(episode, evidence);
@@ -2044,11 +2210,12 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
 
 async function refreshEpisode(episodeId = state.activeEpisodeId) {
   if (!episodeId) return;
-  const [response, management, clinical, composition, continuity, contingency, evidence] = await Promise.all([
+  const [response, management, clinical, composition, perioperative, continuity, contingency, evidence] = await Promise.all([
     api(`/api/episodes/${encodeURIComponent(episodeId)}`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/management`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/clinical`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/composition`),
+    api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/continuity`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/contingency`),
     api(`/api/episodes/${encodeURIComponent(episodeId)}/evidence`),
@@ -2056,10 +2223,11 @@ async function refreshEpisode(episodeId = state.activeEpisodeId) {
   state.activeManagement = management;
   state.activeClinical = clinical;
   state.activeComposition = composition;
+  state.activePerioperative = perioperative;
   state.activeContinuity = continuity;
   state.activeContingency = contingency;
   state.activeEvidence = evidence;
-  renderEpisode(response.item, management, clinical, composition, continuity, contingency, evidence);
+  renderEpisode(response.item, management, clinical, composition, perioperative, continuity, contingency, evidence);
 }
 
 async function handleEpisodeEdit(event, episode) {
@@ -2404,6 +2572,8 @@ function renderActivity(items) {
     HUMAN_PLAN_UPDATED: "Plan corregido",
     HOSPITAL_TREATMENT_CREATED: "Tratamiento hospitalario registrado",
     HOSPITAL_TREATMENT_UPDATED: "Estado de tratamiento actualizado",
+    PERIOPERATIVE_RECORD_CREATED: "Proceso perioperatorio creado",
+    PERIOPERATIVE_RECORD_UPDATED: "Proceso perioperatorio actualizado",
     CLINICAL_TASK_CREATED: "Tarea clínica creada",
     CLINICAL_TASK_UPDATED: "Tarea clínica actualizada",
     CLINICAL_TASK_STATUS_CHANGED: "Estado de tarea modificado",

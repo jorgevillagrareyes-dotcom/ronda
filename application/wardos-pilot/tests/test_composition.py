@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import tempfile
 import sys
 import unittest
@@ -37,6 +38,7 @@ from wardos.database import Database  # noqa: E402
 from wardos.management import create_plan_entry, create_problem, create_task  # noqa: E402
 from wardos.repository import ConflictError, create_episode  # noqa: E402
 from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.perioperative import create_perioperative_record, update_perioperative_record  # noqa: E402
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -237,6 +239,65 @@ class CompositionI4Tests(unittest.TestCase):
         persisted = next(item for item in reopened["evolutionDrafts"] if item["id"] == draft["id"])
         self.assertEqual(2, persisted["version"])
         self.assertEqual("REVIEWED", lab["status"])
+
+    def test_perioperative_record_is_visible_in_visit_and_soap_without_generating_advice(self) -> None:
+        encounter = self.confirmed_encounter()
+        with self.database.transaction() as connection:
+            record = create_perioperative_record(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {
+                    "plannedProcedure": "Procedimiento digestivo ficticio",
+                    "indication": "Indicación quirúrgica escrita por el profesional",
+                },
+                "perioperative-composition-create",
+            )
+            completed = update_perioperative_record(
+                connection,
+                self.user_a,
+                record["id"],
+                {
+                    "expectedVersion": record["version"],
+                    "status": "COMPLETED",
+                    "actualProcedure": "Procedimiento digestivo ficticio realizado",
+                    "performedAt": "2026-08-10T12:00:00-04:00",
+                    "operativeFindings": "Hallazgo operatorio ficticio registrado",
+                    "intraoperativeEvents": "Sin eventos informados por el profesional",
+                    "estimatedBloodLossMl": 50,
+                    "drains": "Drenaje ficticio registrado",
+                    "postoperativeDestination": "Sala ficticia",
+                    "postoperativeInstructions": "Indicaciones posoperatorias humanas ficticias",
+                    "nextMilestone": "Reevaluación ficticia al día siguiente",
+                },
+                "perioperative-composition-complete",
+            )
+            draft = compose_evolution_draft(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"encounterId": encounter["id"], "format": "COMPLETE"},
+                "perioperative-compose-soap",
+            )
+        objective = draft["content"]["sections"]["O"]["editedText"]
+        plan = draft["content"]["sections"]["P"]["editedText"]
+        self.assertIn("Procedimiento digestivo ficticio realizado", objective)
+        self.assertIn("Hallazgo operatorio ficticio registrado", objective)
+        self.assertIn("50 ml", objective)
+        self.assertIn("Indicaciones posoperatorias humanas ficticias", plan)
+        self.assertIn("Reevaluación ficticia al día siguiente", plan)
+        source_types = {
+            ref["entityType"]
+            for section in draft["content"]["sections"].values()
+            for sentence in section["generatedSentences"]
+            for ref in sentence["sourceRefs"]
+        }
+        self.assertIn("PerioperativeRecord", source_types)
+        with self.database.connect() as connection:
+            bundle = get_composition_bundle(connection, self.user_a, self.episode["id"])
+        self.assertEqual(completed["id"], bundle["perioperativeRecords"][0]["id"])
+        self.assertEqual("POSTOPERATIVE", bundle["summary"]["perioperative"][0]["phase"])
+        self.assertNotIn("recommendation", json.dumps(bundle["summary"]["perioperative"]).lower())
 
     def test_soap_edit_buffer_recovers_exact_text_and_is_deleted_after_verified_save(self) -> None:
         encounter = self.confirmed_encounter()

@@ -1114,7 +1114,7 @@ body.theme-dark :is(.evidence-boundary, .evidence-recommendation) { background: 
 body.theme-dark .evidence-withheld { background: #3f211d; color: #ffd9d3; }
 
 /* Tres recorridos clínicos: ingreso estable, evolución de hoy y visita en vivo. */
-.patient-primary-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.patient-primary-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
 .patient-primary-actions .button { min-height: 48px; justify-content: center; }
 .visit-live-contract,
 .review-contract { margin: 0 0 14px; padding: 10px 12px; border-left: 4px solid var(--green-700); border-radius: 8px; background: var(--green-50); color: var(--ink); font-size: .8rem; line-height: 1.45; }
@@ -1297,7 +1297,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .evidence-data-grid { grid-template-columns: 1fr; }
   .evidence-result__heading, .library-entry { align-items: flex-start; flex-direction: column; }
   .evidence-contract > div { grid-template-columns: 1fr; gap: 2px; }
-  .patient-primary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .patient-primary-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .episode-state-strip .priority-quick-control { width: 100%; flex-basis: auto; }
   .admission-form-sections .clinical-form-group__body.form-grid,
   .admission-vitals,
@@ -1326,6 +1326,42 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 
 /* Diseño adaptativo v1: censo y ficha persistente en computador; ficha independiente en teléfono. */
+.perioperative-workspace { display: grid; gap: 12px; }
+.perioperative-list { display: grid; gap: 12px; margin-top: 14px; }
+.perioperative-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--blue-500);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.perioperative-card[data-status="READY"] { border-left-color: var(--green-600); }
+.perioperative-card[data-status="POSTPONED"],
+.perioperative-card[data-status="CANCELLED"] { border-left-color: var(--red-700); }
+.perioperative-card > header,
+.visit-perioperative-list section > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.perioperative-card > header > div { display: grid; gap: 3px; }
+.perioperative-card > header span { color: var(--muted); font-size: .82rem; }
+.perioperative-core-grid,
+.perioperative-readiness-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.perioperative-core-grid { margin: 12px 0; }
+.perioperative-core-grid > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px;
+  border-radius: 9px;
+  background: var(--canvas);
+}
+.perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
+.perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
+.perioperative-edit > summary,
+.perioperative-create > summary { cursor: pointer; color: var(--blue-800); font-weight: 700; }
+.perioperative-form { display: grid; gap: 10px; margin-top: 12px; }
+.visit-perioperative-list { display: grid; gap: 8px; margin-top: 8px; }
+.visit-perioperative-list section { padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); }
+.visit-perioperative-list p { margin: 5px 0 0; }
+
 .patient-primary-actions {
   position: sticky;
   top: -1px;
@@ -1354,15 +1390,19 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 .workspace-disclosure[data-workspace="admission"]:not([open]),
 .workspace-disclosure[data-workspace="evolve"]:not([open]),
+.workspace-disclosure[data-workspace="perioperative"]:not([open]),
 .workspace-disclosure[data-workspace="visit"]:not([open]) { display: none; }
 .workspace-disclosure[data-workspace="admission"] > summary,
 .workspace-disclosure[data-workspace="evolve"] > summary,
+.workspace-disclosure[data-workspace="perioperative"] > summary,
 .workspace-disclosure[data-workspace="visit"] > summary { display: none; }
 .workspace-disclosure[data-workspace="admission"],
 .workspace-disclosure[data-workspace="evolve"],
+.workspace-disclosure[data-workspace="perioperative"],
 .workspace-disclosure[data-workspace="visit"] { border: 0; background: transparent; }
 .workspace-disclosure[data-workspace="admission"] > .workspace-disclosure__content,
 .workspace-disclosure[data-workspace="evolve"] > .workspace-disclosure__content,
+.workspace-disclosure[data-workspace="perioperative"] > .workspace-disclosure__content,
 .workspace-disclosure[data-workspace="visit"] > .workspace-disclosure__content { padding: 0; }
 
 @media (min-width: 1100px) {
@@ -1433,6 +1473,10 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   #census-view #round-mode-toggle { display: none; }
   .patient-primary-actions { top: 0; }
   .patient-primary-actions .button { padding: 7px 4px; font-size: .72rem; }
+  .perioperative-core-grid,
+  .perioperative-readiness-grid { grid-template-columns: 1fr; }
+  .perioperative-card > header,
+  .visit-perioperative-list section > header { flex-direction: column; }
   .patient-card { min-height: 0; padding: 14px; }
   .patient-card__body { padding: 14px 0; }
   .patient-card__footer { align-items: flex-start; gap: 10px; }
