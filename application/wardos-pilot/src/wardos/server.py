@@ -42,26 +42,33 @@ from .clinical import (
     update_device,
 )
 from .composition import (
+    PossibleTreatmentDuplicateError,
     compose_evolution_draft,
     copy_evolution,
     correct_evolution,
     correct_imaging_record,
     create_antimicrobial_course,
     create_hospital_treatment,
+    create_medication_reconciliation,
     create_imaging_record,
     discard_evolution_edit_buffer,
     discard_imaging_capture_draft,
     get_composition_bundle,
     get_evolution_history,
+    get_hospital_treatment_history,
     get_imaging_history,
+    get_medication_reconciliation_history,
     register_evolution_internal,
     refresh_unedited_evolution_drafts,
     save_evolution_draft,
     save_evolution_edit_buffer,
     save_imaging_capture_draft,
+    resume_hospital_treatment,
+    suspend_hospital_treatment,
     transition_imaging_record,
     update_antimicrobial_course,
     update_hospital_treatment,
+    update_medication_reconciliation,
 )
 from .continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed
 from .contingency import (
@@ -341,6 +348,24 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             record_id = path.removeprefix("/api/perioperative/").removesuffix("/history")
             with self.app.database.connect() as connection:
                 result = get_perioperative_history(connection, principal, record_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/hospital-treatments/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_hospital_treatment_history(connection, principal, treatment_id)
+            self._json(HTTPStatus.OK, result)
+            return
+        if path.startswith("/api/medication-reconciliations/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            reconciliation_id = path.removeprefix("/api/medication-reconciliations/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                result = get_medication_reconciliation_history(
+                    connection, principal, reconciliation_id
+                )
             self._json(HTTPStatus.OK, result)
             return
         if path.startswith("/api/episodes/") and path.endswith("/perioperative"):
@@ -835,6 +860,15 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
+        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/medication-reconciliations"):
+            self._require_capability(principal, "treatment:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/medication-reconciliations")
+            with self.app.database.transaction() as connection:
+                item = create_medication_reconciliation(
+                    connection, principal, episode_id, self._read_json(), self.request_id
+                )
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/perioperative"):
             self._require_capability(principal, "perioperative:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/perioperative")
@@ -869,6 +903,41 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 refresh_unedited_evolution_drafts(
                     connection, principal, item["episode_id"], self.request_id,
                     reason="SOAP actualizado tras cambiar tratamiento hospitalario",
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/hospital-treatments/") and path.endswith("/suspend"):
+            self._require_capability(principal, "treatment:write")
+            treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/suspend")
+            with self.app.database.transaction() as connection:
+                item = suspend_hospital_treatment(
+                    connection, principal, treatment_id, self._read_json(), self.request_id
+                )
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras suspender temporalmente un tratamiento",
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path.startswith("/api/hospital-treatments/") and path.endswith("/resume"):
+            self._require_capability(principal, "treatment:write")
+            treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/resume")
+            with self.app.database.transaction() as connection:
+                item = resume_hospital_treatment(
+                    connection, principal, treatment_id, self._read_json(), self.request_id
+                )
+                refresh_unedited_evolution_drafts(
+                    connection, principal, item["episode_id"], self.request_id,
+                    reason="SOAP actualizado tras reanudar un tratamiento",
+                )
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "PATCH" and path.startswith("/api/medication-reconciliations/") and path.count("/") == 3:
+            self._require_capability(principal, "treatment:write")
+            reconciliation_id = path.removeprefix("/api/medication-reconciliations/")
+            with self.app.database.transaction() as connection:
+                item = update_medication_reconciliation(
+                    connection, principal, reconciliation_id, self._read_json(), self.request_id
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
@@ -1294,6 +1363,19 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
     def _handle_unexpected(self, error: Exception) -> None:
         if isinstance(error, RequestHandled):
             return
+        if isinstance(error, PossibleTreatmentDuplicateError):
+            self._json(
+                HTTPStatus.CONFLICT,
+                {
+                    "error": {
+                        "code": "POSSIBLE_TREATMENT_DUPLICATE",
+                        "message": str(error),
+                        "requestId": self.request_id,
+                    },
+                    "possibleDuplicates": error.matches,
+                },
+            )
+            return
         if isinstance(error, (ValueError, TypeError)):
             self._json_error(HTTPStatus.BAD_REQUEST, str(error))
             return
@@ -1324,6 +1406,7 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
         candidates = [part for part in parts if part not in {
             "api", "episodes", "problems", "objectives", "plans", "tasks",
             "encounters", "lab-results", "evolutions", "imaging", "antimicrobials",
+            "hospital-treatments", "medication-reconciliations", "suspend", "resume",
             "transitions", "confirm", "correct", "copy", "register", "review", "handoffs",
         }]
         if not candidates:

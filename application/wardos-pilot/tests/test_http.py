@@ -304,6 +304,112 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual("COMPLETED", updated["item"]["status"])
         self.assertIsNotNone(updated["item"]["ended_at"])
 
+    def test_refined_treatment_http_flow_covers_duplicate_pause_condition_and_reconciliation(self) -> None:
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, "Caso tratamiento refinado HTTP ficticio")
+        payload = {
+            "name": "Analgesico HTTP fictício",
+            "dose": "1 unidad ficticia",
+            "frequency": "cada 8 horas",
+            "route": "intravenosa",
+            "treatmentKind": "MEDICATION",
+            "categoryCode": "ANALGESIA",
+            "isConditional": True,
+            "conditionText": "Administrar ante condición ficticia escrita",
+        }
+        status, created, _ = self.request(
+            "POST", f"/api/episodes/{episode['id']}/hospital-treatments", payload, headers
+        )
+        self.assertEqual(201, status)
+        treatment = created["item"]
+        self.assertEqual("ANALGESIA", treatment["category_code"])
+        self.assertEqual(1, treatment["is_conditional"])
+
+        duplicate_payload = {**payload, "name": "ANALGESICO HTTP FICTICIO"}
+        status, duplicate, _ = self.request(
+            "POST", f"/api/episodes/{episode['id']}/hospital-treatments",
+            duplicate_payload, headers,
+        )
+        self.assertEqual(409, status)
+        self.assertEqual("POSSIBLE_TREATMENT_DUPLICATE", duplicate["error"]["code"])
+        self.assertEqual(treatment["id"], duplicate["possibleDuplicates"][0]["id"])
+
+        status, paused_response, _ = self.request(
+            "POST", f"/api/hospital-treatments/{treatment['id']}/suspend",
+            {
+                "expectedVersion": treatment["version"],
+                "reason": "Suspensión HTTP ficticia",
+                "suspendedAt": "2026-08-28T11:00:00-04:00",
+            },
+            headers,
+        )
+        self.assertEqual(200, status)
+        paused = paused_response["item"]
+        self.assertEqual("TEMPORARILY_PAUSED", paused["effective_status"])
+
+        status, resumed_response, _ = self.request(
+            "POST", f"/api/hospital-treatments/{treatment['id']}/resume",
+            {
+                "expectedVersion": paused["version"],
+                "resumedAt": "2026-08-28T15:00:00-04:00",
+                "resumeNote": "Reanudación HTTP ficticia",
+            },
+            headers,
+        )
+        self.assertEqual(200, status)
+        resumed = resumed_response["item"]
+        self.assertEqual("ACTIVE", resumed["effective_status"])
+
+        status, treatment_history, _ = self.request(
+            "GET", f"/api/hospital-treatments/{treatment['id']}/history",
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([3, 2, 1], [item["version"] for item in treatment_history["revisions"]])
+
+        status, reconciliation_response, _ = self.request(
+            "POST", f"/api/episodes/{episode['id']}/medication-reconciliations",
+            {
+                "medicationName": "Medicamento habitual HTTP ficticio",
+                "homeDose": "dosis habitual ficticia",
+                "decision": "CONTINUED",
+                "linkedTreatmentId": treatment["id"],
+            },
+            headers,
+        )
+        self.assertEqual(201, status)
+        reconciliation = reconciliation_response["item"]
+        self.assertEqual(treatment["id"], reconciliation["linked_treatment_id"])
+
+        status, reconciliation_update, _ = self.request(
+            "PATCH", f"/api/medication-reconciliations/{reconciliation['id']}",
+            {
+                "expectedVersion": reconciliation["version"],
+                "decision": "TEMPORARILY_HELD",
+                "decisionReason": "Motivo HTTP ficticio",
+            },
+            headers,
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(2, reconciliation_update["item"]["version"])
+
+        status, reconciliation_history, _ = self.request(
+            "GET", f"/api/medication-reconciliations/{reconciliation['id']}/history",
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(200, status)
+        self.assertEqual([2, 1], [item["version"] for item in reconciliation_history["revisions"]])
+
+        status, composition, _ = self.request(
+            "GET", f"/api/episodes/{episode['id']}/composition",
+            headers={"Cookie": cookie},
+        )
+        self.assertEqual(200, status)
+        self.assertEqual("ANALGESIA", composition["hospitalTreatments"][0]["category_code"])
+        self.assertEqual("TEMPORARILY_HELD", composition["medicationReconciliations"][0]["decision"])
+        self.assertFalse(composition["treatmentContracts"]["deducedFromPlan"])
+
     def test_perioperative_http_flow_is_progressive_versioned_and_scoped(self) -> None:
         cookie, csrf = self.login()
         headers = {"Cookie": cookie, "X-CSRF-Token": csrf}

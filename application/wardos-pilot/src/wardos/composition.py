@@ -3,8 +3,10 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import re
 import sqlite3
 from typing import Any
+import unicodedata
 
 from .audit import append_audit_event
 from .clinical import get_clinical_bundle
@@ -24,7 +26,30 @@ IMAGING_TRANSITIONS = {
 }
 COURSE_STATUSES = frozenset({"ACTIVE", "COMPLETED", "CANCELLED"})
 TREATMENT_STATUSES = frozenset({"ACTIVE", "COMPLETED", "CANCELLED"})
+TREATMENT_KINDS = frozenset({"NOT_RECORDED", "MEDICATION", "NON_PHARMACOLOGICAL"})
+TREATMENT_CATEGORIES = {
+    "NOT_RECORDED": frozenset({"NOT_RECORDED"}),
+    "MEDICATION": frozenset({
+        "NOT_RECORDED", "ANALGESIA", "ANTITHROMBOTIC", "CARDIOVASCULAR",
+        "ENDOCRINE_METABOLIC", "GASTROINTESTINAL", "RESPIRATORY_MEDICATION",
+        "FLUID_ELECTROLYTE", "OTHER_MEDICATION",
+    }),
+    "NON_PHARMACOLOGICAL": frozenset({
+        "NOT_RECORDED", "NUTRITION", "MOBILIZATION_REHABILITATION",
+        "RESPIRATORY_SUPPORT", "DEVICE_DRAIN_CARE", "WOUND_CARE",
+        "RENAL_REPLACEMENT", "MONITORING", "OTHER_NON_PHARMACOLOGICAL",
+    }),
+}
+RECONCILIATION_DECISIONS = frozenset({
+    "PENDING_REVIEW", "CONTINUED", "TEMPORARILY_HELD", "STOPPED", "SUBSTITUTED",
+})
 SOAP_SECTIONS = ("S", "O", "A", "P")
+
+
+class PossibleTreatmentDuplicateError(Exception):
+    def __init__(self, matches: list[dict[str, Any]]) -> None:
+        super().__init__("Existe al menos un tratamiento activo con el mismo nombre normalizado")
+        self.matches = matches
 
 
 def _text(value: Any, label: str, *, minimum: int = 0, maximum: int = 4000) -> str | None:
@@ -78,6 +103,47 @@ def _boolean(value: Any, label: str) -> bool:
     raise ValueError(f"{label} debe ser verdadero o falso")
 
 
+def _treatment_classification(
+    payload: dict[str, Any], current: dict[str, Any] | None = None
+) -> tuple[str, str]:
+    kind = str(
+        payload.get("treatmentKind", (current or {}).get("treatment_kind", "NOT_RECORDED"))
+        or "NOT_RECORDED"
+    ).strip().upper()
+    category = str(
+        payload.get("categoryCode", (current or {}).get("category_code", "NOT_RECORDED"))
+        or "NOT_RECORDED"
+    ).strip().upper()
+    if kind not in TREATMENT_KINDS:
+        raise ValueError("El tipo de tratamiento no es válido")
+    if category not in TREATMENT_CATEGORIES[kind]:
+        raise ValueError("La categoría no corresponde al tipo de tratamiento seleccionado")
+    return kind, category
+
+
+def _conditional_treatment(
+    payload: dict[str, Any], current: dict[str, Any] | None = None
+) -> tuple[int, str | None]:
+    raw = payload.get("isConditional", (current or {}).get("is_conditional", 0))
+    conditional = _boolean(raw, "La condición del tratamiento") if raw is not None else False
+    condition_text = _text(
+        payload.get("conditionText", (current or {}).get("condition_text")),
+        "La condición de administración",
+        maximum=500,
+    )
+    if conditional and (not condition_text or len(condition_text) < 3):
+        raise ValueError("Un tratamiento condicional requiere una condición de al menos 3 caracteres")
+    if not conditional:
+        condition_text = None
+    return int(conditional), condition_text
+
+
+def _normalized_treatment_name(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value)
+    without_marks = "".join(character for character in decomposed if not unicodedata.combining(character))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", without_marks.lower()).split())
+
+
 def _imaging_workflow_status(value: Any) -> str:
     status = str(value or "PENDING").strip().upper()
     if status not in IMAGING_WORKFLOW_STATUSES:
@@ -120,7 +186,70 @@ def _treatment_row(
         """,
         (principal.user_id, treatment_id, principal.team_id),
     ).fetchone()
-    return dict(row) if row else None
+    if not row:
+        return None
+    item = dict(row)
+    suspensions = [dict(suspension) for suspension in connection.execute(
+        """
+        SELECT hts.*, creator.display_name AS created_by_name,
+               resumer.display_name AS resumed_by_name
+        FROM hospital_treatment_suspensions hts
+        JOIN users creator ON creator.id = hts.created_by
+        LEFT JOIN users resumer ON resumer.id = hts.resumed_by
+        WHERE hts.treatment_id = ? AND hts.team_id = ?
+        ORDER BY hts.suspended_at DESC, hts.created_at DESC
+        """,
+        (treatment_id, principal.team_id),
+    ).fetchall()]
+    item["suspensions"] = suspensions
+    item["active_suspension"] = next(
+        (suspension for suspension in suspensions if suspension["resumed_at"] is None), None
+    )
+    item["effective_status"] = (
+        "TEMPORARILY_PAUSED" if item["status"] == "ACTIVE" and item["active_suspension"]
+        else item["status"]
+    )
+    return item
+
+
+def find_possible_treatment_duplicates(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    name: Any,
+    treatment_kind: str = "NOT_RECORDED",
+    *,
+    exclude_treatment_id: str | None = None,
+) -> list[dict[str, Any]]:
+    _episode_or_raise(connection, principal, episode_id)
+    cleaned_name = _text(name, "El tratamiento", minimum=1, maximum=200) or ""
+    normalized = _normalized_treatment_name(cleaned_name)
+    matches = []
+    rows = connection.execute(
+        """
+        SELECT id, name, dose, route, frequency, treatment_kind, category_code, version
+        FROM hospital_treatments
+        WHERE episode_id = ? AND team_id = ? AND status = 'ACTIVE'
+        ORDER BY created_at DESC
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()
+    for row in rows:
+        item = dict(row)
+        if item["id"] == exclude_treatment_id:
+            continue
+        if (
+            treatment_kind != "NOT_RECORDED"
+            and item["treatment_kind"] != "NOT_RECORDED"
+            and item["treatment_kind"] != treatment_kind
+        ):
+            continue
+        if _normalized_treatment_name(item["name"]) != normalized:
+            continue
+        item["reasonCode"] = "EXACT_NORMALIZED_NAME"
+        item["reason"] = "Mismo nombre tras ignorar mayúsculas, tildes y puntuación"
+        matches.append(item)
+    return matches
 
 
 def _treatment_revision(
@@ -156,14 +285,25 @@ def create_hospital_treatment(
     _episode_or_raise(connection, principal, episode_id)
     name = _text(payload.get("name"), "El tratamiento", minimum=1, maximum=200) or ""
     started_at = _iso_datetime(payload.get("startedAt"), "El inicio")
+    treatment_kind, category_code = _treatment_classification(payload)
+    is_conditional, condition_text = _conditional_treatment(payload)
+    duplicate_acknowledged = _boolean(
+        payload.get("duplicateAcknowledged", False), "La confirmación de posible duplicación"
+    )
+    duplicates = find_possible_treatment_duplicates(
+        connection, principal, episode_id, name, treatment_kind
+    )
+    if duplicates and not duplicate_acknowledged:
+        raise PossibleTreatmentDuplicateError(duplicates)
     treatment_id = _new_id()
     now = utc_iso()
     connection.execute(
         """
         INSERT INTO hospital_treatments(
             id, episode_id, team_id, name, dose, route, frequency, indication,
-            started_at, created_by, updated_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            started_at, treatment_kind, category_code, is_conditional, condition_text,
+            created_by, updated_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             treatment_id, episode_id, principal.team_id, name,
@@ -171,7 +311,8 @@ def create_hospital_treatment(
             _text(payload.get("route"), "La vía", maximum=80),
             _text(payload.get("frequency"), "La frecuencia", maximum=120),
             _text(payload.get("indication"), "La indicación", maximum=500),
-            started_at, principal.user_id, principal.user_id, now, now,
+            started_at, treatment_kind, category_code, is_conditional, condition_text,
+            principal.user_id, principal.user_id, now, now,
         ),
     )
     treatment = _treatment_row(connection, principal, treatment_id)
@@ -202,6 +343,32 @@ def update_hospital_treatment(
     status = str(payload.get("status", current["status"])).upper()
     if status not in TREATMENT_STATUSES:
         raise ValueError("El estado del tratamiento no es válido")
+    if status != "ACTIVE" and current["active_suspension"]:
+        raise ValueError("Reanuda el tratamiento antes de completarlo o cancelarlo")
+    name = _text(payload.get("name", current["name"]), "El tratamiento", minimum=1, maximum=200) or ""
+    dose = _text(payload.get("dose", current["dose"]), "La dosis", maximum=120)
+    route = _text(payload.get("route", current["route"]), "La vía", maximum=80)
+    frequency = _text(payload.get("frequency", current["frequency"]), "La frecuencia", maximum=120)
+    indication = _text(payload.get("indication", current["indication"]), "La indicación", maximum=500)
+    treatment_kind, category_code = _treatment_classification(payload, current)
+    is_conditional, condition_text = _conditional_treatment(payload, current)
+    started_at = (
+        _iso_datetime(payload.get("startedAt"), "El inicio")
+        if "startedAt" in payload else current["started_at"]
+    )
+    if (
+        _normalized_treatment_name(name) != _normalized_treatment_name(current["name"])
+        or treatment_kind != current["treatment_kind"]
+    ):
+        duplicates = find_possible_treatment_duplicates(
+            connection, principal, current["episode_id"], name, treatment_kind,
+            exclude_treatment_id=treatment_id,
+        )
+        duplicate_acknowledged = _boolean(
+            payload.get("duplicateAcknowledged", False), "La confirmación de posible duplicación"
+        )
+        if duplicates and not duplicate_acknowledged:
+            raise PossibleTreatmentDuplicateError(duplicates)
     ended_at = _iso_datetime(payload.get("endedAt"), "El término") if "endedAt" in payload else current["ended_at"]
     if status == "COMPLETED" and not ended_at:
         ended_at = utc_iso()
@@ -212,10 +379,17 @@ def update_hospital_treatment(
     cursor = connection.execute(
         """
         UPDATE hospital_treatments
-        SET status = ?, ended_at = ?, updated_by = ?, updated_at = ?, version = version + 1
+        SET name = ?, dose = ?, route = ?, frequency = ?, indication = ?, started_at = ?,
+            treatment_kind = ?, category_code = ?, is_conditional = ?, condition_text = ?,
+            status = ?, ended_at = ?, updated_by = ?, updated_at = ?, version = version + 1
         WHERE id = ? AND team_id = ? AND version = ?
         """,
-        (status, ended_at, principal.user_id, now, treatment_id, principal.team_id, expected),
+        (
+            name, dose, route, frequency, indication, started_at,
+            treatment_kind, category_code, is_conditional, condition_text,
+            status, ended_at, principal.user_id, now,
+            treatment_id, principal.team_id, expected,
+        ),
     )
     if cursor.rowcount != 1:
         raise ConflictError("El tratamiento fue modificado en otra sesión")
@@ -229,6 +403,400 @@ def update_hospital_treatment(
         metadata={"changeReason": reason},
     )
     return updated
+
+
+def _suspension_row(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    suspension_id: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT hts.*, creator.display_name AS created_by_name,
+               resumer.display_name AS resumed_by_name
+        FROM hospital_treatment_suspensions hts
+        JOIN team_memberships tm ON tm.team_id = hts.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users creator ON creator.id = hts.created_by
+        LEFT JOIN users resumer ON resumer.id = hts.resumed_by
+        WHERE hts.id = ? AND hts.team_id = ?
+        """,
+        (principal.user_id, suspension_id, principal.team_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _suspension_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    suspension: dict[str, Any],
+    reason: str,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO hospital_treatment_suspension_revisions(
+            id, suspension_id, treatment_id, episode_id, team_id, version,
+            change_reason, snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), suspension["id"], suspension["treatment_id"],
+            suspension["episode_id"], principal.team_id, suspension["version"],
+            reason, json.dumps(suspension, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def suspend_hospital_treatment(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    treatment_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _treatment_row(connection, principal, treatment_id)
+    if not current:
+        raise LookupError("Tratamiento hospitalario no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El tratamiento cambió en otra sesión")
+    if current["status"] != "ACTIVE":
+        raise ValueError("Solo se puede suspender temporalmente un tratamiento activo")
+    if current["active_suspension"]:
+        raise ValueError("El tratamiento ya está suspendido temporalmente")
+    reason = _text(payload.get("reason"), "El motivo de suspensión", minimum=3, maximum=1000) or ""
+    suspended_at = _iso_datetime(payload.get("suspendedAt"), "El inicio de la suspensión") or utc_iso()
+    planned_resume_at = _iso_datetime(payload.get("plannedResumeAt"), "La reanudación prevista")
+    if planned_resume_at and planned_resume_at < suspended_at:
+        raise ValueError("La reanudación prevista no puede preceder a la suspensión")
+    now = utc_iso()
+    suspension_id = _new_id()
+    connection.execute(
+        """
+        INSERT INTO hospital_treatment_suspensions(
+            id, treatment_id, episode_id, team_id, suspended_at, reason,
+            planned_resume_at, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            suspension_id, treatment_id, current["episode_id"], principal.team_id,
+            suspended_at, reason, planned_resume_at, principal.user_id, now, now,
+        ),
+    )
+    cursor = connection.execute(
+        """
+        UPDATE hospital_treatments
+        SET updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (principal.user_id, now, treatment_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El tratamiento fue modificado en otra sesión")
+    suspension = _suspension_row(connection, principal, suspension_id)
+    updated = _treatment_row(connection, principal, treatment_id)
+    assert suspension is not None and updated is not None
+    _suspension_revision(connection, principal, suspension, "Suspensión temporal registrada por el usuario", now)
+    _treatment_revision(connection, principal, updated, "Tratamiento suspendido temporalmente por el usuario", now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="HOSPITAL_TREATMENT_PAUSED", entity_type="HospitalTreatment",
+        entity_id=treatment_id, request_id=request_id, before=current, after=updated,
+        metadata={"suspensionId": suspension_id},
+    )
+    return updated
+
+
+def resume_hospital_treatment(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    treatment_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _treatment_row(connection, principal, treatment_id)
+    if not current:
+        raise LookupError("Tratamiento hospitalario no encontrado")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("El tratamiento cambió en otra sesión")
+    active = current["active_suspension"]
+    if current["status"] != "ACTIVE" or not active:
+        raise ValueError("El tratamiento no tiene una suspensión temporal abierta")
+    resumed_at = _iso_datetime(payload.get("resumedAt"), "La fecha de reanudación") or utc_iso()
+    if resumed_at < active["suspended_at"]:
+        raise ValueError("La reanudación no puede preceder a la suspensión")
+    note = _text(payload.get("resumeNote"), "La nota de reanudación", maximum=1000)
+    now = utc_iso()
+    connection.execute(
+        """
+        UPDATE hospital_treatment_suspensions
+        SET resumed_at = ?, resume_note = ?, resumed_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ? AND resumed_at IS NULL
+        """,
+        (
+            resumed_at, note, principal.user_id, now, active["id"], principal.team_id,
+            active["version"],
+        ),
+    )
+    cursor = connection.execute(
+        """
+        UPDATE hospital_treatments
+        SET updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (principal.user_id, now, treatment_id, principal.team_id, expected),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("El tratamiento fue modificado en otra sesión")
+    suspension = _suspension_row(connection, principal, active["id"])
+    updated = _treatment_row(connection, principal, treatment_id)
+    assert suspension is not None and updated is not None
+    _suspension_revision(connection, principal, suspension, "Tratamiento reanudado por el usuario", now)
+    _treatment_revision(connection, principal, updated, "Tratamiento reanudado por el usuario", now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="HOSPITAL_TREATMENT_RESUMED", entity_type="HospitalTreatment",
+        entity_id=treatment_id, request_id=request_id, before=current, after=updated,
+        metadata={"suspensionId": active["id"]},
+    )
+    return updated
+
+
+def get_hospital_treatment_history(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    treatment_id: str,
+) -> dict[str, Any]:
+    treatment = _treatment_row(connection, principal, treatment_id)
+    if not treatment:
+        raise LookupError("Tratamiento hospitalario no encontrado")
+    revisions = []
+    for row in connection.execute(
+        """
+        SELECT htr.*, u.display_name AS actor_name
+        FROM hospital_treatment_revisions htr JOIN users u ON u.id = htr.changed_by
+        WHERE htr.treatment_id = ? AND htr.team_id = ?
+        ORDER BY htr.version DESC
+        """,
+        (treatment_id, principal.team_id),
+    ).fetchall():
+        item = dict(row)
+        item["snapshot"] = json.loads(item.pop("snapshot_json"))
+        revisions.append(item)
+    suspension_revisions = []
+    for row in connection.execute(
+        """
+        SELECT htsr.*, u.display_name AS actor_name
+        FROM hospital_treatment_suspension_revisions htsr
+        JOIN users u ON u.id = htsr.changed_by
+        WHERE htsr.treatment_id = ? AND htsr.team_id = ?
+        ORDER BY htsr.created_at DESC, htsr.version DESC
+        """,
+        (treatment_id, principal.team_id),
+    ).fetchall():
+        item = dict(row)
+        item["snapshot"] = json.loads(item.pop("snapshot_json"))
+        suspension_revisions.append(item)
+    return {"item": treatment, "revisions": revisions, "suspensionRevisions": suspension_revisions}
+
+
+def _reconciliation_row(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    reconciliation_id: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT mr.*, creator.display_name AS created_by_name,
+               updater.display_name AS updated_by_name,
+               ht.name AS linked_treatment_name
+        FROM medication_reconciliations mr
+        JOIN team_memberships tm ON tm.team_id = mr.team_id
+            AND tm.user_id = ? AND tm.active = 1
+        JOIN users creator ON creator.id = mr.created_by
+        JOIN users updater ON updater.id = mr.updated_by
+        LEFT JOIN hospital_treatments ht ON ht.id = mr.linked_treatment_id
+        WHERE mr.id = ? AND mr.team_id = ?
+        """,
+        (principal.user_id, reconciliation_id, principal.team_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _validated_reconciliation_fields(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    current: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    name = _text(
+        payload.get("medicationName", (current or {}).get("medication_name")),
+        "El medicamento habitual", minimum=1, maximum=200,
+    ) or ""
+    decision = str(
+        payload.get("decision", (current or {}).get("decision", "PENDING_REVIEW"))
+        or "PENDING_REVIEW"
+    ).strip().upper()
+    if decision not in RECONCILIATION_DECISIONS:
+        raise ValueError("La decisión de conciliación no es válida")
+    reason = _text(
+        payload.get("decisionReason", (current or {}).get("decision_reason")),
+        "El motivo de conciliación", maximum=1000,
+    )
+    if decision in {"TEMPORARILY_HELD", "STOPPED", "SUBSTITUTED"} and (
+        not reason or len(reason) < 3
+    ):
+        raise ValueError("Esta decisión de conciliación requiere un motivo de al menos 3 caracteres")
+    linked_id = payload.get("linkedTreatmentId", (current or {}).get("linked_treatment_id")) or None
+    if linked_id:
+        linked = _treatment_row(connection, principal, str(linked_id))
+        if not linked or linked["episode_id"] != episode_id:
+            raise ValueError("El tratamiento vinculado no pertenece a esta hospitalización")
+        if linked["treatment_kind"] == "NON_PHARMACOLOGICAL":
+            raise ValueError("La conciliación de medicamentos no puede vincularse a un tratamiento no farmacológico")
+    return {
+        "medication_name": name,
+        "home_dose": _text(payload.get("homeDose", (current or {}).get("home_dose")), "La dosis habitual", maximum=120),
+        "home_route": _text(payload.get("homeRoute", (current or {}).get("home_route")), "La vía habitual", maximum=80),
+        "home_frequency": _text(payload.get("homeFrequency", (current or {}).get("home_frequency")), "La frecuencia habitual", maximum=120),
+        "decision": decision,
+        "decision_reason": reason,
+        "linked_treatment_id": linked_id,
+    }
+
+
+def _reconciliation_revision(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    item: dict[str, Any],
+    reason: str,
+    now: str,
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO medication_reconciliation_revisions(
+            id, reconciliation_id, episode_id, team_id, version, change_reason,
+            snapshot_json, changed_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _new_id(), item["id"], item["episode_id"], principal.team_id, item["version"],
+            reason, json.dumps(item, ensure_ascii=False, separators=(",", ":")),
+            principal.user_id, now,
+        ),
+    )
+
+
+def create_medication_reconciliation(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    _episode_or_raise(connection, principal, episode_id)
+    fields = _validated_reconciliation_fields(connection, principal, episode_id, payload)
+    reconciliation_id = _new_id()
+    now = utc_iso()
+    connection.execute(
+        """
+        INSERT INTO medication_reconciliations(
+            id, episode_id, team_id, medication_name, home_dose, home_route,
+            home_frequency, decision, decision_reason, linked_treatment_id,
+            created_by, updated_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            reconciliation_id, episode_id, principal.team_id, fields["medication_name"],
+            fields["home_dose"], fields["home_route"], fields["home_frequency"],
+            fields["decision"], fields["decision_reason"], fields["linked_treatment_id"],
+            principal.user_id, principal.user_id, now, now,
+        ),
+    )
+    item = _reconciliation_row(connection, principal, reconciliation_id)
+    assert item is not None
+    _reconciliation_revision(connection, principal, item, "Conciliación registrada por el usuario", now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="MEDICATION_RECONCILIATION_CREATED", entity_type="MedicationReconciliation",
+        entity_id=reconciliation_id, request_id=request_id, after=item,
+    )
+    return item
+
+
+def update_medication_reconciliation(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    reconciliation_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = _reconciliation_row(connection, principal, reconciliation_id)
+    if not current:
+        raise LookupError("Conciliación de medicamento no encontrada")
+    expected = _expected(payload)
+    if current["version"] != expected:
+        raise ConflictError("La conciliación cambió en otra sesión")
+    fields = _validated_reconciliation_fields(
+        connection, principal, current["episode_id"], payload, current
+    )
+    reason = _text(payload.get("changeReason"), "El motivo de cambio", minimum=3, maximum=500) or "Conciliación actualizada por el usuario"
+    now = utc_iso()
+    cursor = connection.execute(
+        """
+        UPDATE medication_reconciliations
+        SET medication_name = ?, home_dose = ?, home_route = ?, home_frequency = ?,
+            decision = ?, decision_reason = ?, linked_treatment_id = ?,
+            updated_by = ?, updated_at = ?, version = version + 1
+        WHERE id = ? AND team_id = ? AND version = ?
+        """,
+        (
+            fields["medication_name"], fields["home_dose"], fields["home_route"],
+            fields["home_frequency"], fields["decision"], fields["decision_reason"],
+            fields["linked_treatment_id"], principal.user_id, now,
+            reconciliation_id, principal.team_id, expected,
+        ),
+    )
+    if cursor.rowcount != 1:
+        raise ConflictError("La conciliación fue modificada en otra sesión")
+    updated = _reconciliation_row(connection, principal, reconciliation_id)
+    assert updated is not None
+    _reconciliation_revision(connection, principal, updated, reason, now)
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="MEDICATION_RECONCILIATION_UPDATED", entity_type="MedicationReconciliation",
+        entity_id=reconciliation_id, request_id=request_id, before=current, after=updated,
+        metadata={"changeReason": reason},
+    )
+    return updated
+
+
+def get_medication_reconciliation_history(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    reconciliation_id: str,
+) -> dict[str, Any]:
+    item = _reconciliation_row(connection, principal, reconciliation_id)
+    if not item:
+        raise LookupError("Conciliación de medicamento no encontrada")
+    revisions = []
+    for row in connection.execute(
+        """
+        SELECT mrr.*, u.display_name AS actor_name
+        FROM medication_reconciliation_revisions mrr JOIN users u ON u.id = mrr.changed_by
+        WHERE mrr.reconciliation_id = ? AND mrr.team_id = ?
+        ORDER BY mrr.version DESC
+        """,
+        (reconciliation_id, principal.team_id),
+    ).fetchall():
+        revision = dict(row)
+        revision["snapshot"] = json.loads(revision.pop("snapshot_json"))
+        revisions.append(revision)
+    return {"item": item, "revisions": revisions}
 
 
 def _course_revision(
@@ -984,12 +1552,27 @@ def _compose_content(
         refs = []
         snapshots = []
         for treatment in treatments:
+            active_suspension = connection.execute(
+                """
+                SELECT * FROM hospital_treatment_suspensions
+                WHERE treatment_id = ? AND team_id = ? AND resumed_at IS NULL
+                """,
+                (treatment["id"], principal.team_id),
+            ).fetchone()
             detail = " ".join(
                 str(value) for value in (
                     treatment["dose"], treatment["route"], treatment["frequency"]
                 ) if value
             )
-            parts.append(f"{treatment['name']}{(' ' + detail) if detail else ''}")
+            item_text = f"{treatment['name']}{(' ' + detail) if detail else ''}"
+            if treatment.get("is_conditional"):
+                item_text += f"; condicional: {treatment['condition_text']}"
+            if active_suspension:
+                item_text += (
+                    f"; suspendido temporalmente desde {active_suspension['suspended_at']}"
+                    f"; motivo: {active_suspension['reason']}"
+                )
+            parts.append(item_text)
             refs.append(_source_ref("HospitalTreatment", treatment))
             snapshots.append((f"HospitalTreatment:{treatment['id']}", treatment))
         add(
@@ -1742,16 +2325,30 @@ def get_composition_bundle(
     ).fetchall()]
     for course in courses:
         course["day_count"] = _course_days(course) if course["status"] != "CANCELLED" else None
-    treatments = [dict(row) for row in connection.execute(
+    treatment_ids = [row["id"] for row in connection.execute(
         """
-        SELECT ht.*, u.display_name AS updated_by_name
-        FROM hospital_treatments ht JOIN users u ON u.id = ht.updated_by
+        SELECT ht.id
+        FROM hospital_treatments ht
         WHERE ht.episode_id = ? AND ht.team_id = ?
         ORDER BY CASE ht.status WHEN 'ACTIVE' THEN 0 ELSE 1 END,
                  COALESCE(ht.started_at, ht.created_at) DESC
         """,
         (episode_id, principal.team_id),
     ).fetchall()]
+    treatments = [item for treatment_id in treatment_ids if (item := _treatment_row(
+        connection, principal, treatment_id
+    ))]
+    reconciliation_ids = [row["id"] for row in connection.execute(
+        """
+        SELECT id FROM medication_reconciliations
+        WHERE episode_id = ? AND team_id = ?
+        ORDER BY CASE decision WHEN 'PENDING_REVIEW' THEN 0 ELSE 1 END, created_at
+        """,
+        (episode_id, principal.team_id),
+    ).fetchall()]
+    reconciliations = [item for reconciliation_id in reconciliation_ids if (item := _reconciliation_row(
+        connection, principal, reconciliation_id
+    ))]
     imaging = [dict(row) for row in connection.execute(
         """
         SELECT ir.*, u.display_name AS author_name
@@ -1774,6 +2371,13 @@ def get_composition_bundle(
         "summary": _visit_summary(episode, management, clinical, courses, imaging, perioperative_records),
         "antimicrobialCourses": courses,
         "hospitalTreatments": treatments,
+        "medicationReconciliations": reconciliations,
+        "treatmentContracts": {
+            "deducedFromPlan": False,
+            "duplicateDetectionIsAdvisory": True,
+            "duplicateDetectionUsesDrugDatabase": False,
+            "reconciliationCreatesTreatmentAutomatically": False,
+        },
         "imaging": imaging,
         "perioperativeRecords": perioperative_records,
         "imagingDraft": _imaging_draft_row(connection, principal, episode_id),

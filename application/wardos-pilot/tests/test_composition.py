@@ -29,6 +29,7 @@ from wardos.composition import (  # noqa: E402
     save_evolution_edit_buffer,
     save_imaging_capture_draft,
     save_evolution_draft,
+    suspend_hospital_treatment,
     transition_imaging_record,
     update_antimicrobial_course,
     create_hospital_treatment,
@@ -594,6 +595,47 @@ class CompositionI4Tests(unittest.TestCase):
                 (treatment["id"],),
             ).fetchall()
         self.assertEqual([1, 2], [row["version"] for row in revisions])
+
+    def test_conditional_and_temporarily_suspended_treatment_is_explicit_in_soap(self) -> None:
+        encounter = self.confirmed_encounter()
+        with self.database.transaction() as connection:
+            treatment = create_hospital_treatment(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {
+                    "name": "Tratamiento condicional SOAP ficticio",
+                    "treatmentKind": "MEDICATION",
+                    "categoryCode": "OTHER_MEDICATION",
+                    "isConditional": True,
+                    "conditionText": "Administrar ante condición SOAP ficticia",
+                },
+                "conditional-soap-create",
+            )
+            suspended = suspend_hospital_treatment(
+                connection,
+                self.user_a,
+                treatment["id"],
+                {
+                    "expectedVersion": treatment["version"],
+                    "reason": "Suspensión SOAP ficticia registrada",
+                    "suspendedAt": "2026-08-28T10:00:00-04:00",
+                },
+                "conditional-soap-suspend",
+            )
+            draft = compose_evolution_draft(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {"encounterId": encounter["id"], "format": "COMPLETE"},
+                "conditional-soap-compose",
+            )
+        objective = draft["content"]["sections"]["O"]["editedText"]
+        self.assertIn("Tratamiento condicional SOAP ficticio", objective)
+        self.assertIn("condicional: Administrar ante condición SOAP ficticia", objective)
+        self.assertIn("suspendido temporalmente", objective)
+        self.assertIn("Suspensión SOAP ficticia registrada", objective)
+        self.assertEqual("TEMPORARILY_PAUSED", suspended["effective_status"])
 
 
 if __name__ == "__main__":
