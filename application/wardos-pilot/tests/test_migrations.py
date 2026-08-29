@@ -12,6 +12,60 @@ from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
 
 
 class MigrationTests(unittest.TestCase):
+    def test_treatment_refinement_migrations_are_reversible_empty_and_reapplicable(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "treatment-refinement.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(hospital_treatments)").fetchall()
+                }
+                tables = {
+                    row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                patient_rows = connection.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+            self.assertTrue({"treatment_kind", "category_code", "is_conditional", "condition_text"} <= columns)
+            self.assertTrue({
+                "medication_reconciliations", "medication_reconciliation_revisions",
+                "hospital_treatment_suspensions", "hospital_treatment_suspension_revisions",
+            } <= tables)
+            self.assertEqual(0, patient_rows)
+
+            versions = [
+                "020_conditional_treatments.sql",
+                "019_treatment_suspensions.sql",
+                "018_medication_reconciliation.sql",
+                "017_treatment_categories.sql",
+            ]
+            with database.connect() as connection:
+                for version in versions:
+                    rollback = (
+                        PROJECT_ROOT / "migrations" / "rollback" / version.replace(".sql", ".down.sql")
+                    ).read_text(encoding="utf-8")
+                    connection.executescript(rollback)
+                    connection.execute("DELETE FROM schema_migrations WHERE version = ?", (version,))
+                columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(hospital_treatments)").fetchall()
+                }
+                tables = {
+                    row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertFalse({"treatment_kind", "category_code", "is_conditional", "condition_text"} & columns)
+            self.assertNotIn("medication_reconciliations", tables)
+            self.assertNotIn("hospital_treatment_suspensions", tables)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                applied = connection.execute(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version IN (?,?,?,?)",
+                    tuple(reversed(versions)),
+                ).fetchone()[0]
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(4, applied)
+            self.assertEqual("ok", integrity)
+
     def test_perioperative_migration_is_reversible_empty_and_grants_scoped_capabilities(self) -> None:
         with tempfile.TemporaryDirectory() as tempdir:
             database = Database(Path(tempdir) / "perioperative-migration.sqlite3")
