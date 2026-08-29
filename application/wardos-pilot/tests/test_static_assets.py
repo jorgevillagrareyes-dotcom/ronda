@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-session-b-17', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-session-a-16', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-session-c-18', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-session-b-17', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -486,6 +486,36 @@ class StaticAssetTests(unittest.TestCase):
             self.assertIn(marker, styles)
         self.assertNotIn("Autorizar cirugía", self.javascript)
         self.assertNotIn("Aprobar cirugía", self.javascript)
+
+    def test_treatment_refinement_exposes_all_five_scoped_workflows_without_inference(self) -> None:
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "treatmentKindLabels",
+            "treatmentCategoryDefinitions",
+            'id="medication-reconciliation-create-form"',
+            "data-reconciliation-update",
+            "data-treatment-suspend",
+            "data-treatment-resume",
+            'name="isConditional"',
+            "POSSIBLE_TREATMENT_DUPLICATE",
+            "Registrar de todas formas",
+            "WardOS compara solo el nombre; no confirma equivalencia farmacológica",
+            "WardOS no extrae medicamentos del ingreso ni crea tratamientos automáticamente",
+            "No es una prescripción y no se deduce del plan",
+            "/medication-reconciliations",
+            "/suspend",
+            "/resume",
+        ):
+            self.assertIn(marker, self.javascript)
+        for marker in (
+            ".treatment-card--refined",
+            '.treatment-card--refined[data-effective-status="TEMPORARILY_PAUSED"]',
+            ".duplicate-warning",
+            ".reconciliation-card",
+            ".conditional-treatment",
+        ):
+            self.assertIn(marker, styles)
+        self.assertNotIn("deducir tratamiento", self.javascript.lower())
 
     def test_complete_admission_imaging_recovery_and_three_level_priority_are_visible(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")

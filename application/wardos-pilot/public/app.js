@@ -169,6 +169,9 @@ async function api(path, options = {}) {
     const error = new Error(`${data.error?.message || "No fue posible completar la operación."}${suffix}`);
     error.requestId = requestId;
     error.status = response.status;
+    error.code = data.error?.code || null;
+    error.details = data.error?.details || null;
+    error.possibleDuplicates = data.possibleDuplicates || [];
     throw error;
   }
   return data;
@@ -972,6 +975,37 @@ const imagingStatusLabels = { AVAILABLE: "Disponible", REVIEWED: "Revisada", INC
 const imagingWorkflowStatusLabels = { PENDING: "Pendiente", PERFORMED: "Realizado", RESULT_AVAILABLE: "Resultado disponible" };
 const evolutionFormatLabels = { BRIEF: "Breve", VISIT: "Visita", COMPLETE: "Completo" };
 const antimicrobialStatusLabels = { ACTIVE: "Activo", COMPLETED: "Completado", CANCELLED: "Cancelado" };
+const treatmentKindLabels = {
+  NOT_RECORDED: "Sin clasificar", MEDICATION: "Farmacológico", NON_PHARMACOLOGICAL: "No farmacológico",
+};
+const treatmentCategoryDefinitions = {
+  NOT_RECORDED: ["NOT_RECORDED", "Sin categoría específica"],
+  ANALGESIA: ["MEDICATION", "Analgesia"],
+  ANTITHROMBOTIC: ["MEDICATION", "Antitrombótico"],
+  CARDIOVASCULAR: ["MEDICATION", "Cardiovascular"],
+  ENDOCRINE_METABOLIC: ["MEDICATION", "Endocrino o metabólico"],
+  GASTROINTESTINAL: ["MEDICATION", "Gastrointestinal"],
+  RESPIRATORY_MEDICATION: ["MEDICATION", "Medicamento respiratorio"],
+  FLUID_ELECTROLYTE: ["MEDICATION", "Fluidos o electrolitos"],
+  OTHER_MEDICATION: ["MEDICATION", "Otro farmacológico"],
+  NUTRITION: ["NON_PHARMACOLOGICAL", "Nutrición"],
+  MOBILIZATION_REHABILITATION: ["NON_PHARMACOLOGICAL", "Movilización o rehabilitación"],
+  RESPIRATORY_SUPPORT: ["NON_PHARMACOLOGICAL", "Soporte respiratorio"],
+  DEVICE_DRAIN_CARE: ["NON_PHARMACOLOGICAL", "Cuidado de dispositivos o drenajes"],
+  WOUND_CARE: ["NON_PHARMACOLOGICAL", "Cuidado de heridas"],
+  RENAL_REPLACEMENT: ["NON_PHARMACOLOGICAL", "Reemplazo renal"],
+  MONITORING: ["NON_PHARMACOLOGICAL", "Monitorización"],
+  OTHER_NON_PHARMACOLOGICAL: ["NON_PHARMACOLOGICAL", "Otro no farmacológico"],
+};
+const treatmentEffectiveStatusLabels = {
+  ACTIVE: "Activo", TEMPORARILY_PAUSED: "Suspendido temporalmente",
+  COMPLETED: "Completado", CANCELLED: "Cancelado",
+};
+const reconciliationDecisionLabels = {
+  PENDING_REVIEW: "Pendiente de conciliar", CONTINUED: "Continuado durante hospitalización",
+  TEMPORARILY_HELD: "Suspendido temporalmente", STOPPED: "Suspendido",
+  SUBSTITUTED: "Sustituido",
+};
 const perioperativeStatusLabels = {
   PLANNED: "Planificada", READY: "Preparada según registro", POSTPONED: "Postergada",
   COMPLETED: "Realizada", CANCELLED: "Cancelada", CLOSED: "Seguimiento cerrado",
@@ -1096,8 +1130,13 @@ function renderVisitCurrentTreatment(treatments, courses) {
   const activeCourses = (courses || []).filter((course) => course.status === "ACTIVE");
   if (!activeTreatments.length && !activeCourses.length) return "";
   const treatmentItems = activeTreatments.map((item) => {
-    const details = [item.dose, item.route ? `Vía ${item.route}` : null, item.frequency, item.indication].filter(Boolean).map(escapeHtml).join(" · ");
-    return `<li><strong>${escapeHtml(item.name)}</strong>${details ? `<span>${details}</span>` : ""}</li>`;
+    const effectiveStatus = item.effective_status || item.status;
+    const details = [
+      item.dose, item.route ? `Vía ${item.route}` : null, item.frequency, item.indication,
+      item.is_conditional ? `Condicional: ${item.condition_text}` : null,
+      effectiveStatus === "TEMPORARILY_PAUSED" ? "SUSPENDIDO TEMPORALMENTE" : null,
+    ].filter(Boolean).map(escapeHtml).join(" · ");
+    return `<li data-effective-status="${escapeHtml(effectiveStatus)}"><strong>${escapeHtml(item.name)}</strong>${details ? `<span>${details}</span>` : ""}</li>`;
   }).join("");
   const antimicrobialItems = activeCourses.map((course) => {
     const agentName = course.agentName || course.agent_name;
@@ -1214,6 +1253,49 @@ function perioperativeStatusOptions(current) {
 
 function perioperativeUrgencyOptions(current) {
   return Object.entries(perioperativeUrgencyLabels).map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function treatmentKindOptions(current, requireChoice = false) {
+  const options = Object.entries(treatmentKindLabels)
+    .filter(([value]) => !requireChoice || value !== "NOT_RECORDED")
+    .map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${escapeHtml(label)}</option>`)
+    .join("");
+  return `${requireChoice ? '<option value="" selected disabled>Seleccionar tipo</option>' : ""}${options}`;
+}
+
+function treatmentCategoryOptions(kind, current = "NOT_RECORDED") {
+  const entries = Object.entries(treatmentCategoryDefinitions).filter(([code, [allowedKind]]) => (
+    code === "NOT_RECORDED" || allowedKind === kind
+  ));
+  return entries.map(([code, [, label]]) => `<option value="${code}" ${current === code ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function reconciliationDecisionOptions(current) {
+  return Object.entries(reconciliationDecisionLabels).map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function linkedTreatmentOptions(treatments, current) {
+  return `<option value="">Sin vincular</option>${(treatments || []).filter((item) => item.treatment_kind !== "NON_PHARMACOLOGICAL").map((item) => `<option value="${escapeHtml(item.id)}" ${current === item.id ? "selected" : ""}>${escapeHtml(item.name)} · ${escapeHtml(treatmentEffectiveStatusLabels[item.effective_status] || item.status)}</option>`).join("")}`;
+}
+
+function renderHospitalTreatmentCard(item) {
+  const effectiveStatus = item.effective_status || item.status;
+  const categoryLabel = treatmentCategoryDefinitions[item.category_code]?.[1] || "Sin categoría específica";
+  const details = [item.dose, item.route ? `Vía ${item.route}` : null, item.frequency, item.indication].filter(Boolean).map(escapeHtml).join(" · ");
+  const conditional = item.is_conditional
+    ? `<p class="conditional-treatment"><strong>Condicional:</strong> ${escapeHtml(item.condition_text)}</p>` : "";
+  const pause = item.active_suspension;
+  const pauseSummary = pause ? `<aside class="treatment-pause-summary"><strong>Suspendido temporalmente</strong><span>Desde ${escapeHtml(formatDateTime(pause.suspended_at))} · ${escapeHtml(pause.reason)}</span>${pause.planned_resume_at ? `<small>Reanudación prevista: ${escapeHtml(formatDateTime(pause.planned_resume_at))}</small>` : ""}</aside>` : "";
+  const pauseAction = effectiveStatus === "ACTIVE" ? `<details class="treatment-secondary-action"><summary>Suspender temporalmente</summary><form data-treatment-suspend="${escapeHtml(item.id)}" data-version="${item.version}" class="compact-form"><label class="field field--wide"><span>Motivo</span><textarea name="reason" minlength="3" maxlength="1000" required></textarea></label><label class="field"><span>Inicio <small>Ahora si se deja vacío</small></span><input name="suspendedAt" type="datetime-local" /></label><label class="field"><span>Reanudación prevista <small>Opcional</small></span><input name="plannedResumeAt" type="datetime-local" /></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Registrar suspensión temporal</button></form></details>` : "";
+  const resumeAction = effectiveStatus === "TEMPORARILY_PAUSED" ? `<details class="treatment-secondary-action"><summary>Reanudar tratamiento</summary><form data-treatment-resume="${escapeHtml(item.id)}" data-version="${item.version}" class="compact-form"><label class="field"><span>Fecha <small>Ahora si se deja vacío</small></span><input name="resumedAt" type="datetime-local" /></label><label class="field field--wide"><span>Nota <small>Opcional</small></span><textarea name="resumeNote" maxlength="1000"></textarea></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Registrar reanudación</button></form></details>` : "";
+  return `<article class="treatment-card treatment-card--refined" data-effective-status="${escapeHtml(effectiveStatus)}"><header><div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(treatmentKindLabels[item.treatment_kind] || item.treatment_kind)} · ${escapeHtml(categoryLabel)} · v${item.version}</span></div><span class="status-badge">${escapeHtml(treatmentEffectiveStatusLabels[effectiveStatus] || effectiveStatus)}</span></header>${details ? `<p>${details}</p>` : ""}${conditional}${pauseSummary}<details class="treatment-edit"><summary>Editar tratamiento</summary><form data-hospital-treatment-update="${escapeHtml(item.id)}" data-version="${item.version}" class="compact-form treatment-refinement-form"><label class="field"><span>Tipo</span><select name="treatmentKind">${treatmentKindOptions(item.treatment_kind)}</select></label><label class="field"><span>Categoría</span><select name="categoryCode">${treatmentCategoryOptions(item.treatment_kind, item.category_code)}</select></label><label class="field field--wide"><span>Tratamiento</span><input name="name" minlength="1" maxlength="200" value="${escapeHtml(item.name)}" required /></label><label class="field"><span>Dosis</span><input name="dose" maxlength="120" value="${escapeHtml(item.dose || "")}" /></label><label class="field"><span>Frecuencia</span><input name="frequency" maxlength="120" value="${escapeHtml(item.frequency || "")}" /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" value="${escapeHtml(item.route || "")}" /></label><label class="field"><span>Estado</span><select name="status"><option value="ACTIVE" ${item.status === "ACTIVE" ? "selected" : ""}>Activo</option><option value="COMPLETED" ${item.status === "COMPLETED" ? "selected" : ""}>Completado</option><option value="CANCELLED" ${item.status === "CANCELLED" ? "selected" : ""}>Cancelado</option></select></label><label class="field field--wide"><span>Indicación</span><input name="indication" maxlength="500" value="${escapeHtml(item.indication || "")}" /></label><label class="confirmation-box field--wide"><input name="isConditional" type="checkbox" ${item.is_conditional ? "checked" : ""} /><span>Es un tratamiento condicional</span></label><label class="field field--wide" data-condition-field><span>Condición escrita por el profesional</span><input name="conditionText" minlength="3" maxlength="500" value="${escapeHtml(item.condition_text || "")}" /></label><label class="field field--wide"><span>Nota de cambio <small>Opcional</small></span><input name="changeReason" minlength="3" maxlength="500" /></label><div class="duplicate-warning" data-duplicate-warning hidden></div><p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--secondary" type="submit">Guardar tratamiento</button><button class="text-button" data-treatment-history="${escapeHtml(item.id)}" type="button">Ver historial</button></div></form><div data-treatment-history-output="${escapeHtml(item.id)}" hidden></div></details>${pauseAction}${resumeAction}</article>`;
+}
+
+function renderMedicationReconciliationCard(item, treatments) {
+  const homeDetails = [item.home_dose, item.home_route, item.home_frequency].filter(Boolean).map(escapeHtml).join(" · ");
+  const reason = item.decision_reason ? `<p><strong>Motivo:</strong> ${escapeHtml(item.decision_reason)}</p>` : "";
+  const linked = item.linked_treatment_name ? `<p><strong>Tratamiento hospitalario vinculado:</strong> ${escapeHtml(item.linked_treatment_name)}</p>` : '<p class="missing">Sin tratamiento hospitalario vinculado.</p>';
+  return `<article class="reconciliation-card"><header><div><strong>${escapeHtml(item.medication_name)}</strong><span>${homeDetails || "Dosis, vía y frecuencia sin registrar"} · v${item.version}</span></div><span class="status-badge">${escapeHtml(reconciliationDecisionLabels[item.decision] || item.decision)}</span></header>${reason}${linked}<details><summary>Editar conciliación</summary><form data-reconciliation-update="${escapeHtml(item.id)}" data-version="${item.version}" class="compact-form"><label class="field field--wide"><span>Medicamento habitual</span><input name="medicationName" minlength="1" maxlength="200" value="${escapeHtml(item.medication_name)}" required /></label><label class="field"><span>Dosis habitual</span><input name="homeDose" maxlength="120" value="${escapeHtml(item.home_dose || "")}" /></label><label class="field"><span>Vía habitual</span><input name="homeRoute" maxlength="80" value="${escapeHtml(item.home_route || "")}" /></label><label class="field"><span>Frecuencia habitual</span><input name="homeFrequency" maxlength="120" value="${escapeHtml(item.home_frequency || "")}" /></label><label class="field"><span>Decisión</span><select name="decision">${reconciliationDecisionOptions(item.decision)}</select></label><label class="field"><span>Tratamiento vinculado <small>Opcional</small></span><select name="linkedTreatmentId">${linkedTreatmentOptions(treatments, item.linked_treatment_id)}</select></label><label class="field field--wide"><span>Motivo <small>Obligatorio si se suspende, retiene o sustituye</small></span><textarea name="decisionReason" maxlength="1000">${escapeHtml(item.decision_reason || "")}</textarea></label><label class="field field--wide"><span>Nota de cambio <small>Opcional</small></span><input name="changeReason" minlength="3" maxlength="500" /></label><p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--secondary" type="submit">Guardar conciliación</button><button class="text-button" data-reconciliation-history="${escapeHtml(item.id)}" type="button">Ver historial</button></div></form><div data-reconciliation-history-output="${escapeHtml(item.id)}" hidden></div></details></article>`;
 }
 
 function renderPerioperativeWorkspace(episode, perioperative) {
@@ -1348,10 +1430,10 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
   const admissionEvaluation = renderVisitList(admissionComponents, ([type, item]) => `${escapeHtml(clinicalComponentLabels[type] || type)}: ${escapeHtml(summarizeClinicalContent(item.content))}`, "", false);
   const visitTrends = renderVisitTrends((current.trends || []).slice(0, 6));
   const currentTreatment = renderVisitCurrentTreatment(composition.hospitalTreatments, composition.antimicrobialCourses);
-  const hospitalTreatmentCards = (composition.hospitalTreatments || []).map((item) => {
-    const details = [item.dose, item.route, item.frequency, item.indication].filter(Boolean).map(escapeHtml).join(" · ");
-    return `<article class="treatment-card"><div><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(antimicrobialStatusLabels[item.status] || item.status)}${details ? ` · ${details}` : ""}</span></div><form data-hospital-treatment-update="${escapeHtml(item.id)}" data-version="${item.version}" class="inline-transition"><label class="sr-only" for="treatment-status-${escapeHtml(item.id)}">Estado</label><select id="treatment-status-${escapeHtml(item.id)}" name="status"><option value="ACTIVE" ${item.status === "ACTIVE" ? "selected" : ""}>Activo</option><option value="COMPLETED" ${item.status === "COMPLETED" ? "selected" : ""}>Completado</option><option value="CANCELLED" ${item.status === "CANCELLED" ? "selected" : ""}>Cancelado</option></select><button class="button button--ghost" type="submit">Guardar estado</button><p class="form-error" hidden></p></form></article>`;
-  }).join("");
+  const treatments = composition.hospitalTreatments || [];
+  const hospitalTreatmentCards = treatments.map(renderHospitalTreatmentCard).join("");
+  const reconciliationCards = (composition.medicationReconciliations || [])
+    .map((item) => renderMedicationReconciliationCard(item, treatments)).join("");
   const courseCards = (composition.antimicrobialCourses || []).map((course) => `<article class="treatment-card"><div><strong>${escapeHtml(course.agent_name)}</strong><span>${escapeHtml(antimicrobialStatusLabels[course.status] || course.status)} · inicio ${escapeHtml(formatDateTime(course.started_at))} · ${course.day_count == null ? "días sin calcular" : `día ${course.day_count}`}</span></div><form data-course-update="${escapeHtml(course.id)}" data-version="${course.version}" class="inline-transition"><select name="status"><option value="ACTIVE" ${course.status === "ACTIVE" ? "selected" : ""}>Activo</option><option value="COMPLETED" ${course.status === "COMPLETED" ? "selected" : ""}>Completado</option><option value="CANCELLED" ${course.status === "CANCELLED" ? "selected" : ""}>Cancelado</option></select><input name="endedAt" type="datetime-local" value="${escapeHtml((course.ended_at || "").slice(0, 16))}" /><input name="changeReason" minlength="3" maxlength="500" placeholder="Motivo obligatorio" required /><button class="button button--ghost" type="submit">Actualizar</button><p class="form-error" hidden></p></form></article>`).join("");
   const imagingCards = (composition.imaging || []).map((item) => {
     const relevant = Boolean(item.relevant_finding);
@@ -1363,6 +1445,14 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
   const drafts = evolutionDraftItems.map(renderEvolutionCard).join("");
   const visitSoap = renderVisitSoap(evolutionDraftItems);
   const essentialMissing = renderVisitEssentialMissing({ episode, one, two, current, action, drafts: evolutionDraftItems });
+  const treatmentManagementHtml = `<div class="composition-treatment-stack">
+    <section class="treatment-management-section"><h4>Tratamiento hospitalario actual</h4><p class="form-help">Registra únicamente lo indicado o realizado por el profesional. No es una prescripción y no se deduce del plan.</p>
+      <details class="treatment-create"><summary>Agregar tratamiento</summary><form id="hospital-treatment-create-form" class="compact-form treatment-refinement-form"><label class="field"><span>Tipo</span><select name="treatmentKind" required>${treatmentKindOptions("", true)}</select></label><label class="field"><span>Categoría</span><select name="categoryCode" required><option value="">Primero elige el tipo</option></select></label><label class="field field--wide"><span>Tratamiento</span><input name="name" minlength="1" maxlength="200" placeholder="Nombre escrito por el profesional" required /></label><label class="field"><span>Dosis</span><input name="dose" maxlength="120" /></label><label class="field"><span>Frecuencia</span><input name="frequency" maxlength="120" /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><label class="field field--wide"><span>Indicación</span><input name="indication" maxlength="500" /></label><label class="field"><span>Inicio <small>Opcional</small></span><input name="startedAt" type="datetime-local" /></label><label class="confirmation-box field--wide"><input name="isConditional" type="checkbox" /><span>Es un tratamiento condicional</span></label><label class="field field--wide" data-condition-field hidden><span>Condición escrita por el profesional</span><input name="conditionText" minlength="3" maxlength="500" placeholder="Ej.: administrar si ocurre…" /></label><div class="duplicate-warning field--wide" data-duplicate-warning hidden></div><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Registrar tratamiento</button></form></details>
+      <div class="treatment-list">${hospitalTreatmentCards || '<p class="missing">Sin tratamientos hospitalarios registrados.</p>'}</div>
+    </section>
+    <section class="medication-reconciliation-section"><h4>Conciliación de medicamentos habituales</h4><p class="form-help">Registra cada medicamento y la decisión humana. WardOS no extrae medicamentos del ingreso ni crea tratamientos automáticamente.</p><details class="reconciliation-create"><summary>Agregar medicamento a conciliación</summary><form id="medication-reconciliation-create-form" class="compact-form"><label class="field field--wide"><span>Medicamento habitual</span><input name="medicationName" minlength="1" maxlength="200" required /></label><label class="field"><span>Dosis habitual</span><input name="homeDose" maxlength="120" /></label><label class="field"><span>Vía habitual</span><input name="homeRoute" maxlength="80" /></label><label class="field"><span>Frecuencia habitual</span><input name="homeFrequency" maxlength="120" /></label><label class="field"><span>Decisión</span><select name="decision">${reconciliationDecisionOptions("PENDING_REVIEW")}</select></label><label class="field"><span>Tratamiento vinculado <small>Opcional</small></span><select name="linkedTreatmentId">${linkedTreatmentOptions(treatments, null)}</select></label><label class="field field--wide"><span>Motivo <small>Obligatorio si se suspende, retiene o sustituye</small></span><textarea name="decisionReason" maxlength="1000"></textarea></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Registrar conciliación</button></form></details><div class="reconciliation-list">${reconciliationCards || '<p class="missing">Sin medicamentos conciliados.</p>'}</div></section>
+    <section><h4>Cursos antimicrobianos</h4><p class="form-help">Se mantienen separados para calcular días desde una fecha registrada.</p><form id="course-create-form" class="compact-form"><label class="field"><span>Fármaco</span><input name="agentName" minlength="1" maxlength="160" required /></label><label class="field"><span>Inicio confirmado</span><input name="startedAt" type="datetime-local" required /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><label class="field"><span>Indicación</span><input name="indication" maxlength="500" /></label><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar curso</button></form><div class="treatment-list">${courseCards || '<p class="missing">Sin cursos antimicrobianos registrados.</p>'}</div></section>
+  </div>`;
   return `<section class="workspace-panel visit-summary-panel" id="visit-summary"><div class="panel-heading"><div><p class="eyebrow">Modo visita · vista en vivo</p><h3>Visita clínica</h3></div><span class="metric-pill">Último dato confirmado</span></div>
     <p class="visit-live-contract">Esta vista se actualiza al registrar o confirmar datos. Lo pendiente permanece como <strong>Sin registrar</strong>; no existe un botón de generar.</p>
     ${essentialMissing}
@@ -1373,7 +1463,7 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
       ${renderVisitPerioperative(perioperative?.items)}
       <article><strong>4 · Pendientes y plan</strong><p>${(action.openTasks || []).length} pendientes · ${(action.activeObjectives || []).length} objetivos · ${(action.consultations || []).length} interconsultas</p>${renderVisitTasks(action.openTasks)}${renderVisitList(action.activeObjectives, renderVisitObjective, "", false)}${renderVisitList(action.humanPlans, (item) => `Plan: ${escapeHtml(item.text)}${item.problem_title ? ` · ${escapeHtml(item.problem_title)}` : ""}`, "", false)}<div class="suggestion-separation"><strong>Sugerencias WardOS</strong><span>Biblioteca ${state.activeEvidence?.setting?.enabled ? "activada" : "desactivada"} · separadas del plan clínico</span></div></article>
     </div>${visitSoap}</section>
-    <section class="workspace-panel composition-inputs"><div class="panel-heading"><div><p class="eyebrow">Tratamientos y resultados</p><h3>Tratamiento actual, antimicrobianos e imágenes</h3></div><span class="metric-pill">Ingreso humano</span></div><div class="composition-two-column"><div class="composition-treatment-stack"><section><h4>Tratamiento hospitalario actual</h4><p class="form-help">Registra lo que el paciente está recibiendo. No es una prescripción.</p><form id="hospital-treatment-create-form" class="compact-form"><label class="field"><span>Tratamiento</span><input name="name" minlength="1" maxlength="200" placeholder="Ej.: analgesia, tromboprofilaxis" required /></label><label class="field"><span>Dosis</span><input name="dose" maxlength="120" /></label><label class="field"><span>Frecuencia</span><input name="frequency" maxlength="120" /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><details class="advanced-options"><summary>Más información</summary><label class="field"><span>Indicación</span><input name="indication" maxlength="500" /></label><label class="field"><span>Inicio <em>Opcional</em></span><input name="startedAt" type="datetime-local" /></label></details><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar tratamiento</button></form><div class="treatment-list">${hospitalTreatmentCards || '<p class="missing">Sin tratamientos hospitalarios registrados.</p>'}</div></section><section><h4>Cursos antimicrobianos</h4><form id="course-create-form" class="compact-form"><label class="field"><span>Fármaco</span><input name="agentName" minlength="1" maxlength="160" required /></label><label class="field"><span>Inicio confirmado</span><input name="startedAt" type="datetime-local" required /></label><label class="field"><span>Vía</span><input name="route" maxlength="80" /></label><label class="field"><span>Indicación</span><input name="indication" maxlength="500" /></label><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar curso</button></form><div class="treatment-list">${courseCards || '<p class="missing">Sin cursos antimicrobianos registrados.</p>'}</div></section></div>
+    <section class="workspace-panel composition-inputs"><div class="panel-heading"><div><p class="eyebrow">Tratamientos y resultados</p><h3>Tratamiento actual, conciliación, antimicrobianos e imágenes</h3></div><span class="metric-pill">Ingreso humano</span></div><div class="composition-two-column">${treatmentManagementHtml}
     <div><h4>Estudios y procedimientos</h4><form id="imaging-create-form" class="compact-form imaging-capture-form" data-version="${imagingDraftVersion}"><p class="draft-recovery-status" data-imaging-draft-status>${composition.imagingDraft ? "Borrador recuperado · guardado automáticamente" : "El borrador se guarda automáticamente mientras escribes"}</p><label class="field"><span>Tipo</span><input name="studyType" minlength="1" maxlength="160" value="${escapeHtml(imagingDraft.studyType || "")}" placeholder="Ej.: ecografía, TC, endoscopía o procedimiento" required /></label><label class="field"><span>Fecha y hora</span><input name="studyDatetime" type="datetime-local" value="${escapeHtml(String(imagingDraft.studyDatetime || "").slice(0, 16))}" /></label><label class="field"><span>Estado</span><select name="workflowStatus"><option value="PENDING" ${imagingDraft.workflowStatus === "PENDING" || !imagingDraft.workflowStatus ? "selected" : ""}>Pendiente</option><option value="PERFORMED" ${imagingDraft.workflowStatus === "PERFORMED" ? "selected" : ""}>Realizado</option><option value="RESULT_AVAILABLE" ${imagingDraft.workflowStatus === "RESULT_AVAILABLE" ? "selected" : ""}>Resultado disponible</option></select></label><label class="field field--wide"><span>Resultado</span><textarea name="resultText" rows="5" maxlength="12000" placeholder="Transcribe o resume el resultado confirmado">${escapeHtml(imagingDraft.resultText || "")}</textarea></label><label class="confirmation-box field--wide"><input name="relevantFinding" type="checkbox" ${imagingDraft.relevantFinding ? "checked" : ""} /><span>Hallazgo relevante para la visita</span></label><p class="form-error" hidden></p><div class="form-actions"><button class="button button--secondary" type="submit">Registrar</button>${composition.imagingDraft ? '<button class="button button--ghost" data-discard-imaging-draft type="button">Descartar borrador</button>' : ""}</div></form><div class="imaging-list">${imagingCards || '<p class="missing">Sin estudios ni procedimientos registrados.</p>'}</div></div></div></section>
     <section class="workspace-panel evolution-workspace"><div class="panel-heading"><div><p class="eyebrow">Resultado de Evolucionar</p><h3>SOAP automático, trazable y editable</h3></div><span class="human-label">BORRADOR MÉDICO</span></div><p class="composition-contract">Al confirmar o corregir el encuentro, WardOS compone automáticamente un único SOAP desde datos confirmados, problemas activos y el plan registrado. El Análisis es un bloque general; los vacíos se advierten y nunca se hereda el examen previo.</p><p class="review-contract"><strong>Antes de copiar o registrar:</strong> revisa las cuatro secciones y guarda el borrador. WardOS no afirma que el texto fue incorporado a la ficha institucional.</p>
     <div class="evolution-list">${drafts || '<p class="missing">SOAP aún no disponible. Completa y confirma la evolución de hoy para generarlo automáticamente.</p>'}</div></section>`;
@@ -1635,10 +1725,143 @@ function bindImagingDraftAutosave(form, episode) {
   };
 }
 
+function treatmentFormPayload(form) {
+  const data = new FormData(form);
+  return {
+    name: data.get("name"), dose: data.get("dose") || null,
+    frequency: data.get("frequency") || null, route: data.get("route") || null,
+    indication: data.get("indication") || null,
+    treatmentKind: data.get("treatmentKind") || "NOT_RECORDED",
+    categoryCode: data.get("categoryCode") || "NOT_RECORDED",
+    isConditional: data.get("isConditional") === "on",
+    conditionText: data.get("conditionText") || null,
+    ...(form.elements.startedAt ? { startedAt: data.get("startedAt") || null } : {}),
+    ...(form.elements.status ? { status: data.get("status") } : {}),
+    ...(form.elements.changeReason ? { changeReason: data.get("changeReason") || null } : {}),
+  };
+}
+
+function bindTreatmentRefinementForm(form) {
+  if (!form) return;
+  const kind = form.elements.treatmentKind;
+  const category = form.elements.categoryCode;
+  const conditional = form.elements.isConditional;
+  const conditionField = form.querySelector("[data-condition-field]");
+  const syncCategory = () => {
+    const previous = category.value;
+    category.innerHTML = treatmentCategoryOptions(kind.value || "NOT_RECORDED", previous);
+    if (![...category.options].some((option) => option.value === previous)) category.value = "NOT_RECORDED";
+  };
+  const syncConditional = () => {
+    if (!conditionField) return;
+    conditionField.hidden = !conditional.checked;
+    conditionField.querySelector("input").required = conditional.checked;
+  };
+  kind?.addEventListener("change", syncCategory);
+  conditional?.addEventListener("change", syncConditional);
+  syncConditional();
+}
+
+async function saveTreatmentWithDuplicateCheck(form, path, method, payload, message) {
+  const errorElement = form.querySelector(".form-error");
+  const warning = form.querySelector("[data-duplicate-warning]");
+  const button = form.querySelector('button[type="submit"]');
+  errorElement.hidden = true;
+  if (warning) warning.hidden = true;
+  setBusy(button, true);
+  try {
+    await api(path, { method, body: JSON.stringify(payload) });
+    await refreshEpisode();
+    toast(message);
+  } catch (error) {
+    if (error.code === "POSSIBLE_TREATMENT_DUPLICATE" && warning) {
+      warning.hidden = false;
+      warning.innerHTML = `<strong>Posible duplicación</strong><p>Ya existe: ${error.possibleDuplicates.map((item) => escapeHtml(item.name)).join(" · ")}. WardOS compara solo el nombre; no confirma equivalencia farmacológica.</p><button class="button button--warning" type="button">Registrar de todas formas</button>`;
+      warning.querySelector("button").addEventListener("click", () => saveTreatmentWithDuplicateCheck(
+        form, path, method, { ...payload, duplicateAcknowledged: true }, message,
+      ));
+    } else {
+      errorElement.textContent = error.message;
+      errorElement.hidden = false;
+    }
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function reconciliationPayload(form) {
+  const data = new FormData(form);
+  return {
+    medicationName: data.get("medicationName"), homeDose: data.get("homeDose") || null,
+    homeRoute: data.get("homeRoute") || null, homeFrequency: data.get("homeFrequency") || null,
+    decision: data.get("decision"), decisionReason: data.get("decisionReason") || null,
+    linkedTreatmentId: data.get("linkedTreatmentId") || null,
+    ...(form.elements.changeReason ? { changeReason: data.get("changeReason") || null } : {}),
+  };
+}
+
 function bindCompositionHandlers(episode, composition) {
   const root = elements.patientDialogContent;
-  root.querySelector("#hospital-treatment-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await compositionMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/hospital-treatments`, "POST", { name:data.get("name"), dose:data.get("dose") || null, frequency:data.get("frequency") || null, route:data.get("route") || null, indication:data.get("indication") || null, startedAt:data.get("startedAt") || null }, "Tratamiento hospitalario registrado."); });
-  root.querySelectorAll("[data-hospital-treatment-update]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await compositionMutation(form, `/api/hospital-treatments/${encodeURIComponent(form.dataset.hospitalTreatmentUpdate)}`, "PATCH", { expectedVersion:Number(form.dataset.version), status:data.get("status") }, "Estado del tratamiento actualizado."); }));
+  root.querySelectorAll(".treatment-refinement-form").forEach(bindTreatmentRefinementForm);
+  root.querySelector("#hospital-treatment-create-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault(); const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    await saveTreatmentWithDuplicateCheck(
+      form, `/api/episodes/${encodeURIComponent(episode.id)}/hospital-treatments`, "POST",
+      treatmentFormPayload(form), "Tratamiento hospitalario registrado.",
+    );
+  });
+  root.querySelectorAll("[data-hospital-treatment-update]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    await saveTreatmentWithDuplicateCheck(
+      form, `/api/hospital-treatments/${encodeURIComponent(form.dataset.hospitalTreatmentUpdate)}`, "PATCH",
+      { expectedVersion: Number(form.dataset.version), ...treatmentFormPayload(form) },
+      "Tratamiento hospitalario actualizado.",
+    );
+  }));
+  root.querySelectorAll("[data-treatment-suspend]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault(); const data = new FormData(form);
+    await compositionMutation(form, `/api/hospital-treatments/${encodeURIComponent(form.dataset.treatmentSuspend)}/suspend`, "POST", {
+      expectedVersion: Number(form.dataset.version), reason: data.get("reason"),
+      suspendedAt: data.get("suspendedAt") || null, plannedResumeAt: data.get("plannedResumeAt") || null,
+    }, "Suspensión temporal registrada.");
+  }));
+  root.querySelectorAll("[data-treatment-resume]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault(); const data = new FormData(form);
+    await compositionMutation(form, `/api/hospital-treatments/${encodeURIComponent(form.dataset.treatmentResume)}/resume`, "POST", {
+      expectedVersion: Number(form.dataset.version), resumedAt: data.get("resumedAt") || null,
+      resumeNote: data.get("resumeNote") || null,
+    }, "Reanudación registrada.");
+  }));
+  root.querySelectorAll("[data-treatment-history]").forEach((button) => button.addEventListener("click", async () => {
+    const output = root.querySelector(`[data-treatment-history-output="${CSS.escape(button.dataset.treatmentHistory)}"]`);
+    if (!output.hidden) { output.hidden = true; return; }
+    output.hidden = false; output.innerHTML = '<div class="loading-card">Cargando historial…</div>';
+    try {
+      const history = await api(`/api/hospital-treatments/${encodeURIComponent(button.dataset.treatmentHistory)}/history`);
+      const revisions = history.revisions.map((item) => `<li><strong>v${item.version}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(item.actor_name)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("");
+      const pauses = history.suspensionRevisions.map((item) => `<li><strong>${item.snapshot.resumed_at ? "Reanudación" : "Suspensión"}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("");
+      output.innerHTML = `<h5>Versiones del tratamiento</h5><ol class="revision-list">${revisions}</ol>${pauses ? `<h5>Suspensiones</h5><ol class="revision-list">${pauses}</ol>` : ""}`;
+    } catch (error) { output.innerHTML = `<p class="form-error">${escapeHtml(error.message)}</p>`; }
+  }));
+  root.querySelector("#medication-reconciliation-create-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault(); const form = event.currentTarget;
+    await compositionMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/medication-reconciliations`, "POST", reconciliationPayload(form), "Conciliación registrada sin crear tratamientos automáticamente.");
+  });
+  root.querySelectorAll("[data-reconciliation-update]").forEach((form) => form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await compositionMutation(form, `/api/medication-reconciliations/${encodeURIComponent(form.dataset.reconciliationUpdate)}`, "PATCH", { expectedVersion: Number(form.dataset.version), ...reconciliationPayload(form) }, "Conciliación actualizada.");
+  }));
+  root.querySelectorAll("[data-reconciliation-history]").forEach((button) => button.addEventListener("click", async () => {
+    const output = root.querySelector(`[data-reconciliation-history-output="${CSS.escape(button.dataset.reconciliationHistory)}"]`);
+    if (!output.hidden) { output.hidden = true; return; }
+    output.hidden = false; output.innerHTML = '<div class="loading-card">Cargando historial…</div>';
+    try {
+      const history = await api(`/api/medication-reconciliations/${encodeURIComponent(button.dataset.reconciliationHistory)}/history`);
+      output.innerHTML = `<ol class="revision-list">${history.revisions.map((item) => `<li><strong>v${item.version} · ${escapeHtml(reconciliationDecisionLabels[item.snapshot.decision] || item.snapshot.decision)}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(item.actor_name)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("")}</ol>`;
+    } catch (error) { output.innerHTML = `<p class="form-error">${escapeHtml(error.message)}</p>`; }
+  }));
   root.querySelector("#course-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await compositionMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/antimicrobials`, "POST", { agentName:data.get("agentName"), startedAt:data.get("startedAt"), route:data.get("route") || null, indication:data.get("indication") || null }, "Curso antimicrobiano registrado desde una fecha confirmada."); });
   root.querySelectorAll("[data-course-update]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await compositionMutation(form, `/api/antimicrobials/${encodeURIComponent(form.dataset.courseUpdate)}`, "PATCH", { expectedVersion:Number(form.dataset.version), status:data.get("status"), endedAt:data.get("endedAt") || null, changeReason:data.get("changeReason") }, "Curso antimicrobiano actualizado."); }));
   const imagingForm = root.querySelector("#imaging-create-form");
@@ -2572,6 +2795,10 @@ function renderActivity(items) {
     HUMAN_PLAN_UPDATED: "Plan corregido",
     HOSPITAL_TREATMENT_CREATED: "Tratamiento hospitalario registrado",
     HOSPITAL_TREATMENT_UPDATED: "Estado de tratamiento actualizado",
+    HOSPITAL_TREATMENT_PAUSED: "Tratamiento suspendido temporalmente",
+    HOSPITAL_TREATMENT_RESUMED: "Tratamiento reanudado",
+    MEDICATION_RECONCILIATION_CREATED: "Conciliación de medicamento registrada",
+    MEDICATION_RECONCILIATION_UPDATED: "Conciliación de medicamento actualizada",
     PERIOPERATIVE_RECORD_CREATED: "Proceso perioperatorio creado",
     PERIOPERATIVE_RECORD_UPDATED: "Proceso perioperatorio actualizado",
     CLINICAL_TASK_CREATED: "Tarea clínica creada",

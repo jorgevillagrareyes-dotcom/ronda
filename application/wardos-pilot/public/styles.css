@@ -1004,6 +1004,35 @@ body.theme-dark .trend-card { background: var(--green-50); }
 .treatment-card, .imaging-card { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .treatment-card > div, .imaging-card header > div { display: grid; gap: 3px; }
 .treatment-card span, .imaging-card header span { color: var(--muted); font-size: .72rem; }
+.treatment-card--refined { display: grid; gap: 9px; border-left: 4px solid var(--blue-600); }
+.treatment-card--refined[data-effective-status="TEMPORARILY_PAUSED"] { border-left-color: var(--amber-700); background: var(--amber-50); }
+.treatment-card--refined[data-effective-status="COMPLETED"],
+.treatment-card--refined[data-effective-status="CANCELLED"] { border-left-color: var(--muted); opacity: .88; }
+.treatment-card--refined > header,
+.reconciliation-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.treatment-card--refined > header > div,
+.reconciliation-card > header > div { display: grid; gap: 3px; min-width: 0; }
+.treatment-card--refined > p,
+.reconciliation-card > p { margin: 0; font-size: .76rem; line-height: 1.4; }
+.conditional-treatment { padding: 7px 9px; border-left: 4px solid var(--blue-600); border-radius: 6px; background: var(--blue-50); }
+.treatment-pause-summary { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid var(--amber-100); border-radius: 8px; background: var(--amber-50); font-size: .73rem; }
+.treatment-pause-summary strong { color: var(--amber-900); }
+.treatment-edit > summary,
+.treatment-secondary-action > summary,
+.treatment-create > summary,
+.reconciliation-create > summary,
+.reconciliation-card > details > summary { cursor: pointer; color: var(--blue-800); font-size: .74rem; font-weight: 800; }
+.treatment-edit form,
+.treatment-secondary-action form,
+.treatment-create form,
+.reconciliation-create form,
+.reconciliation-card details form { margin-top: 10px; }
+.duplicate-warning { padding: 10px; border: 1px solid var(--amber-100); border-left: 5px solid var(--amber-700); border-radius: 8px; background: var(--amber-50); }
+.duplicate-warning p { margin: 5px 0 9px; font-size: .73rem; line-height: 1.4; }
+.reconciliation-list { display: grid; gap: 10px; margin-top: 12px; }
+.reconciliation-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-left: 4px solid var(--green-700); border-radius: 10px; background: var(--surface); }
+.reconciliation-card header span { color: var(--muted); font-size: .72rem; }
+.visit-current-treatment li[data-effective-status="TEMPORARILY_PAUSED"] { padding: 7px; border: 1px solid var(--amber-100); border-radius: 7px; background: var(--amber-50); }
 .imaging-card header { display: flex; justify-content: space-between; gap: 10px; }
 .imaging-card p { font-size: .79rem; line-height: 1.45; }
 .imaging-card[data-relevant="true"] { border-left: 5px solid var(--danger-700, #b42318); }
@@ -1074,7 +1103,7 @@ body.theme-dark .trend-card { background: var(--green-50); }
 body.theme-dark .contingency-grid article { background: var(--surface); }
 
 body.theme-dark :is(.composition-contract, .soap-section, .source-trace) { background: var(--green-50); }
-body.theme-dark :is(.treatment-card, .imaging-card, .evolution-card) { color: var(--ink); border-color: #3e6380; background: var(--surface); }
+body.theme-dark :is(.treatment-card, .reconciliation-card, .imaging-card, .evolution-card) { color: var(--ink); border-color: #3e6380; background: var(--surface); }
 body.theme-dark .soap-section textarea { color: var(--ink); border-color: #496984; background: #0b1b2a; }
 body.theme-dark :is(.continuity-counts span, .episode-activity-list li) { background: var(--surface); }
 
@@ -1289,7 +1318,8 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .form-actions .button { flex: 1 1 100%; }
   .clinical-workspace { padding-inline: 13px; }
   .five-block-grid--i4 article { min-height: auto; }
-  .evolution-card > header, .soap-section > header, .imaging-card header { flex-direction: column; }
+  .evolution-card > header, .soap-section > header, .imaging-card header,
+  .treatment-card--refined > header, .reconciliation-card > header { flex-direction: column; }
   .handoff-panel { grid-template-columns: 1fr; }
   .episode-activity-list li { grid-template-columns: 68px minmax(0, 1fr); }
   .contingency-grid { grid-template-columns: 1fr; }
