@@ -306,3 +306,16 @@ Resultado final de la versión 0.9.0 del 2026-08-11: **95 pruebas automáticas a
 - Prueba estática de cuatro accesos principales y adaptación a una columna en pantalla pequeña.
 
 Resultado automatizado de cierre: **121 pruebas aprobadas y 0 fallidas**. Consulta `docs/PERIOPERATIVE_MODULE.md` para el criterio de selección de campos y los límites del módulo.
+
+## 16. Compuerta de Sesión C — tratamiento hospitalario refinado
+
+- Migraciones `017`–`020` reversibles y sin contenido clínico inicial.
+- Categorías farmacológicas/no farmacológicas compatibles y registros previos sin reclasificación automática.
+- Conciliación itemizada, versionada, vinculable y sin creación automática de tratamientos.
+- Suspensión/reanudación temporal con un solo intervalo abierto, motivo, fechas, historial y conflicto optimista.
+- Tratamiento condicional con condición humana obligatoria y representación explícita en SOAP/Modo visita.
+- Posible duplicación por nombre normalizado exacto, advertencia estructurada y confirmación explícita para continuar.
+- Prueba HTTP integral de los cinco flujos, permisos, historial y contratos.
+- Interfaz comprobada en navegador real, incluido viewport 390 × 844 px sin desbordamiento ni errores de consola.
+
+Resultado automatizado de cierre: **130 pruebas aprobadas, 0 fallidas y 0 omitidas en 95,215 s**. Consulta `docs/TREATMENT_REFINEMENT.md` para definiciones, límites y preguntas abiertas.

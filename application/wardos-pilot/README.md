@@ -312,9 +312,9 @@ La suite verifica:
 - estudios de imagen y procedimientos al lado de la cama con captura mínima, borrador recuperable, confirmación y corrección versionada;
 - censo ordenable por prioridad alta, media, baja o sin priorizar, con controles visibles en la tarjeta y dentro del paciente.
 
-Resultado de la compuerta actual del 2026-08-28: **121 pruebas aprobadas** y 0 fallidas. La suite incluye el recorrido HTTP completo nuevo paciente → ingreso → prioridad → evolución/SOAP → laboratorio → tratamiento → pendientes → visita y el nuevo bloque perioperatorio longitudinal, versionado e integrado a SOAP/Modo visita. Además, hay 16 migraciones versionadas, integridad SQLite `ok`, respaldo/restauración `PASS` y controles adaptables para escritorio y pantalla pequeña.
+Resultado de la compuerta actual del 2026-08-28: **130 pruebas aprobadas** y 0 fallidas. La suite incluye el recorrido HTTP completo nuevo paciente → ingreso → prioridad → evolución/SOAP → laboratorio → tratamiento → pendientes → visita, el bloque perioperatorio y el tratamiento refinado con categorías, conciliación, suspensiones temporales, condiciones y advertencia de posible duplicación. Además, hay 20 migraciones versionadas, integridad SQLite `ok`, respaldo/restauración `PASS` y controles adaptables para escritorio y pantalla pequeña.
 
-Consulta `docs/TESTING.md` para la matriz completa y `docs/PERIOPERATIVE_MODULE.md` para los campos, decisiones y límites del nuevo bloque.
+Consulta `docs/TESTING.md` para la matriz completa, `docs/PERIOPERATIVE_MODULE.md` para perioperatorio y `docs/TREATMENT_REFINEMENT.md` para el contrato del tratamiento refinado.
 
 ## Uso desde un celular
 
