@@ -91,6 +91,12 @@ Esta entrega no es una historia clínica electrónica, no prescribe, no diagnost
 
 En aperturas posteriores aparecerá directamente el inicio de sesión. Para detener WardOS, vuelve a la ventana negra y presiona `Ctrl+C`.
 
+## Recuperación local de contraseña del piloto
+
+El propietario u operador autorizado del computador puede ejecutar `RESTABLECER_CONTRASENA.cmd`, indicar el correo y escribir dos veces una contraseña nueva de al menos 12 caracteres. La escritura se oculta; nunca se solicita la contraseña por chat ni por argumentos del comando. Tras confirmar `CAMBIAR`, se modifica solo la credencial de esa cuenta, se revocan sus sesiones y se deja un evento de auditoría sin contraseña ni hash. No se borran pacientes, episodios o equipos. No crea cuentas ni bases nuevas, no envía correos y no existe un endpoint público de recuperación. Esta herramienta administrativa local es exclusivamente para el piloto; no constituye recuperación de identidad para producción.
+
+Pruebas específicas: `py -3.12 -m unittest discover -s tests -p test_local_password_recovery.py -q`. Dos comprobaciones aprobadas en base temporal; no se ha ejecutado un restablecimiento sobre la cuenta del usuario durante su preparación.
+
 ## Qué no incluye todavía
 
 - archivos DICOM ni visor de imágenes; I4 registra el informe y síntesis humana;
