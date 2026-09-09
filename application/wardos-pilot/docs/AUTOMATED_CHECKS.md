@@ -24,7 +24,7 @@ El lanzador crea la configuración directamente: **no carga `.env`, no usa la ba
 ## Resultados y criterio de aprobación
 
 - Las pruebas internas terminan en `OK`; cualquier error produce salida distinta de cero.
-- El recorrido de navegador termina con 36 pasos `PASS`: 18 por cada tamaño, 1440 × 1000 y 390 × 844.
+- El recorrido de navegador termina con 52 pasos `PASS`: 26 por cada tamaño, 1440 × 1000 y 390 × 844.
 - Son pasos encadenados: un fallo impide ejecutar los pasos posteriores de ese tamaño. No se deben contar los pasos omitidos como aprobados.
 - `test-results/browser/results.json` registra pasos, estado y duración. Los tiempos son de automatización, **no tiempos de usabilidad humana**.
 - `visit-1440.png` y `visit-390.png` permiten inspeccionar la visita en el área visible. Ante un fallo se conserva una captura y HTML para diagnóstico.
@@ -55,12 +55,20 @@ Las escrituras del recorrido se realizan por la interfaz. Algunas comprobaciones
 | 16 | Recarga sin pérdida de SOAP editado; sin excepciones de página ni desborde horizontal; ficha móvil ocupa el alto visible |
 | 17 | Sesión ausente: acceso y recuperación del caso guardado |
 | 18 | Segundo paciente sin heredar ingreso, tratamiento ni SOAP |
+| 19 | Panel guardado sin resultados y recuperable tras recarga |
+| 20 | Confirmación del panel con la última edición escrita, unidad visible y fecha |
+| 21 | Corrección de resultado sin pérdida de fecha; dos versiones conservadas |
+| 22 | Texto pegado: ambigüedad visible, ninguna escritura antes de confirmar y solo la línea elegida se registra |
+| 23 | Problema y objetivo escritos por el usuario, visible en visita |
+| 24 | Interconsulta en papel entregada sigue pendiente y no tiene respuesta inferida |
+| 25 | Recepción, evaluación, respuesta revisada y cierre; historial de ocho versiones visible/ocultable |
+| 26 | Alta en escritorio / traslado en tamaño móvil: mantener un pendiente y cancelar otro sin eliminar ninguno; retorno a Activo desde traslado sin conciliación repetida |
 
-Las 134 pruebas internas incluyen contratos y escenarios HTTP adicionales de autenticación, aislamiento, migraciones, versionado, clínica, gestión, continuidad, perioperatorio y tratamiento. En esta sesión se añadieron cuatro: reactivación con fecha de término coherente e historial, corrección simultánea de fechas, aislamiento de tratamiento/conciliación y ráfaga de lecturas del servidor. Se amplió además la prueba existente del SOAP suspendido para exigir la fotografía de su fuente.
+Las 138 pruebas internas incluyen contratos y escenarios HTTP adicionales de autenticación, aislamiento, migraciones, versionado, clínica, gestión, continuidad, perioperatorio y tratamiento. El primer bloque añadió cuatro (reactivación de tratamiento, fechas, aislamiento y ráfaga de lecturas), además de ampliar la trazabilidad del SOAP suspendido. El segundo añadió cuatro (confirmación del panel con campos actuales, reversión íntegra ante una línea inválida, rechazo de conciliación duplicada y confirmación al cancelar una tarea crítica), además de ampliar el historial de interconsulta.
 
 ## Límites y próxima ampliación
 
-No equivale a probar todas las funciones o combinaciones. Falta ampliar el recorrido visual a paneles/texto pegado de laboratorio y sus correcciones, problemas/objetivos, todas las transiciones de interconsulta y episodio, ajustes completos, impresión, todos los estados perioperatorios y accesibilidad de teclado. El tamaño móvil es una ventana de Edge de escritorio: no reemplaza pruebas en teléfono físico, teclado virtual, instalación PWA o navegador móvil.
+No equivale a probar todas las funciones o combinaciones. El segundo bloque cubre un panel, una corrección, selección parcial de texto y un recorrido completo de interconsulta. Siguen pendientes otros paneles/unidades, corrección y resolución de problemas/objetivos, rechazo/cancelación/no realización de interconsultas desde todas sus etapas, ajustes completos, impresión, todos los estados perioperatorios y accesibilidad de teclado. El tamaño móvil es una ventana de Edge de escritorio: no reemplaza pruebas en teléfono físico, teclado virtual, instalación PWA o navegador móvil.
 
 La protección nueva de texto no enviado cubre **tratamiento y conciliación durante actualizaciones de pantalla del mismo paciente**. No promete recuperar esos campos tras recargar el navegador, cerrar sesión o cambiar de paciente. Debe pulsarse Registrar/Guardar. Otros módulos mantienen sus mecanismos previos; una protección transversal sigue pendiente.
 

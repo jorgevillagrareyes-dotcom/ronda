@@ -312,9 +312,11 @@ La suite verifica:
 - estudios de imagen y procedimientos al lado de la cama con captura mínima, borrador recuperable, confirmación y corrección versionada;
 - censo ordenable por prioridad alta, media, baja o sin priorizar, con controles visibles en la tarjeta y dentro del paciente.
 
-Resultado de la compuerta del 2026-09-09: **134 pruebas internas aprobadas** y 0 fallidas, más **36 pasos de navegador aprobados** (18 en escritorio y 18 en tamaño móvil, con Edge). Se verifica el recorrido principal, persistencia, edición humana del SOAP, reintento tras fallo de red y ausencia de herencia entre pacientes. La suite interna incluye perioperatorio y tratamiento refinado. Se mantienen 20 migraciones; la base temporal del recorrido terminó con integridad SQLite `ok`. No equivale a cobertura total ni autoriza datos reales.
+Resultado de la compuerta del 2026-09-09: **138 pruebas internas aprobadas** y 0 fallidas, más **52 pasos de navegador aprobados** (26 en escritorio y 26 en tamaño móvil, con Edge). Se verifica el recorrido principal, persistencia, edición humana del SOAP, reintento tras fallo de red y ausencia de herencia entre pacientes. El segundo bloque añade panel/texto pegado y corrección de laboratorio, problemas/objetivos, interconsulta en papel completa y alta/traslado con pendientes. La suite interna incluye perioperatorio y tratamiento refinado. Se mantienen 20 migraciones; la base temporal del recorrido terminó con integridad SQLite `ok`. No equivale a cobertura total ni autoriza datos reales.
 
 Para repetir la evaluación sin tocar el censo habitual, seguir [Autocomprobaciones con pacientes ficticios](docs/AUTOMATED_CHECKS.md). Consultar el [reporte de correcciones y límites del 2026-09-09](../../AUTOCOMPROBACIONES-2026-09-09-REPORTE.md). La comprobación histórica de respaldo/restauración del 2026-08-28 se conserva como antecedente, no como una operación nueva sobre la base del usuario.
+
+Última ampliación: [laboratorio e interconsultas/continuidad](../../BLOQUE-LABORATORIO-CONTINUIDAD-2026-09-09.md).
 
 Consulta `docs/TESTING.md` para la matriz completa, `docs/PERIOPERATIVE_MODULE.md` para perioperatorio y `docs/TREATMENT_REFINEMENT.md` para el contrato del tratamiento refinado.
 
