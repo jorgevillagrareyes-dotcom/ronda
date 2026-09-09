@@ -1,6 +1,6 @@
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 import json
 import tempfile
@@ -14,7 +14,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
 from wardos.config import AppConfig  # noqa: E402
-from wardos.server import WardOSApplication  # noqa: E402
+from wardos.server import WardOSApplication, WardOSHTTPServer  # noqa: E402
 
 
 class CompleteClinicalFlowHttpTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class CompleteClinicalFlowHttpTests(unittest.TestCase):
             display_name="Profesional ficticio de flujo",
             password="clave-ficticia-de-flujo",
         )
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.application.handler_class())
+        self.server = WardOSHTTPServer(("127.0.0.1", 0), self.application.handler_class())
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.server.server_address[1]
@@ -371,6 +371,13 @@ class CompleteClinicalFlowHttpTests(unittest.TestCase):
 
         with self.application.database.connect() as connection:
             self.assertEqual("ok", connection.execute("PRAGMA integrity_check").fetchone()[0])
+
+    def test_local_server_accepts_patient_refresh_burst(self) -> None:
+        headers, _ = self.login()
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            responses = list(pool.map(lambda _: self.request("GET", "/api/episodes", headers=headers), range(32)))
+        self.assertTrue(all(status == 200 for status, _, _ in responses))
+        self.assertTrue(all(data["items"] == [] for _, data, _ in responses))
 
 
 if __name__ == "__main__":

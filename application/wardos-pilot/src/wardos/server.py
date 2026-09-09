@@ -1439,13 +1439,19 @@ class RequestHandled(Exception):
     pass
 
 
+class WardOSHTTPServer(ThreadingHTTPServer):
+    # A patient refresh requests eight modules concurrently. Leave room for
+    # static assets and diagnostic reads instead of the stdlib's queue of five.
+    request_queue_size = 32
+
+
 def run_server(config: AppConfig) -> None:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     application = WardOSApplication(config)
-    server = ThreadingHTTPServer((config.host, config.port), application.handler_class())
+    server = WardOSHTTPServer((config.host, config.port), application.handler_class())
     LOGGER.info(
         "WardOS 0.9.0 disponible en http://%s:%s — política: solo datos ficticios",
         config.host,

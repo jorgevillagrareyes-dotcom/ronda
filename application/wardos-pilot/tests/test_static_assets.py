@@ -59,7 +59,7 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-session-c-18', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-workflow-19', self.service_worker)
         self.assertNotIn('wardos-pilot-v0.9.0-session-b-17', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:

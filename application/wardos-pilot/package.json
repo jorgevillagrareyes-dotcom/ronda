@@ -1,0 +1,6 @@
+{
+  "name": "wardos-pilot-browser-checks",
+  "private": true,
+  "description": "Dependencia de desarrollo: pruebas de interfaz con casos ficticios",
+  "devDependencies": { "playwright": "1.62.1" }
+}

@@ -370,9 +370,14 @@ def update_hospital_treatment(
         if duplicates and not duplicate_acknowledged:
             raise PossibleTreatmentDuplicateError(duplicates)
     ended_at = _iso_datetime(payload.get("endedAt"), "El término") if "endedAt" in payload else current["ended_at"]
+    # Restoring ACTIVE corrects the current record; the prior end remains in revisions.
+    if status == "ACTIVE":
+        if payload.get("endedAt"):
+            raise ValueError("Un tratamiento activo no puede tener fecha de término")
+        ended_at = None
     if status == "COMPLETED" and not ended_at:
         ended_at = utc_iso()
-    if ended_at and current["started_at"] and ended_at < current["started_at"]:
+    if ended_at and started_at and ended_at < started_at:
         raise ValueError("El término no puede preceder al inicio")
     before = dict(current)
     now = utc_iso()
@@ -1568,6 +1573,9 @@ def _compose_content(
             if treatment.get("is_conditional"):
                 item_text += f"; condicional: {treatment['condition_text']}"
             if active_suspension:
+                suspension_source = dict(active_suspension)
+                refs.append(_source_ref("HospitalTreatmentSuspension", suspension_source))
+                snapshots.append((f"HospitalTreatmentSuspension:{suspension_source['id']}", suspension_source))
                 item_text += (
                     f"; suspendido temporalmente desde {active_suspension['suspended_at']}"
                     f"; motivo: {active_suspension['reason']}"

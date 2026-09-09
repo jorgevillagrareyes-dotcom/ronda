@@ -871,23 +871,31 @@ function encounterComponentsFromForm(form) {
   };
 }
 
+let patientWriteCount = 0;
+function setPatientWriteBusy(busy) {
+  patientWriteCount = Math.max(0, patientWriteCount + (busy ? 1 : -1));
+  elements.patientDialogContent.inert = patientWriteCount > 0;
+  elements.patientDialogContent.setAttribute('aria-busy', String(patientWriteCount > 0));
+}
+
 async function clinicalMutation(form, path, method, payload, successMessage) {
   if (form && !form.reportValidity()) return null;
   const button = form?.querySelector('button[type="submit"]');
   const errorElement = form?.querySelector(".form-error");
   if (errorElement) errorElement.hidden = true;
   setBusy(button, true);
+  setPatientWriteBusy(true);
   try {
     const response = await api(path, { method, body: JSON.stringify(payload) });
-    toast(successMessage);
     await refreshEpisode();
+    toast(successMessage);
     return response.item ?? response;
   } catch (error) {
     if (errorElement) { errorElement.textContent = error.status === 409 ? `${error.message}. Se recargará el estado vigente.` : error.message; errorElement.hidden = false; }
     else toast(error.message, true);
     if (error.status === 409) setTimeout(() => refreshEpisode(), 1200);
     return null;
-  } finally { setBusy(button, false); }
+  } finally { setPatientWriteBusy(false); setBusy(button, false); }
 }
 
 function bindClinicalHandlers(episode, clinical) {
@@ -925,6 +933,21 @@ function bindClinicalHandlers(episode, clinical) {
   const individualLabForm = root.querySelector("#lab-individual-form");
   const individualExamSelect = individualLabForm?.querySelector('[name="analyteId"]');
   const individualUnitInput = individualLabForm?.querySelector('[name="unit"]');
+  if (individualExamSelect) {
+    const label = document.createElement('label');
+    label.className = 'field';
+    label.innerHTML = '<span>Buscar examen</span><input type="search" name="examSearch" placeholder="Escribe el nombre del examen" autocomplete="off" />';
+    individualExamSelect.closest('label').before(label);
+    const options = [...individualExamSelect.options].map(option => option.cloneNode(true));
+    const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    label.querySelector('input').addEventListener('input', event => {
+      const selected = individualExamSelect.value;
+      const query = normalize(event.target.value);
+      individualExamSelect.replaceChildren(...options.filter(option => !option.value || normalize(option.textContent).includes(query)).map(option => option.cloneNode(true)));
+      individualExamSelect.value = [...individualExamSelect.options].some(option => option.value === selected) ? selected : '';
+      individualExamSelect.dispatchEvent(new Event('change'));
+    });
+  }
   individualExamSelect?.addEventListener("change", () => {
     individualUnitInput.value = individualExamSelect.selectedOptions[0]?.dataset.defaultUnit || "";
   });
@@ -1470,12 +1493,15 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
 }
 
 async function compositionMutation(form, path, method, payload, message) {
+  const submittedFields = form ? treatmentDraftFields(form) : null;
   const error = form?.querySelector(".form-error");
   if (error) error.hidden = true;
   const button = form?.querySelector('button[type="submit"]');
   setBusy(button, true);
+  setPatientWriteBusy(true);
   try {
     const response = await api(path, { method, body: JSON.stringify(payload) });
+    if (form && submittedFields) treatmentDraftBaselines.set(form, submittedFields);
     await refreshEpisode();
     if (message) toast(message);
     return response.item || response;
@@ -1483,7 +1509,7 @@ async function compositionMutation(form, path, method, payload, message) {
     if (error) { error.textContent = caught.message; error.hidden = false; }
     else toast(caught.message, true);
     return null;
-  } finally { setBusy(button, false); }
+  } finally { setPatientWriteBusy(false); setBusy(button, false); }
 }
 
 function evolutionEditedTexts(form) {
@@ -1762,29 +1788,87 @@ function bindTreatmentRefinementForm(form) {
   syncConditional();
 }
 
+// Session-memory protection during same-patient refreshes; never browser storage.
+const treatmentDraftBaselines = new WeakMap();
+const pendingTreatmentForms = new WeakSet();
+const treatmentDraftSelector = '.treatment-refinement-form, #medication-reconciliation-create-form, [data-reconciliation-update]';
+
+function treatmentDraftFields(form) {
+  return [...form.querySelectorAll('input[name], select[name], textarea[name]')].map((field) => ({
+    name: field.name, type: field.type, value: field.value, checked: field.checked,
+  }));
+}
+
+function treatmentDraftKey(form) {
+  return form.id || form.dataset.hospitalTreatmentUpdate || form.dataset.reconciliationUpdate;
+}
+
+function captureTreatmentDrafts(episodeId) {
+  const root = elements.patientDialogContent;
+  if (root.dataset.episodeId !== episodeId) return [];
+  return [...root.querySelectorAll(treatmentDraftSelector)].flatMap((form) => {
+    const baseline = treatmentDraftBaselines.get(form);
+    const fields = treatmentDraftFields(form);
+    return baseline && JSON.stringify(fields) !== JSON.stringify(baseline)
+      ? [{ key: treatmentDraftKey(form), fields, baseline, version: form.dataset.version }] : [];
+  });
+}
+
+function restoreTreatmentDrafts(drafts) {
+  elements.patientDialogContent.querySelectorAll(treatmentDraftSelector).forEach((form) => {
+    treatmentDraftBaselines.set(form, treatmentDraftFields(form));
+    const saved = drafts.find((item) => item.key === treatmentDraftKey(form));
+    if (!saved) return;
+    for (const item of saved.fields) {
+      const field = form.elements.namedItem(item.name);
+      if (!field) continue;
+      if (item.type === 'checkbox' || item.type === 'radio') field.checked = item.checked;
+      else field.value = item.value;
+      if (item.name === 'treatmentKind' || item.name === 'isConditional') field.dispatchEvent(new Event('change'));
+    }
+    if (saved.version) form.dataset.version = saved.version;
+    treatmentDraftBaselines.set(form, saved.baseline);
+    const notice = document.createElement('p');
+    notice.className = 'draft-recovery-status';
+    notice.textContent = 'Cambios sin guardar conservados en esta pantalla. Pulsa Registrar o Guardar para persistirlos.';
+    form.prepend(notice);
+  });
+}
+
 async function saveTreatmentWithDuplicateCheck(form, path, method, payload, message) {
+  if (pendingTreatmentForms.has(form) || !form.reportValidity()) return;
+  pendingTreatmentForms.add(form);
+  const submittedFields = treatmentDraftFields(form);
   const errorElement = form.querySelector(".form-error");
   const warning = form.querySelector("[data-duplicate-warning]");
   const button = form.querySelector('button[type="submit"]');
   errorElement.hidden = true;
   if (warning) warning.hidden = true;
   setBusy(button, true);
+  setPatientWriteBusy(true);
   try {
     await api(path, { method, body: JSON.stringify(payload) });
+    treatmentDraftBaselines.set(form, submittedFields);
     await refreshEpisode();
     toast(message);
   } catch (error) {
     if (error.code === "POSSIBLE_TREATMENT_DUPLICATE" && warning) {
       warning.hidden = false;
       warning.innerHTML = `<strong>Posible duplicación</strong><p>Ya existe: ${error.possibleDuplicates.map((item) => escapeHtml(item.name)).join(" · ")}. WardOS compara solo el nombre; no confirma equivalencia farmacológica.</p><button class="button button--warning" type="button">Registrar de todas formas</button>`;
-      warning.querySelector("button").addEventListener("click", () => saveTreatmentWithDuplicateCheck(
-        form, path, method, { ...payload, duplicateAcknowledged: true }, message,
-      ));
+      warning.querySelector("button").addEventListener("click", () => {
+        const current = treatmentFormPayload(form);
+        const sameIdentity = current.name === payload.name && current.treatmentKind === payload.treatmentKind;
+        return saveTreatmentWithDuplicateCheck(form, path, method, {
+          ...payload, ...current, duplicateAcknowledged: sameIdentity,
+        }, message);
+      });
     } else {
       errorElement.textContent = error.message;
       errorElement.hidden = false;
     }
   } finally {
+    pendingTreatmentForms.delete(form);
+    setPatientWriteBusy(false);
     setBusy(button, false);
   }
 }
@@ -2351,6 +2435,8 @@ function bindAdmissionAllergyControl(form) {
 }
 
 function renderEpisode(episode, management = state.activeManagement, clinical = state.activeClinical, composition = state.activeComposition, perioperative = state.activePerioperative, continuity = state.activeContinuity, contingency = state.activeContingency, evidence = state.activeEvidence) {
+  const treatmentDrafts = captureTreatmentDrafts(episode.id);
+  elements.patientDialogContent.dataset.episodeId = episode.id;
   const age = episode.age_years == null ? "Edad sin registrar" : `${episode.age_years} años`;
   const days = episode.hospital_days == null ? "Días de hospitalización sin registrar" : `Día ${episode.hospital_days} de hospitalización`;
   const allergyText = String(episode.admission_profile?.allergiesWithReactions || "").trim();
@@ -2429,6 +2515,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   bindContinuityHandlers(episode);
   bindContingencyHandlers(episode);
   bindEvidenceHandlers(episode, evidence);
+  restoreTreatmentDrafts(treatmentDrafts);
 }
 
 async function refreshEpisode(episodeId = state.activeEpisodeId) {

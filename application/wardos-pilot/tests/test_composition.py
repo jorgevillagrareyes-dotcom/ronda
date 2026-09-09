@@ -636,6 +636,9 @@ class CompositionI4Tests(unittest.TestCase):
         self.assertIn("suspendido temporalmente", objective)
         self.assertIn("Suspensión SOAP ficticia registrada", objective)
         self.assertEqual("TEMPORARILY_PAUSED", suspended["effective_status"])
+        suspension = suspended["active_suspension"]
+        key = f"HospitalTreatmentSuspension:{suspension['id']}"
+        self.assertEqual(suspension["reason"], draft["sourceSnapshot"][key]["reason"])
 
 
 if __name__ == "__main__":

@@ -115,6 +115,48 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
         self.assertEqual(2, updated["version"])
         self.assertEqual("NON_PHARMACOLOGICAL", updated["treatment_kind"])
 
+    def test_reactivation_clears_current_end_but_preserves_closed_revision(self) -> None:
+        treatment = self.treatment(startedAt="2026-08-10T09:00:00-04:00")
+        with self.database.transaction() as connection:
+            update_hospital_treatment(connection, self.user_a, treatment["id"], {
+                "expectedVersion": 1, "status": "COMPLETED", "endedAt": "2026-08-15T09:00:00-04:00",
+            }, "complete-synthetic")
+            active = update_hospital_treatment(connection, self.user_a, treatment["id"], {
+                "expectedVersion": 2, "status": "ACTIVE",
+            }, "correct-synthetic-status")
+            history = get_hospital_treatment_history(connection, self.user_a, treatment["id"])
+        self.assertIsNone(active["ended_at"])
+        self.assertEqual("2026-08-15T09:00:00-04:00", history["revisions"][1]["snapshot"]["ended_at"])
+
+    def test_correcting_both_dates_validates_new_start_before_database_write(self) -> None:
+        treatment = self.treatment(startedAt="2026-08-10T09:00:00-04:00")
+        with self.assertRaisesRegex(ValueError, "término no puede preceder"):
+            with self.database.transaction() as connection:
+                update_hospital_treatment(connection, self.user_a, treatment["id"], {
+                    "expectedVersion": 1, "status": "COMPLETED",
+                    "startedAt": "2026-08-20T09:00:00-04:00", "endedAt": "2026-08-15T09:00:00-04:00",
+                }, "invalid-date-correction")
+        with self.database.connect() as connection:
+            history = get_hospital_treatment_history(connection, self.user_a, treatment["id"])
+        self.assertEqual(1, len(history["revisions"]))
+
+    def test_other_team_cannot_read_or_mutate_treatment_and_reconciliation(self) -> None:
+        treatment = self.treatment()
+        with self.database.transaction() as connection:
+            item = create_medication_reconciliation(connection, self.user_a, self.episode["id"], {
+                "medicationName": "Habitual ficticio",
+            }, "reconciliation-isolation")
+        operations = [
+            lambda c: get_hospital_treatment_history(c, self.user_b, treatment["id"]),
+            lambda c: suspend_hospital_treatment(c, self.user_b, treatment["id"], {"expectedVersion": 1, "reason": "Ficticio"}, "isolation"),
+            lambda c: get_medication_reconciliation_history(c, self.user_b, item["id"]),
+            lambda c: update_medication_reconciliation(c, self.user_b, item["id"], {"expectedVersion": 1, "decision": "CONTINUED"}, "isolation"),
+        ]
+        for operation in operations:
+            with self.subTest(operation=operation), self.assertRaises(LookupError):
+                with self.database.transaction() as connection:
+                    operation(connection)
+
     def test_reconciliation_is_itemized_versioned_and_never_creates_treatment(self) -> None:
         with self.database.transaction() as connection:
             item = create_medication_reconciliation(
