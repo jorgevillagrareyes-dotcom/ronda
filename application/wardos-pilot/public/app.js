@@ -221,6 +221,10 @@ function showSetup() {
 function showApplication() {
   elements.loginScreen.hidden = true;
   elements.appShell.hidden = false;
+  elements.logoutButton.hidden = Boolean(state.session.localPilotAccess);
+  document.querySelectorAll('.simulation-banner strong').forEach(label => {
+    label.textContent = state.session.localPilotAccess ? 'Piloto local · acceso directo sin contraseña' : 'Entorno de simulación';
+  });
   elements.teamName.textContent = state.session.team.name;
   elements.userName.textContent = state.session.user.displayName;
   elements.currentDate.textContent = new Intl.DateTimeFormat("es-CL", {
@@ -238,7 +242,11 @@ async function loadSession() {
       showSetup();
       return;
     }
-    const session = await api("/api/session");
+    let session = await api("/api/session");
+    if (!session.authenticated && setup.localPilotAccess) {
+      await api('/api/session', { method: 'POST', body: JSON.stringify({ localPilot: true }) });
+      session = await api('/api/session');
+    }
     if (!session.authenticated) {
       showLogin();
       return;

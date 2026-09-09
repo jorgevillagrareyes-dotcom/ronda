@@ -234,7 +234,7 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/setup-status":
             with self.app.database.connect() as connection:
                 user_count = connection.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            self._json(HTTPStatus.OK, {"setupRequired": user_count == 0})
+            self._json(HTTPStatus.OK, {"setupRequired": user_count == 0, "localPilotAccess": self._local_pilot_available()})
             return
         if path == "/api/session":
             principal = self._principal(optional=True)
@@ -245,6 +245,7 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {
                     "authenticated": True,
+                    "localPilotAccess": self._local_pilot_available() and principal.user_id == self.app.config.local_pilot_user_id,
                     "csrfToken": principal.csrf_token,
                     "user": {
                         "id": principal.user_id,
@@ -1132,6 +1133,14 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
             {"configured": True, "message": "Acceso creado. Ya puedes iniciar sesión."},
         )
 
+    def _local_pilot_available(self) -> bool:
+        return bool(
+            self.app.config.local_pilot_user_id
+            and self.app.config.host in {"127.0.0.1", "::1"}
+            and self.client_address[0] in {"127.0.0.1", "::1"}
+            and urlparse("http://" + self.headers.get("Host", "")).hostname in {"127.0.0.1", "::1"}
+        )
+
     def _login(self) -> None:
         limiter_key = self.client_address[0]
         if not self.app.login_limiter.allow(limiter_key):
@@ -1143,12 +1152,26 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
         payload = self._read_json()
         email = str(payload.get("email", "")).strip().lower()
         password = str(payload.get("password", ""))
+        local_pilot = payload.get("localPilot") is True
+        if local_pilot and (not self._local_pilot_available() or not self.headers.get("Origin")):
+            self._json_error(HTTPStatus.FORBIDDEN, "Acceso directo disponible solo en el piloto local autorizado")
+            return
         with self.app.database.connect() as connection:
-            user = connection.execute(
-                "SELECT id, password_hash, active FROM users WHERE email = ? COLLATE NOCASE",
-                (email,),
-            ).fetchone()
-        valid = verify_password(
+            if local_pilot:
+                user = connection.execute(
+                    """SELECT u.id, u.active FROM users u
+                    WHERE u.id = ? AND EXISTS (
+                      SELECT 1 FROM team_memberships tm JOIN care_teams ct ON ct.id=tm.team_id
+                      JOIN organizations org ON org.id=ct.organization_id
+                      WHERE tm.user_id=u.id AND tm.active=1 AND ct.active=1 AND org.synthetic_only=1
+                    )""", (self.app.config.local_pilot_user_id,),
+                ).fetchone()
+            else:
+                user = connection.execute(
+                    "SELECT id, password_hash, active FROM users WHERE email = ? COLLATE NOCASE",
+                    (email,),
+                ).fetchone()
+        valid = local_pilot or verify_password(
             password, user["password_hash"] if user else self.app.dummy_password_hash
         )
         if not user or not user["active"] or not valid:
@@ -1180,7 +1203,7 @@ class WardOSRequestHandler(BaseHTTPRequestHandler):
                 entity_type="Session",
                 entity_id=None,
                 request_id=self.request_id,
-                metadata={"authentication": "password"},
+                metadata={"authentication": "local-synthetic-pilot" if local_pilot else "password"},
             )
         self.app.login_limiter.clear(limiter_key)
         cookie = self._session_cookie(token, max_age=self.app.config.session_hours * 3600)

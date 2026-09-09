@@ -1,5 +1,6 @@
 """Run real-browser checks against an ephemeral, synthetic-only WardOS instance."""
 from pathlib import Path
+from dataclasses import replace
 import os
 import shutil
 import subprocess
@@ -23,14 +24,18 @@ def main():
             project_root=ROOT, environment="test", host="127.0.0.1", port=0,
             database_path=Path(temp) / "browser.sqlite3", session_hours=1, cookie_secure=False,
         ))
-        bootstrap_individual_pilot(app.database, email="browser@example.test",
+        user = bootstrap_individual_pilot(app.database, email="browser@example.test",
                                   display_name="Evaluador ficticio", password="clave-solo-simulacion")
+        local_access = "--local-access" in sys.argv
+        if local_access:
+            app.config = replace(app.config, local_pilot_user_id=user["user_id"])
         server = WardOSHTTPServer(("127.0.0.1", 0), app.handler_class())
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
             env = {**os.environ, "WARDOS_TEST_URL": f"http://127.0.0.1:{server.server_port}"}
-            result = subprocess.run([node, str(ROOT / "tests/browser/workflow.cjs")],
+            script = "local-access.cjs" if local_access else "workflow.cjs"
+            result = subprocess.run([node, str(ROOT / "tests/browser" / script)],
                                     env=env, cwd=ROOT, timeout=600)
             with app.database.connect() as connection:
                 integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]

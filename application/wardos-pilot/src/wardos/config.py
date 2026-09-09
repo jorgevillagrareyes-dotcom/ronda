@@ -38,6 +38,11 @@ class AppConfig:
     database_path: Path
     session_hours: int
     cookie_secure: bool
+    local_pilot_user_id: str | None = None
+
+    def __post_init__(self):
+        if self.local_pilot_user_id and (self.host not in {"127.0.0.1", "::1"} or self.environment not in {"development", "test"}):
+            raise ValueError("El acceso directo de simulación solo admite un servidor local en loopback")
 
     @classmethod
     def from_environment(cls, project_root: Path | None = None) -> "AppConfig":
@@ -73,6 +78,7 @@ class AppConfig:
                 os.getenv("WARDOS_COOKIE_SECURE", "false"),
                 name="WARDOS_COOKIE_SECURE",
             ),
+            local_pilot_user_id=os.getenv("WARDOS_LOCAL_PILOT_USER_ID", "").strip() or None,
         )
 
     @property
