@@ -1451,6 +1451,12 @@ def confirm_panel_draft(
         raise ValueError("El panel ya fue resuelto")
     if payload.get("humanConfirmed") is not True:
         raise ValueError("El usuario debe confirmar explícitamente el panel")
+    # The HTTP handler owns a single transaction: latest edits, results and
+    # revisions either commit together or all roll back. Older clients may
+    # still confirm an already-saved draft without supplying entries.
+    if "entries" in payload:
+        current = save_panel_draft(connection, principal, draft_id, payload, request_id)
+        expected = current["version"]
     completed: list[dict[str, Any]] = []
     for index, entry in enumerate(current["entries"]):
         has_value = entry.get("valueNumeric") not in {None, ""} or entry.get("valueText") not in {None, ""}

@@ -366,6 +366,46 @@ class ClinicalI3Tests(unittest.TestCase):
         self.assertEqual(1, len(confirmed["results"]))
         self.assertEqual("PANEL", confirmed["results"][0]["source_method"])
 
+    def test_panel_confirm_saves_current_fields_in_one_transaction(self) -> None:
+        with self.database.transaction() as connection:
+            draft = create_panel_draft(connection, self.user_a, self.episode["id"],
+                                       {"panelId": "panel-hemogram"}, "panel-current")
+        entries = draft["entries"]
+        entries[0]["valueNumeric"] = "13.7"
+        with self.database.transaction() as connection:
+            confirmed = confirm_panel_draft(connection, self.user_a, draft["id"], {
+                "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+                "sampleDatetime": "2026-09-09",
+            }, "panel-confirm-current")
+        self.assertEqual(13.7, confirmed["results"][0]["value_numeric"])
+        self.assertEqual("2026-09-09", confirmed["results"][0]["sample_datetime"])
+        self.assertEqual(3, confirmed["draft"]["version"])
+        with self.database.transaction() as connection:
+            with self.assertRaises(ConflictError):
+                confirm_panel_draft(connection, self.user_a, draft["id"], {
+                    "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+                }, "panel-retry-stale")
+        with self.database.connect() as connection:
+            self.assertEqual(1, len(get_clinical_bundle(connection, self.user_a, self.episode["id"])["results"]))
+
+    def test_invalid_panel_confirmation_rolls_back_all_rows_and_draft(self) -> None:
+        with self.database.transaction() as connection:
+            draft = create_panel_draft(connection, self.user_a, self.episode["id"],
+                                       {"panelId": "panel-hemogram"}, "panel-atomic")
+        entries = draft["entries"]
+        entries[0]["valueNumeric"] = 13.7
+        entries[1]["valueNumeric"] = "no es un número"
+        with self.assertRaises(ValueError):
+            with self.database.transaction() as connection:
+                confirm_panel_draft(connection, self.user_a, draft["id"], {
+                    "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+                }, "panel-invalid")
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        self.assertEqual([], bundle["results"])
+        self.assertEqual(1, bundle["panelDrafts"][0]["version"])
+        self.assertIsNone(bundle["panelDrafts"][0]["entries"][0]["valueNumeric"])
+
     def test_encounter_and_lab_are_team_isolated_and_conflicts_reject_overwrite(self) -> None:
         encounter = self.create_encounter()
         with self.database.transaction() as connection:

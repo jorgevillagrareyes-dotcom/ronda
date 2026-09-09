@@ -1,0 +1,154 @@
+const { expect } = require('playwright/test');
+
+// Extends the same isolated session; all mutations remain real UI actions.
+module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, submit, tab }) => {
+  const clinical = async () => (await page.request.get(`${base}/api/episodes/${episodeId}/clinical`)).json();
+  const management = async () => (await page.request.get(`${base}/api/episodes/${episodeId}/management`)).json();
+  const reopen = async () => {
+    await page.reload();
+    await page.locator(`[data-open-episode="${episodeId}"]`).click();
+    await tab('evolve');
+  };
+  let panelId, resultId, originalDate, consultId, retainedId, cancelledId;
+  await step('Panel guardado sin crear resultados y recuperable tras recarga', async () => {
+    await tab('admission');
+    await fill('#episode-edit-form [name=reasonForAdmission]', 'Ingreso del segundo caso completamente ficticio');
+    await submit('#episode-edit-form', `/api/episodes/${episodeId}`);
+    const select = page.locator('#panel-create-form [name=panelId]'); await reveal(select);
+    await select.selectOption('panel-hemogram');
+    const created = await submit('#panel-create-form', '/lab-panel-drafts'); panelId = created.item.id;
+    await fill('[data-panel-draft] [name=panelNumeric__0]', '12.3');
+    await submit('[data-panel-draft]', `/api/lab-panel-drafts/${panelId}`);
+    expect((await clinical()).results).toHaveLength(0);
+    await reopen();
+    await expect(page.locator('[data-panel-draft] [name=panelNumeric__0]')).toHaveValue('12.3');
+  });
+  await step('Confirmar panel registra la última edición sin guardar dos veces', async () => {
+    await fill('[data-panel-draft] [name=panelNumeric__0]', '13.7');
+    await expect(page.locator('[data-panel-draft] [name=panelUnit__0]')).toHaveValue('g/dL');
+    const button = page.locator('[data-confirm-panel]'); await reveal(button); await button.click();
+    await expect(page.locator('[data-panel-draft]')).toHaveCount(0);
+    const results = (await clinical()).results;
+    expect(results).toHaveLength(1);
+    expect(results[0].value_numeric).toBe(13.7);
+    expect(results[0].unit).toBe('g/dL');
+    originalDate = results[0].sample_datetime; resultId = results[0].id;
+    expect(originalDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+  await step('Corrección de laboratorio conserva fecha sin inventar hora e historial', async () => {
+    const form = `[data-lab-correction="${resultId}"]`;
+    await fill(`${form} [name=valueNumeric]`, '13.8');
+    await fill(`${form} [name=correctionReason]`, 'Corrección del valor sintético');
+    await submit(form, `/api/lab-results/${resultId}`);
+    const result = (await clinical()).results.find(x => x.id === resultId);
+    expect(result.sample_datetime).toBe(originalDate);
+    expect(result.value_numeric).toBe(13.8);
+    const history = await (await page.request.get(`${base}/api/lab-results/${resultId}/history`)).json();
+    expect(history.revisions).toHaveLength(2);
+    expect(JSON.stringify(history.revisions)).toContain('13.7');
+    const historyButton = page.locator(`[data-lab-history="${resultId}"]`); await reveal(historyButton); await historyButton.click();
+    await expect(page.locator(`[data-lab-history-output="${resultId}"]`)).toContainText('v2');
+  });
+  await step('Texto pegado separa líneas ambiguas y registra solo la selección', async () => {
+    await fill('#lab-text-create-form [name=rawText]', 'PCR: 120 mg/L\nlínea sintética imposible de interpretar\nCreatinina = 1,2 mg/dL');
+    const created = await submit('#lab-text-create-form', '/lab-text-drafts');
+    expect((await clinical()).results).toHaveLength(1);
+    await expect(page.locator('.unrecognized-lines')).toContainText('línea sintética imposible');
+    const check = page.locator('[data-text-draft] [name=confirmedIndex]').first(); await reveal(check); await check.check();
+    await page.locator('[data-text-draft] [name=humanConfirmed]').check();
+    await submit('[data-text-draft]', `/api/lab-text-drafts/${created.item.id}/confirm`);
+    const results = (await clinical()).results;
+    expect(results).toHaveLength(2);
+    expect(results.find(x => x.source_method === 'PASTED_TEXT').analyte_name).toMatch(/reactiva|PCR/i);
+    expect(results.some(x => x.analyte_id === 'analyte-creatinine')).toBe(false);
+  });
+  await step('Problema y objetivo explícitos visibles en visita', async () => {
+    await fill('#problem-create-form [name=title]', 'Problema ficticio en evaluación');
+    const problem = await submit('#problem-create-form', '/problems');
+    const select = page.locator('#objective-create-form [name=problemId]'); await reveal(select); await select.selectOption(problem.item.id);
+    await fill('#objective-create-form [name=formulation]', 'Objetivo sintético de seguimiento');
+    await fill('#objective-create-form [name=observableCriteria]', 'Criterio escrito por el evaluador ficticio');
+    await submit('#objective-create-form', '/objectives');
+    await tab('visit');
+    await expect(page.locator('#visit-summary')).toContainText('Objetivo sintético de seguimiento');
+    await tab('evolve');
+  });
+  await step('Interconsulta en papel entregada sigue pendiente sin respuesta inferida', async () => {
+    await fill('#consultation-create-form [name=specialty]', 'Especialidad ficticia');
+    await fill('#consultation-create-form [name=questionText]', 'Pregunta sintética de seguimiento');
+    const owner = page.locator('#consultation-create-form [name=ownerUserId]');
+    await owner.selectOption(await owner.locator('option').last().getAttribute('value'));
+    const created = await submit('#consultation-create-form', '/consultations'); consultId = created.item.id;
+    for (const target of ['PAPER_READY', 'DELIVERED']) {
+      const form = `[data-consultation-transition="${consultId}"]`;
+      const select = page.locator(`${form} [name=targetStatus]`); await reveal(select); await select.selectOption(target);
+      await fill(`${form} [name=reason]`, 'Seguimiento del papel sintético');
+      await submit(form, `/api/consultations/${consultId}/transitions`);
+    }
+    const task = (await management()).tasks.find(x => x.id === consultId);
+    expect(task.status).toBe('WAITING');
+    expect(task.consultation.response_summary).toBeNull();
+  });
+  await step('Interconsulta completa exige respuesta revisada y conserva seguimiento', async () => {
+    for (const target of ['RECEIVED', 'AWAITING_EVALUATION', 'RESPONSE_AVAILABLE', 'RESPONSE_REVIEWED', 'CLOSED']) {
+      const form = `[data-consultation-transition="${consultId}"]`;
+      const select = page.locator(`${form} [name=targetStatus]`); await reveal(select); await select.selectOption(target);
+      await fill(`${form} [name=reason]`, 'Avance sintético documentado');
+      if (target === 'RESPONSE_REVIEWED') await fill(`${form} [name=responseSummary]`, 'Respuesta ficticia transcrita por el profesional');
+      if (target === 'CLOSED') await fill(`${form} [name=closureNote]`, 'Seguimiento ficticio terminado');
+      await submit(form, `/api/consultations/${consultId}/transitions`);
+    }
+    const task = (await management()).tasks.find(x => x.id === consultId);
+    expect(task.status).toBe('COMPLETED');
+    expect(task.consultation.response_summary).toContain('Respuesta ficticia');
+    const history = await (await page.request.get(`${base}/api/tasks/${consultId}/history`)).json();
+    expect(JSON.stringify(history)).toContain('CLOSED');
+    expect(history.consultationRevisions).toHaveLength(8);
+    const historyButton = page.locator(`[data-consultation-history="${consultId}"]`);
+    await reveal(historyButton); await historyButton.click();
+    const historyOutput = page.locator(`[data-consultation-history-output="${consultId}"]`);
+    await expect(historyOutput).toContainText('Cerrada');
+    await expect(historyOutput).toContainText('Respuesta ficticia');
+    await historyButton.click(); await expect(historyOutput).not.toBeVisible();
+  });
+  await step('Alta o traslado con pendientes reconciliados sin eliminarlos', async () => {
+    for (const name of ['Mantener seguimiento ficticio', 'Cancelar pendiente ficticio']) {
+      await fill('#task-create-form [name=title]', name);
+      if (name.startsWith('Mantener')) {
+        const owner = page.locator('#task-create-form [name=ownerUserId]');
+        const value = await owner.locator('option').last().getAttribute('value'); await owner.selectOption(value);
+      }
+      const task = await submit('#task-create-form', '/tasks');
+      if (name.startsWith('Mantener')) retainedId = task.item.id; else cancelledId = task.item.id;
+    }
+    const form = '#episode-transition-form';
+    const select = page.locator(`${form} [name=targetStatus]`); await reveal(select);
+    const target = viewport.width === 1440 ? 'DISCHARGED' : 'TRANSFER';
+    await select.selectOption(target);
+    await fill(`${form} [name=reason]`, 'Transición del caso ficticio');
+    await fill(`${form} [name=reconciliationSummary]`, 'Destino explícito de cada pendiente sintético');
+    await fill(`${form} [name="taskNote__${retainedId}"]`, 'Continúa con el responsable de seguimiento');
+    await page.locator(`${form} [name="taskAction__${cancelledId}"]`).selectOption('CANCELLED_WITH_REASON');
+    await fill(`${form} [name="taskNote__${cancelledId}"]`, 'Se cancela solo este pendiente ficticio');
+    await submit(form, `/api/episodes/${episodeId}/transitions`);
+    if (target === 'DISCHARGED') await expect(page.locator('.terminal-state')).toBeVisible();
+    else await expect(page.locator('#episode-transition-form [name=targetStatus] option[value=ACTIVE]')).toHaveCount(1);
+    const tasks = (await management()).tasks;
+    expect(tasks.find(x => x.id === retainedId).status).not.toBe('CANCELLED');
+    expect(tasks.find(x => x.id === cancelledId).status).toBe('CANCELLED');
+    const history = await (await page.request.get(`${base}/api/episodes/${episodeId}/history`)).json();
+    expect(JSON.stringify(history)).toContain(target);
+    expect(JSON.stringify(history)).toContain('RETAINED_WITH_OWNER');
+    expect(JSON.stringify(history)).toContain('CANCELLED_WITH_REASON');
+    if (target === 'TRANSFER') {
+      await reveal(page.locator('#episode-transition-form [name=targetStatus]'));
+      await page.locator('#episode-transition-form [name=targetStatus]').selectOption('ACTIVE');
+      await fill('#episode-transition-form [name=reason]', 'Regreso ficticio desde traslado');
+      await expect(page.locator('#episode-transition-form [name=reconciliationSummary]')).not.toBeVisible();
+      const resumed = await submit('#episode-transition-form', `/api/episodes/${episodeId}/transitions`);
+      expect(resumed.item.status).toBe('ACTIVE');
+      const after = await (await page.request.get(`${base}/api/episodes/${episodeId}/history`)).json();
+      expect(after.transitions.reduce((count, item) => count + (item.task_reconciliations || []).length, 0)).toBe(2);
+    }
+  });
+};

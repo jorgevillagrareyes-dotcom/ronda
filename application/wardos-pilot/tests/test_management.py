@@ -30,6 +30,7 @@ from wardos.management import (  # noqa: E402
     update_plan_entry,
     update_problem,
     update_task,
+    validate_open_task_reconciliation,
 )
 from wardos.repository import (  # noqa: E402
     ConflictError,
@@ -384,6 +385,11 @@ class ManagementDomainTests(unittest.TestCase):
             )
         self.assertEqual("CLOSED", consult["consultation"]["paper_status"])
         self.assertEqual("COMPLETED", consult["status"])
+        with self.database.connect() as connection:
+            history = get_task_history(connection, self.user_a, consult["id"])
+        self.assertEqual(8, len(history["consultationRevisions"]))
+        self.assertEqual("CLOSED", history["consultationRevisions"][0]["snapshot"]["paper_status"])
+        self.assertIn("Síntesis ficticia", history["consultationRevisions"][0]["snapshot"]["response_summary"])
 
     def test_itemized_reconciliation_is_complete_and_non_destructive(self) -> None:
         first = self.create_task("Mantener pendiente ficticio")
@@ -448,6 +454,28 @@ class ManagementDomainTests(unittest.TestCase):
         self.assertEqual(2, len(rows))
         self.assertEqual({"DRAFT", "CANCELLED"}, {row["status"] for row in rows})
         self.assertEqual(2, reconciliations)
+
+    def test_reconciliation_rejects_duplicate_task_entries(self) -> None:
+        task = self.create_task()
+        entry = {"taskId": task["id"], "action": "RETAINED_WITH_OWNER", "note": "Nota sintética"}
+        with self.database.connect() as connection:
+            with self.assertRaisesRegex(ValueError, "repetidas"):
+                validate_open_task_reconciliation(connection, self.user_a, self.episode["id"], {
+                    "summary": "Una tarea no puede tener dos destinos",
+                    "items": [entry, {**entry, "action": "CANCELLED_WITH_REASON"}],
+                })
+
+    def test_critical_reconciliation_requires_explicit_confirmation(self) -> None:
+        task = self.create_task(priority="CRITICAL")
+        reconciliation = {"summary": "Cancelación sintética controlada", "items": [{
+            "taskId": task["id"], "action": "CANCELLED_WITH_REASON", "note": "Motivo ficticio",
+        }]}
+        with self.database.connect() as connection:
+            with self.assertRaisesRegex(ValueError, "confirmación reforzada"):
+                validate_open_task_reconciliation(connection, self.user_a, self.episode["id"], reconciliation)
+            reconciliation["items"][0]["confirmCritical"] = True
+            count, _ = validate_open_task_reconciliation(connection, self.user_a, self.episode["id"], reconciliation)
+        self.assertEqual(1, count)
 
     def test_suggestion_never_creates_task_without_explicit_human_action(self) -> None:
         with self.database.transaction() as connection:

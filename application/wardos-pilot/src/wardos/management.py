@@ -1199,7 +1199,19 @@ def get_task_history(connection: sqlite3.Connection, principal: SessionPrincipal
         WHERE ctt.task_id = ? AND ctt.team_id = ?
         ORDER BY ctt.occurred_at DESC, ctt.version_after DESC
         """, (task_id, principal.team_id)).fetchall()]
-    return {"task": task, "revisions": revisions, "transitions": transitions}
+    consultation_revisions = []
+    if task["task_type"] == "CONSULTATION":
+        for row in connection.execute(
+            """SELECT ctr.*, u.display_name AS actor_name
+            FROM consultation_task_revisions ctr JOIN users u ON u.id = ctr.changed_by
+            WHERE ctr.task_id = ? AND ctr.team_id = ? ORDER BY ctr.version DESC""",
+            (task_id, principal.team_id),
+        ).fetchall():
+            item = dict(row)
+            item["snapshot"] = json.loads(item.pop("snapshot_json"))
+            consultation_revisions.append(item)
+    return {"task": task, "revisions": revisions, "transitions": transitions,
+            "consultationRevisions": consultation_revisions}
 
 
 def create_consultation(connection: sqlite3.Connection, principal: SessionPrincipal, episode_id: str, payload: dict[str, Any], request_id: str) -> dict[str, Any]:
@@ -1349,6 +1361,8 @@ def _validated_task_reconciliation(
         raise ValueError("Debes reconciliar individualmente cada tarea abierta")
     supplied = reconciliation["items"]
     by_id = {str(item.get("taskId")): item for item in supplied if isinstance(item, dict)}
+    if len(by_id) != len(supplied):
+        raise ValueError("La reconciliación contiene tareas repetidas o entradas no válidas")
     expected_ids = {task["id"] for task in tasks}
     if set(by_id) != expected_ids:
         raise ValueError("La reconciliación debe incluir exactamente todas las tareas abiertas")

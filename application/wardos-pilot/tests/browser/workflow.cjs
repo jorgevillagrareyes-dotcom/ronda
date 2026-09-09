@@ -236,13 +236,15 @@ async function run() {
           await page.getByRole('button', { name: /Nuevo paciente/, exact: false }).first().click();
           await page.locator('#new-patient-form [name=displayAlias]').fill(`SIM-B-${suffix}`);
           await page.locator('#new-patient-form [name=fictionalConfirmed]').check();
-          await submit('#new-patient-form', '/api/episodes');
+          const second = await submit('#new-patient-form', '/api/episodes');
+          episodeId = second.item.id;
           await expect(page.locator('#episode-edit-form [name=reasonForAdmission]')).toHaveValue('');
           await tab('evolve');
           await expect(page.locator('#hospital-treatment-create-form [name=name]')).toHaveValue('');
           await expect(page.locator('.treatment-card--refined')).toHaveCount(0);
           await expect(page.locator('[data-evolution-draft]')).toHaveCount(0);
         });
+        await require('./lab-management.cjs')({ page, base, episodeId, viewport, step, fill, reveal, submit, tab });
       } catch (error) {
         await page.screenshot({ path: path.join(output, `failure-${suffix}.png`), fullPage: true });
         fs.writeFileSync(path.join(output, `failure-${suffix}.html`), await page.content());
