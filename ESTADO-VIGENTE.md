@@ -28,7 +28,7 @@ Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 151 aprobadas, 0 fallidas |
+| Pruebas internas | 152 aprobadas, 0 fallidas |
 | Recorrido de navegador | 58 pasos aprobados (29 en 1440×1000, 29 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Contrastes | 14 pares aprobados |
@@ -75,7 +75,7 @@ Tampoco se tocaron las migraciones aplicadas.
 | H1 | **Cerrado** 10-09 | La confirmación de posible duplicado reenviaba valores anteriores. Hoy relee el formulario al confirmar y bloquea el doble envío. | `public/app.js` |
 | H2 | **Cerrado** 10-09 | Reactivar un tratamiento conservaba `ended_at`. Hoy se limpia y el término previo queda en las revisiones. | `src/wardos/composition.py` |
 | H3 | **Cerrado** 10-09 | Los formularios sin guardar se perdían al refrescar la ficha. La protección cubre ahora todos los formularios del espacio del paciente, con paso de navegador que lo demuestra. | `public/app.js` |
-| H4 | **Abierto** | La hoja de ronda impresa mantiene cinco secciones antiguas: no renderiza tratamiento hospitalario ni perioperatorio, y no desarrolla el plan profesional. No equivale a la visita vigente. | `src/wardos/contingency.py` |
+| H4 | **Cerrado** 10-09 | La hoja impresa se deriva del mismo bundle de composición que la visita. Suma una sección de tratamiento hospitalario activo y procedimientos, y el plan escrito por el profesional encabeza Acción. | `src/wardos/contingency.py` |
 | H5 | **Abierto** | La instantánea de fuentes del SOAP agrega la fila base del tratamiento, no la suspensión consultada. El historial del tratamiento sí la conserva. | `src/wardos/composition.py` |
 
 ---
@@ -90,7 +90,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | E · Procedimientos | **Cerrado** | — |
 | D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. Pendiente aparte: compactar objetivos, plan y tratamiento. |
 | B · Configuración general | Pendiente | Solo existen unidades predeterminadas dentro de laboratorio. Faltan favoritos, paneles frecuentes y la sección global. |
-| C · Laboratorio más rápido | Pendiente | Búsqueda por nombre cotidiano con selección explícita, unidad junto al valor, perfiles de líquidos y LCR. |
+| C · Laboratorio más rápido | Casi cerrado | La búsqueda por nombre cotidiano con selección explícita, la unidad automática junto al valor y la fecha del día **ya están implementadas y probadas** en navegador. Falta solo definir los perfiles de captura de líquido pleural, ascítico y LCR, que son contenido clínico y requieren decisión de Jorge con su fuente y fecha de revisión. |
 | F · Modo visita concreto | Pendiente | Rediseño de lectura rápida. Conviene cerrarlo junto con H4, derivando pantalla y papel de la misma fuente. |
 | G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad. |
 | Traspaso exportar/importar | Pendiente | Paquete `.wardos-handoff.json` validado, con vista previa y transaccional. |
