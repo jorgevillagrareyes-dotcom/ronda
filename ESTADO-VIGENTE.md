@@ -1,4 +1,4 @@
-# WardOS — estado vigente
+# Ronda — estado vigente
 
 > **Esta es la única fuente de estado del proyecto.** Los documentos con fecha en el nombre
 > (`ESTADO-Y-SIGUIENTES-PASOS-2026-09-09`, `REPORTE-SESION-2026-09-10`, `SESION-A/B/C`,
@@ -7,7 +7,7 @@
 > No los uses para saber si algo está abierto hoy.
 
 **Última actualización:** 10 de septiembre de 2026
-**Aplicación:** `application/wardos-pilot`, versión 0.9.0
+**Aplicación:** `application/ronda-pilot`, versión 0.9.0
 **Repositorio:** rama `main`
 **Política de datos:** exclusivamente casos ficticios y no identificables. Uso asistencial no autorizado.
 
@@ -15,7 +15,7 @@
 
 ## 1. Verificación reproducible
 
-Desde `application/wardos-pilot`, doble clic en **`PROBAR_WARDOS.cmd`**, o bien:
+Desde `application/ronda-pilot`, doble clic en **`PROBAR_RONDA.cmd`**, o bien:
 
 ```powershell
 py -3.12 -m compileall -q src scripts tests
@@ -28,14 +28,14 @@ Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 150 aprobadas, 0 fallidas |
+| Pruebas internas | 151 aprobadas, 0 fallidas |
 | Recorrido de navegador | 58 pasos aprobados (29 en 1440×1000, 29 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Contrastes | 14 pares aprobados |
 | Entorno (`scripts/check.py`) | 21 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
-`winget install OpenJS.NodeJS.LTS`; `PROBAR_WARDOS.cmd` instala la dependencia de
+`winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
 Playwright fijada en `package.json` la primera vez.
 
 Estas cifras verifican recorridos de software con casos ficticios. No validan decisiones
@@ -55,6 +55,18 @@ biblioteca de evidencia desacoplada; recuperación local de contraseña y acceso
 optativo del piloto local.
 
 ---
+
+## 2 bis. El producto se llama Ronda
+
+Decisión de Jorge, 10-09-2026. **WardOS era el nombre anterior**; los informes con fecha
+en el nombre lo conservan porque registran lo que era cierto ese día.
+
+Se renombró lo visible: la bóveda (`Escritorio\Ronda`), la aplicación
+(`application/ronda-pilot`), los lanzadores, el icono, la marca en pantalla y los textos.
+**No** se renombraron los identificadores internos —el paquete Python `wardos`, las
+variables `WARDOS_*` del `.env` y el archivo `wardos.sqlite3`— porque cambiarlos obligaría
+a reescribir tu configuración y arriesgaría la base del piloto sin que se vea nada.
+Tampoco se tocaron las migraciones aplicadas.
 
 ## 3. Hallazgos abiertos
 
@@ -109,7 +121,7 @@ se aborda como fase propia posterior.
 
 ## 7. Límites que no cambian
 
-WardOS no diagnostica, prescribe, firma, aprueba ni ejecuta conductas. No reemplaza la ficha
+Ronda no diagnostica, prescribe, firma, aprueba ni ejecuta conductas. No reemplaza la ficha
 clínica oficial. El plan escrito por el profesional permanece separado de toda sugerencia.
 El SOAP se compone solo desde datos ingresados o confirmados. No existe supervisión formal
 dentro de la aplicación. Solo se usan casos ficticios.

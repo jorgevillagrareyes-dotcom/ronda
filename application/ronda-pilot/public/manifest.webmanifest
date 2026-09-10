@@ -1,0 +1,17 @@
+{
+  "name": "Ronda — Piloto ficticio",
+  "short_name": "Ronda",
+  "description": "Piloto individual para gestionar pacientes hospitalizados ficticios",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eef6fb",
+  "theme_color": "#0b5d91",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

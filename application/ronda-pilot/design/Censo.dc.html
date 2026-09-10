@@ -1,0 +1,175 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    a { color: #0a6ba8; } a:hover { color: #12456d; }
+    * { box-sizing: border-box; }
+  </style>
+</helmet>
+
+<div style="display: flex; width: 1280px; height: 860px; background: #f5f7f9; color: #10161f; font-size: 14px; line-height: 1.5;">
+
+  <div style="display: flex; flex-direction: column; flex: 0 0 216px; padding: 18px 12px; border-right: 1px solid rgb(16 22 31 / 10%); background: #ffffff;">
+    <div style="display: flex; align-items: center; gap: 9px; padding: 0 6px 20px;">
+      <div style="display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: #0b2b47; color: #ffffff; font-size: 12px; font-weight: 640;">W</div>
+      <div style="font-size: 14px; font-weight: 620; letter-spacing: -.014em;">Ronda</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: #eef4fa; color: #0b2b47; font-size: 13.5px; font-weight: 590;">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="14" rx="3"></rect><path d="M3 8h14"></path></svg>
+        Mi censo
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; color: #3d4a5c; font-size: 13.5px;">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h12M4 10h12M4 14.5h8"></path></svg>
+        Pendientes
+        <span style="margin-left: auto; padding: 1px 7px; border-radius: 999px; background: #fdeceb; color: #a3231c; font-size: 11px; font-weight: 620; font-variant-numeric: tabular-nums;">3</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; color: #3d4a5c; font-size: 13.5px;">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5v5l3 2"></path><circle cx="10" cy="10" r="7"></circle></svg>
+        Actividad
+      </div>
+    </div>
+    <div style="margin-top: auto; display: flex; align-items: center; gap: 7px; padding: 0 6px; color: #56657a; font-size: 11px;">
+      <span style="width: 6px; height: 6px; border-radius: 50%; background: #0f6b45;"></span>Solo datos ficticios
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0;">
+
+    <div style="display: flex; align-items: center; gap: 16px; padding: 18px 32px; border-bottom: 1px solid rgb(16 22 31 / 7%); background: rgb(255 255 255 / 82%); backdrop-filter: blur(20px) saturate(180%);">
+      <div style="display: flex; align-items: center; gap: 8px; flex: 1 1 auto; max-width: 380px; padding: 8px 12px; border-radius: 10px; background: #f5f7f9;">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="#56657a" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"></circle><path d="M13.5 13.5 17 17"></path></svg>
+        <span style="color: #56657a; font-size: 13.5px;">Buscar paciente</span>
+      </div>
+      <div style="margin-left: auto; display: flex; align-items: center; gap: 10px;">
+        <div style="color: #56657a; font-size: 13px;">jueves, 10 de septiembre</div>
+        <div style="display: flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 9px; background: #0b2b47; color: #ffffff; font-size: 13px; font-weight: 570;">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 4v12M4 10h12"></path></svg>
+          Nuevo paciente
+        </div>
+      </div>
+    </div>
+
+    <div style="flex: 1 1 auto; padding: 26px 32px; overflow: hidden;">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;">
+        <div>
+          <h1 style="margin: 0; font-size: 30px; font-weight: 640; line-height: 1.06; letter-spacing: -.024em;">Mi censo</h1>
+          <p style="margin: 5px 0 0; color: #56657a; font-size: 14px;">Cinco pacientes ficticios. Ordenados por prioridad de visita.</p>
+        </div>
+        <div style="display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: #eef2f5;">
+          <div style="padding: 6px 13px; border-radius: 7px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%); font-size: 12.5px; font-weight: 600;">Prioridad</div>
+          <div style="padding: 6px 13px; border-radius: 7px; color: #56657a; font-size: 12.5px;">Día</div>
+          <div style="padding: 6px 13px; border-radius: 7px; color: #56657a; font-size: 12.5px;">Nombre</div>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 22px;">
+
+        <div style="padding: 17px 18px; border-radius: 15px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;">
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 9px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #a3231c;"></span>
+                <span style="font-size: 17px; font-weight: 620; letter-spacing: -.014em;">PIL-R1-A</span>
+              </div>
+              <div style="margin-top: 5px; padding-left: 17px; color: #10161f; font-size: 14px;">Colangitis aguda asociada a coledocolitiasis</div>
+              <div style="margin-top: 3px; padding-left: 17px; color: #56657a; font-size: 12.5px; font-variant-numeric: tabular-nums;">58 años · Día 72 · Urgencia · Cirugía 412</div>
+            </div>
+            <span style="flex: 0 0 auto; padding: 3px 10px; border-radius: 999px; background: #fdeceb; color: #a3231c; font-size: 11.5px; font-weight: 600;">3 pendientes</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; padding-top: 13px; border-top: 1px solid rgb(16 22 31 / 7%);">
+            <span style="width: 7px; height: 7px; border-radius: 50%; background: #a3231c;"></span>
+            <span style="color: #a3231c; font-size: 12.5px; font-weight: 560;">Confirmar hora de CPRE · vence hoy</span>
+            <span style="margin-left: auto; color: #0a6ba8; font-size: 13px; font-weight: 570;">Abrir</span>
+          </div>
+        </div>
+
+        <div style="padding: 17px 18px; border-radius: 15px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;">
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 9px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #0a6ba8;"></span>
+                <span style="font-size: 17px; font-weight: 620; letter-spacing: -.014em;">SIM-A-14</span>
+              </div>
+              <div style="margin-top: 5px; padding-left: 17px; color: #10161f; font-size: 14px;">Pancreatitis aguda</div>
+              <div style="margin-top: 3px; padding-left: 17px; color: #56657a; font-size: 12.5px; font-variant-numeric: tabular-nums;">49 años · Día 21 · Urgencia · Cirugía 408</div>
+            </div>
+            <span style="flex: 0 0 auto; padding: 3px 10px; border-radius: 999px; background: #eef4fa; color: #0a6ba8; font-size: 11.5px; font-weight: 600;">2 pendientes</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; padding-top: 13px; border-top: 1px solid rgb(16 22 31 / 7%);">
+            <span style="width: 7px; height: 7px; border-radius: 50%; background: #a9b4c2;"></span>
+            <span style="color: #56657a; font-size: 12.5px;">Control de amilasa · vence mañana</span>
+            <span style="margin-left: auto; color: #0a6ba8; font-size: 13px; font-weight: 570;">Abrir</span>
+          </div>
+        </div>
+
+        <div style="padding: 17px 18px; border-radius: 15px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;">
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 9px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #0a6ba8;"></span>
+                <span style="font-size: 17px; font-weight: 620; letter-spacing: -.014em;">PIL-R1-B</span>
+              </div>
+              <div style="margin-top: 5px; padding-left: 17px; color: #10161f; font-size: 14px;">Hernia inguinal derecha</div>
+              <div style="margin-top: 3px; padding-left: 17px; color: #56657a; font-size: 12.5px; font-variant-numeric: tabular-nums;">34 años · Día 9 · Electivo · Cirugía 405</div>
+            </div>
+            <span style="flex: 0 0 auto; padding: 3px 10px; border-radius: 999px; background: #eef4fa; color: #0a6ba8; font-size: 11.5px; font-weight: 600;">1 pendiente</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; padding-top: 13px; border-top: 1px solid rgb(16 22 31 / 7%);">
+            <span style="width: 7px; height: 7px; border-radius: 50%; background: #a9b4c2;"></span>
+            <span style="color: #56657a; font-size: 12.5px;">Indicaciones de alta · sin fecha límite</span>
+            <span style="margin-left: auto; color: #0a6ba8; font-size: 13px; font-weight: 570;">Abrir</span>
+          </div>
+        </div>
+
+        <div style="padding: 17px 18px; border-radius: 15px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;">
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 9px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #a9b4c2;"></span>
+                <span style="font-size: 17px; font-weight: 620; letter-spacing: -.014em;">SIM-B-07</span>
+              </div>
+              <div style="margin-top: 5px; padding-left: 17px; color: #10161f; font-size: 14px;">Colecistitis aguda</div>
+              <div style="margin-top: 3px; padding-left: 17px; color: #56657a; font-size: 12.5px; font-variant-numeric: tabular-nums;">63 años · Día 5 · Urgencia · Cirugía 410</div>
+            </div>
+            <span style="flex: 0 0 auto; padding: 3px 10px; border-radius: 999px; background: #eef4fa; color: #0a6ba8; font-size: 11.5px; font-weight: 600;">1 pendiente</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; padding-top: 13px; border-top: 1px solid rgb(16 22 31 / 7%);">
+            <span style="width: 7px; height: 7px; border-radius: 50%; background: #a9b4c2;"></span>
+            <span style="color: #56657a; font-size: 12.5px;">Evaluar tolerancia oral</span>
+            <span style="margin-left: auto; color: #0a6ba8; font-size: 13px; font-weight: 570;">Abrir</span>
+          </div>
+        </div>
+
+        <div style="padding: 17px 18px; border-radius: 15px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;">
+            <div style="min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 9px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #a9b4c2;"></span>
+                <span style="font-size: 17px; font-weight: 620; letter-spacing: -.014em;">PIL-R1-C</span>
+              </div>
+              <div style="margin-top: 5px; padding-left: 17px; color: #10161f; font-size: 14px;">Apendicitis aguda</div>
+              <div style="margin-top: 3px; padding-left: 17px; color: #56657a; font-size: 12.5px; font-variant-numeric: tabular-nums;">71 años · Día 3 · Urgencia · Cirugía 401</div>
+            </div>
+            <span style="flex: 0 0 auto; padding: 3px 10px; border-radius: 999px; background: #f5f7f9; color: #56657a; font-size: 11.5px; font-weight: 600;">Sin pendientes</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; padding-top: 13px; border-top: 1px solid rgb(16 22 31 / 7%);">
+            <span style="color: #56657a; font-size: 12.5px;">Día 2 posoperatorio · sin eventos informados</span>
+            <span style="margin-left: auto; color: #0a6ba8; font-size: 13px; font-weight: 570;">Abrir</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

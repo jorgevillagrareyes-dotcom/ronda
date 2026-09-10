@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#074d83" />
+    <meta name="description" content="Piloto individual de Ronda con datos exclusivamente ficticios" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <title>Ronda — Piloto ficticio</title>
+  </head>
+  <body>
+    <noscript>
+      <div class="noscript">Ronda necesita JavaScript para funcionar.</div>
+    </noscript>
+
+    <section id="login-screen" class="login-shell" hidden>
+      <div class="login-brand" aria-hidden="true">
+        <div class="brand-lockup brand-lockup--light">
+          <span class="brand-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><path d="M32 8a24 24 0 1 1-17 7" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path><circle cx="32" cy="8" r="6.5" fill="currentColor"></circle></svg></span>
+          <span>Ronda</span>
+        </div>
+        <div class="login-copy">
+          <p class="eyebrow eyebrow--light">Piloto individual · Cirugía adulta</p>
+          <h1>La sala completa,<br />sin perder el hilo.</h1>
+          <p>
+            Ordena pacientes ficticios, prepara la visita y mantén visible lo que falta.
+          </p>
+        </div>
+        <p class="login-policy">Entorno de simulación · Prohibido ingresar datos reales</p>
+      </div>
+
+      <main class="login-panel">
+        <div class="login-form-wrap">
+          <div class="mobile-brand brand-lockup">
+            <span class="brand-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><path d="M32 8a24 24 0 1 1-17 7" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path><circle cx="32" cy="8" r="6.5" fill="currentColor"></circle></svg></span>
+            <span>Ronda</span>
+          </div>
+          <div id="login-intro">
+            <p class="eyebrow">Acceso al piloto</p>
+            <h2>Bienvenido</h2>
+            <p class="muted">Ingresa con tu usuario de Ronda.</p>
+          </div>
+
+          <form id="login-form" class="stack-lg" novalidate>
+            <label class="field">
+              <span>Correo</span>
+              <input id="login-email" name="email" type="email" autocomplete="username" required />
+            </label>
+            <label class="field">
+              <span>Contraseña</span>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+            </label>
+            <p id="login-error" class="form-error" role="alert" hidden></p>
+            <button class="button button--primary button--wide" type="submit">
+              Entrar a mi censo
+            </button>
+          </form>
+
+          <div id="setup-panel" hidden>
+            <p class="eyebrow">Primera apertura</p>
+            <h2>Crea tu acceso</h2>
+            <p class="muted">Este paso se realiza una sola vez y deja listo tu censo individual.</p>
+            <form id="setup-form" class="stack-lg" novalidate>
+              <label class="field">
+                <span>Tu nombre visible</span>
+                <input name="displayName" type="text" minlength="2" maxlength="100" autocomplete="name" required />
+              </label>
+              <label class="field">
+                <span>Correo de acceso</span>
+                <input name="email" type="email" autocomplete="username" required />
+              </label>
+              <label class="field">
+                <span>Contraseña <em>Mínimo 12 caracteres</em></span>
+                <input name="password" type="password" minlength="12" autocomplete="new-password" required />
+              </label>
+              <label class="field">
+                <span>Repite la contraseña</span>
+                <input name="passwordConfirmation" type="password" minlength="12" autocomplete="new-password" required />
+              </label>
+              <label class="confirmation-box">
+                <input name="acknowledgeSynthetic" type="checkbox" required />
+                <span><strong>Usaré exclusivamente pacientes inventados</strong> y no ingresaré nombres ni información identificable real.</span>
+              </label>
+              <p id="setup-error" class="form-error" role="alert" hidden></p>
+              <button class="button button--primary button--wide" type="submit">Crear mi acceso individual</button>
+            </form>
+          </div>
+
+          <div class="safety-note">
+            <span class="safety-note__icon" aria-hidden="true">i</span>
+            <p><strong>Solo simulación.</strong> No uses nombres, RUT, números de ficha ni información identificable.</p>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <div id="app-shell" class="app-shell" hidden>
+      <aside class="sidebar">
+        <div class="brand-lockup brand-lockup--light sidebar__brand">
+          <span class="brand-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><path d="M32 8a24 24 0 1 1-17 7" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path><circle cx="32" cy="8" r="6.5" fill="currentColor"></circle></svg></span>
+          <span>Ronda</span>
+        </div>
+        <nav class="sidebar-nav" aria-label="Navegación principal">
+          <button class="nav-item is-active" data-view="census" type="button">
+            <span class="nav-icon" aria-hidden="true">▦</span><span>Mi censo</span>
+          </button>
+          <button class="nav-item" data-view="tasks" type="button">
+            <span class="nav-icon" aria-hidden="true">☑</span><span>Pendientes</span>
+          </button>
+          <button class="nav-item" data-view="activity" type="button">
+            <span class="nav-icon" aria-hidden="true">↻</span><span>Actividad</span>
+          </button>
+          <button class="nav-item" data-view="foundation" type="button">
+            <span class="nav-icon" aria-hidden="true">✓</span><span>Estado piloto</span>
+          </button>
+        </nav>
+        <div class="sidebar__footer">
+          <div class="data-badge"><span></span> Solo datos ficticios</div>
+          <button id="logout-button" class="nav-item nav-item--quiet" type="button">
+            <span class="nav-icon" aria-hidden="true">↪</span><span>Cerrar sesión</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-shell">
+        <header class="topbar">
+          <div>
+            <p id="team-name" class="topbar__team"></p>
+            <p id="current-date" class="topbar__date"></p>
+          </div>
+          <div class="topbar__actions">
+            <form id="global-patient-search" class="global-search" role="search">
+              <label>
+                <span aria-hidden="true">⌕</span>
+                <input name="q" type="search" maxlength="100" autocomplete="off" placeholder="Buscar paciente…" aria-label="Buscar paciente desde cualquier vista" />
+              </label>
+              <button type="submit" aria-label="Buscar">Ir</button>
+            </form>
+            <button id="global-task-alerts" class="global-alerts" data-view="tasks" type="button" hidden></button>
+            <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Activar alto contraste oscuro" title="Alto contraste oscuro">◐</button>
+            <span id="user-name" class="user-chip"></span>
+            <button id="new-patient-top" class="button button--primary" type="button">
+              <span aria-hidden="true">＋</span> Nuevo paciente
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" class="main-content" tabindex="-1">
+          <section id="census-view" class="view">
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Inicio de jornada</p>
+                <h1>Mi censo</h1>
+                <p class="muted">Ordena a quién evaluar primero con prioridad alta, media o baja en un solo toque.</p>
+              </div>
+              <div class="page-heading__actions">
+                <button id="toggle-census-filters" class="button button--ghost" type="button" aria-expanded="false" aria-controls="census-filters">Filtros</button>
+                <button id="print-census" class="button button--ghost" type="button">Imprimir censo</button>
+                <button id="round-mode-toggle" class="button button--ghost" type="button" aria-pressed="false">Vista compacta</button>
+                <div id="census-count" class="metric-pill">0 episodios</div>
+              </div>
+            </div>
+
+            <div class="simulation-banner" role="status">
+              <div>
+                <strong>Entorno de simulación</strong>
+                <span>Todo paciente debe ser inventado. La ficha hospitalaria no está conectada.</span>
+              </div>
+              <span class="simulation-banner__tag">0.9</span>
+            </div>
+
+            <form id="census-filters" class="census-filters" role="search" hidden>
+              <label class="field field--search">
+                <span>Buscar en el censo</span>
+                <input name="q" type="search" maxlength="100" autocomplete="off" placeholder="Alias, causa o ubicación" />
+              </label>
+              <label class="field">
+                <span>Estado</span>
+                <select name="status">
+                  <option value="">Abiertos</option>
+                  <option value="DRAFT">Borrador</option>
+                  <option value="ACTIVE">Activo</option>
+                  <option value="TRANSFER">En traslado</option>
+                  <option value="DISCHARGED">Alta</option>
+                  <option value="CANCELLED">Cancelado</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Tipo</span>
+                <select name="carePathway">
+                  <option value="">Todos</option>
+                  <option value="URGENT">Urgencia</option>
+                  <option value="ELECTIVE">Electivo</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Mi prioridad</span>
+                <select name="priority">
+                  <option value="">Todas</option>
+                  <option value="HIGH">Alta</option>
+                  <option value="MEDIUM">Media</option>
+                  <option value="LOW">Baja</option>
+                  <option value="UNSET">Sin priorizar</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Ordenar por</span>
+                <select name="sort">
+                  <option value="PRIORITY">Prioridad de visita</option>
+                  <option value="NAME">Nombre</option>
+                  <option value="RECENT">Cambio más reciente</option>
+                </select>
+              </label>
+              <div class="census-filters__actions">
+                <button class="button button--primary" type="submit">Aplicar</button>
+                <button id="clear-census-filters" class="button button--ghost" type="button">Limpiar</button>
+              </div>
+            </form>
+
+            <div id="census-loading" class="loading-card">Cargando censo…</div>
+            <div id="census-empty" class="empty-state" hidden>
+              <div class="empty-state__illustration" aria-hidden="true">
+                <span>＋</span>
+              </div>
+              <p class="eyebrow">Censo vacío</p>
+              <h2>Aún no has creado pacientes ficticios</h2>
+              <p>
+                El primer ingreso comenzará completamente vacío. Ronda no reutilizará datos de otro paciente ni completará hallazgos por su cuenta.
+              </p>
+              <button id="new-patient-empty" class="button button--primary" type="button">
+                Crear primer paciente ficticio
+              </button>
+            </div>
+            <div id="census-list" class="patient-grid" hidden></div>
+          </section>
+
+          <section id="tasks-view" class="view" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Trabajo verificable</p>
+                <h1>Centro de pendientes</h1>
+                <p class="muted">Acción, responsable y fecha límite visibles. Entregada no significa respondida.</p>
+              </div>
+              <div id="task-open-count" class="metric-pill">0 abiertas</div>
+            </div>
+            <div class="simulation-banner" role="status">
+              <div><strong>Gestión, no ejecución clínica</strong><span>Ronda conserva seguimiento; no envía interconsultas ni ejecuta indicaciones.</span></div>
+              <span class="simulation-banner__tag">0.9</span>
+            </div>
+            <div id="task-counters" class="task-counters" aria-label="Indicadores de pendientes"></div>
+            <form id="task-filters" class="task-filter-bar">
+              <label class="field"><span>Vista</span><select name="view">
+                <option value="OPEN">Abiertas</option>
+                <option value="NEW">Nuevas / borrador</option>
+                <option value="CRITICAL">Críticas</option>
+                <option value="OVERDUE">Vencidas</option>
+                <option value="WAITING">En espera</option>
+                <option value="UNASSIGNED">Sin asignación</option>
+                <option value="COMPLETED">Completadas</option>
+                <option value="ALL">Todas</option>
+              </select></label>
+              <button class="button button--primary" type="submit">Aplicar</button>
+            </form>
+            <p id="task-new-definition" class="form-help"></p>
+            <div id="task-center-list" class="task-center-list"></div>
+          </section>
+
+          <section id="activity-view" class="view" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Trazabilidad</p>
+                <h1>Actividad</h1>
+                <p class="muted">Cada cambio material conserva autor, fecha y entidad afectada.</p>
+              </div>
+            </div>
+            <div id="activity-list" class="activity-list"></div>
+          </section>
+
+          <section id="foundation-view" class="view" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Piloto individual</p>
+                <h1>Estado 0.9</h1>
+                <p class="muted">Ingreso clínico, gestión, clínica diaria, visita, continuidad y contingencia disponibles en esta entrega ficticia.</p>
+              </div>
+            </div>
+            <div class="foundation-grid">
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Acceso individual</h2>
+                <p>Contraseña derivada con scrypt, sesión de duración limitada y cierre explícito.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Aislamiento</h2>
+                <p>Toda lectura y escritura de episodios se limita al equipo autorizado.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Auditoría</h2>
+                <p>Creación de episodios, prioridades y sesiones producen eventos inmutables.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Ingreso vacío</h2>
+                <p>Sin valores clínicos de ejemplo, clonación ni herencia desde otro paciente.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Ingreso progresivo</h2>
+                <p>Datos ausentes explícitos, correcciones versionadas y conflictos sin sobrescritura.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Ciclo del episodio</h2>
+                <p>Borrador, activación, traslado, alta y cancelación con historial inmutable.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Problemas y objetivos</h2>
+                <p>Evaluación humana, estados explícitos, versiones y vínculos por episodio.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Plan humano y pendientes</h2>
+                <p>Tareas, dependencias, cierre verificable, reapertura e interconsultas en papel.</p>
+              </article>
+              <article class="foundation-card is-done">
+                <span class="status-dot"></span><h2>Evaluación diaria y resultados</h2>
+                <p>Encuentros por período, examen actual sin herencia, dispositivos, laboratorios, curvas y correcciones versionadas.</p>
+              </article>
+              <article class="foundation-card is-limited">
+                <span class="status-dot"></span><h2>Límite de seguridad</h2>
+                <p>Esta versión no está autorizada para información real ni para decisiones asistenciales.</p>
+              </article>
+            </div>
+          </section>
+        </main>
+
+        <dialog id="patient-dialog" class="dialog dialog--patient" aria-labelledby="patient-dialog-name">
+          <div class="dialog__surface">
+            <header class="dialog__header patient-header">
+              <div class="patient-header__title-row">
+                <button class="button button--ghost patient-header__back" data-close-dialog="patient-dialog" type="button">
+                  <span aria-hidden="true">←</span> Volver al censo
+                </button>
+                <div>
+                  <p class="eyebrow">Espacio del paciente</p>
+                  <h2 id="patient-dialog-name"></h2>
+                  <p id="patient-dialog-meta" class="muted"></p>
+                </div>
+              </div>
+              <button class="icon-button" data-close-dialog="patient-dialog" type="button" aria-label="Cerrar paciente">×</button>
+            </header>
+            <div id="patient-dialog-content" class="dialog__body patient-workspace"></div>
+          </div>
+        </dialog>
+      </div>
+
+      <nav class="mobile-nav" aria-label="Navegación móvil">
+        <button class="mobile-nav__item is-active" data-view="census" type="button"><span>▦</span> Censo</button>
+        <button class="mobile-nav__item" data-view="tasks" type="button"><span>☑</span> Pendientes</button>
+        <button class="mobile-nav__item" data-view="activity" type="button"><span>↻</span> Actividad</button>
+        <button class="mobile-nav__item" data-view="foundation" type="button"><span>✓</span> Estado</button>
+      </nav>
+    </div>
+
+    <dialog id="new-patient-dialog" class="dialog" aria-labelledby="new-patient-title">
+      <form id="new-patient-form" class="dialog__surface" method="dialog" novalidate>
+        <header class="dialog__header">
+          <div>
+            <p class="eyebrow">Ingreso desde cero</p>
+            <h2 id="new-patient-title">Nuevo paciente ficticio</h2>
+          </div>
+          <button class="icon-button" data-close-dialog="new-patient-dialog" type="button" aria-label="Cerrar">×</button>
+        </header>
+
+        <div class="dialog__body">
+          <div class="warning-strip">
+            <strong>No ingreses información real.</strong>
+            <span>Usa un nombre inventado y evita RUT, ficha, teléfono, dirección o fechas identificables.</span>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section__heading">
+              <span>1</span><div><h3>Identificación ficticia</h3><p>Solo lo mínimo para reconocer el caso simulado.</p></div>
+            </div>
+            <div class="form-grid">
+              <label class="field field--wide">
+                <span>Nombre o alias inventado <em>Obligatorio</em></span>
+                <input name="displayAlias" type="text" minlength="2" maxlength="80" autocomplete="off" required />
+              </label>
+              <label class="field">
+                <span>Edad ficticia</span>
+                <input name="ageYears" type="number" min="18" max="120" inputmode="numeric" />
+              </label>
+              <label class="field">
+                <span>Tipo de ingreso</span>
+                <select name="carePathway">
+                  <option value="" selected>Sin registrar</option>
+                  <option value="URGENT">Urgencia</option>
+                  <option value="ELECTIVE">Electivo</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="form-section__heading">
+              <span>2</span><div><h3>Contexto del episodio</h3><p>Puede completarse parcialmente y ampliarse en I1.</p></div>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Fecha de ingreso</span>
+                <input name="admissionDate" type="date" />
+              </label>
+              <label class="field">
+                <span>Ubicación ficticia</span>
+                <input name="location" type="text" maxlength="80" autocomplete="off" />
+              </label>
+              <label class="field field--wide">
+                <span>Causa de hospitalización</span>
+                <textarea name="reasonForAdmission" rows="3" maxlength="500"></textarea>
+              </label>
+            </div>
+          </div>
+
+          <label class="confirmation-box">
+            <input name="fictionalConfirmed" type="checkbox" required />
+            <span><strong>Confirmo que este caso es completamente ficticio</strong> y no contiene datos identificables de una persona real.</span>
+          </label>
+          <p id="new-patient-error" class="form-error" role="alert" hidden></p>
+        </div>
+
+        <footer class="dialog__footer">
+          <button class="button button--ghost" data-close-dialog="new-patient-dialog" type="button">Cancelar</button>
+          <button class="button button--primary" type="submit">Crear episodio vacío</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

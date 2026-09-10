@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    a { color: #0a6ba8; } a:hover { color: #12456d; }
+    * { box-sizing: border-box; }
+  </style>
+</helmet>
+
+<div style="display: flex; flex-direction: column; width: 390px; height: 844px; background: #f5f7f9; color: #10161f; font-size: 15px; line-height: 1.5;">
+
+  <div style="padding: 52px 20px 12px; border-bottom: 1px solid rgb(16 22 31 / 7%); background: rgb(255 255 255 / 84%); backdrop-filter: blur(20px) saturate(180%);">
+    <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 6px; color: #0a6ba8; font-size: 14.5px;">
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l-5 5 5 5"></path></svg>
+      PIL-R1-A
+    </div>
+    <h1 style="margin: 0; font-size: 25px; font-weight: 650; line-height: 1.08; letter-spacing: -.023em;">Nuevo resultado</h1>
+  </div>
+
+  <div style="flex: 1 1 auto; padding: 18px 16px; overflow: hidden;">
+
+    <p style="margin: 0 0 7px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Examen</p>
+    <div style="display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 12px 14px; border: 1px solid #0a6ba8; border-radius: 12px; background: #ffffff; box-shadow: 0 0 0 3px rgb(10 107 168 / 12%);">
+      <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="#0a6ba8" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"></circle><path d="M13.5 13.5 17 17"></path></svg>
+      <span style="font-size: 16px;">bili</span>
+      <span style="width: 1px; height: 18px; background: #0a6ba8; opacity: .6;"></span>
+    </div>
+
+    <div style="margin-top: 8px; border-radius: 13px; background: #ffffff; box-shadow: 0 2px 4px rgb(16 22 31 / 4%), 0 12px 28px rgb(16 22 31 / 7%); overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 15px; background: #eef4fa;">
+        <div>
+          <div style="font-size: 15px; font-weight: 590;">Bilirrubina total</div>
+          <div style="margin-top: 1px; color: #56657a; font-size: 12.5px;">Perfil hepático · mg/dL</div>
+        </div>
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="#0a6ba8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"></path></svg>
+      </div>
+      <div style="display: flex; align-items: center; min-height: 56px; padding: 12px 15px; border-top: 1px solid rgb(16 22 31 / 7%);">
+        <div>
+          <div style="font-size: 15px;">Bilirrubina directa</div>
+          <div style="margin-top: 1px; color: #56657a; font-size: 12.5px;">Perfil hepático · mg/dL</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; min-height: 56px; padding: 12px 15px; border-top: 1px solid rgb(16 22 31 / 7%);">
+        <div>
+          <div style="font-size: 15px;">Bilirrubina indirecta</div>
+          <div style="margin-top: 1px; color: #56657a; font-size: 12.5px;">Perfil hepático · mg/dL</div>
+        </div>
+      </div>
+    </div>
+    <p style="margin: 8px 0 0; color: #8492a3; font-size: 12.5px; line-height: 1.5;">Toca el examen para elegirlo. Ronda no selecciona el primero por ti.</p>
+
+    <p style="margin: 22px 0 7px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Valor</p>
+    <div style="display: flex; align-items: stretch; min-height: 52px; border: 1px solid rgb(16 22 31 / 10%); border-radius: 12px; background: #ffffff; overflow: hidden;">
+      <div style="flex: 1 1 auto; display: flex; align-items: center; padding: 12px 15px; font-size: 19px; font-weight: 560; font-variant-numeric: tabular-nums;">4,1</div>
+      <div style="flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 0 15px; border-left: 1px solid rgb(16 22 31 / 10%); background: #f5f7f9; color: #3d4a5c; font-size: 14.5px;">
+        mg/dL
+        <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="#56657a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l5 5 5-5"></path></svg>
+      </div>
+    </div>
+    <p style="margin: 7px 0 0; color: #8492a3; font-size: 12.5px;">La unidad está junto al valor y puedes cambiarla aquí.</p>
+
+    <p style="margin: 22px 0 7px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Fecha</p>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 13px 15px; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+      <span style="font-size: 16px; font-variant-numeric: tabular-nums;">Hoy · 10 sep</span>
+      <span style="color: #0a6ba8; font-size: 14.5px; font-weight: 560;">Cambiar</span>
+    </div>
+    <p style="margin: 7px 0 0; color: #8492a3; font-size: 12.5px;">Hora opcional. Si no la escribes, no se inventa.</p>
+  </div>
+
+  <div style="padding: 10px 16px 28px; border-top: 1px solid rgb(16 22 31 / 7%); background: rgb(255 255 255 / 88%); backdrop-filter: blur(20px) saturate(180%);">
+    <div style="display: flex; align-items: center; justify-content: center; min-height: 50px; border-radius: 12px; background: #0b2b47; color: #ffffff; font-size: 16px; font-weight: 570;">Registrar resultado</div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

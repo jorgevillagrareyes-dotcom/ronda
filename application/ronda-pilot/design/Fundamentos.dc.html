@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    a { color: #0a6ba8; } a:hover { color: #12456d; }
+    * { box-sizing: border-box; }
+  </style>
+</helmet>
+
+<div style="width: 1280px; height: 900px; padding: 36px 46px; background: #ffffff; color: #10161f; font-size: 14px; line-height: 1.5;">
+
+  <div style="padding-bottom: 20px; border-bottom: 1px solid rgb(16 22 31 / 10%);">
+    <p style="margin: 0 0 6px; color: #0a6ba8; font-size: 10.5px; font-weight: 620; letter-spacing: .08em; text-transform: uppercase;">Sistema de diseño · Ronda 0.9</p>
+    <h1 style="margin: 0; font-size: 32px; font-weight: 640; line-height: 1.04; letter-spacing: -.026em;">Fundamentos</h1>
+    <p style="margin: 7px 0 0; max-width: 620px; color: #3d4a5c; font-size: 15px; line-height: 1.55;">Los valores son los que ya viven en <span style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13.5px;">public/styles.css</span>. Lo que cambia no es la paleta: es cuánto se usa.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 44px; margin-top: 26px;">
+
+    <div>
+      <p style="margin: 0 0 12px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Color · el acento se gana su lugar</p>
+
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;">
+        <div><div style="height: 46px; border-radius: 9px; background: #071e33;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">950</div></div>
+        <div><div style="height: 46px; border-radius: 9px; background: #0b2b47;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">900</div></div>
+        <div><div style="height: 46px; border-radius: 9px; background: #12456d;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">800</div></div>
+        <div><div style="height: 46px; border-radius: 9px; background: #0a6ba8;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">700</div></div>
+        <div><div style="height: 46px; border-radius: 9px; background: #d9e9f6;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">100</div></div>
+        <div><div style="height: 46px; border-radius: 9px; background: #eef4fa;"></div><div style="margin-top: 5px; color: #56657a; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;">50</div></div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px;">
+        <div style="padding: 13px 14px; border-radius: 11px; background: #fdeceb;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #a3231c;"></span><b style="color: #a3231c; font-size: 13px;">Rojo</b></div>
+          <p style="margin: 6px 0 0; color: #3d4a5c; font-size: 12.5px; line-height: 1.5;">Alergia conocida, pendiente crítico, urgencia. Nada más.</p>
+        </div>
+        <div style="padding: 13px 14px; border-radius: 11px; background: #fdf6e8;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #7a4f0e;"></span><b style="color: #7a4f0e; font-size: 13px;">Ámbar</b></div>
+          <p style="margin: 6px 0 0; color: #3d4a5c; font-size: 12.5px; line-height: 1.5;">Estado clínico en evaluación. No para ausencia de datos.</p>
+        </div>
+        <div style="padding: 13px 14px; border-radius: 11px; background: #e9f5ef;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #0f6b45;"></span><b style="color: #0f6b45; font-size: 13px;">Verde</b></div>
+          <p style="margin: 6px 0 0; color: #3d4a5c; font-size: 12.5px; line-height: 1.5;">Confirmado, completado, sin eventos informados.</p>
+        </div>
+      </div>
+
+      <div style="margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: #f5f7f9;">
+        <b style="font-size: 13.5px;">La ausencia es gris</b>
+        <p style="margin: 5px 0 0; color: #3d4a5c; font-size: 13px; line-height: 1.55;">«Sin registrar» sigue siendo visible y explícito, como exige la Constitución, pero no compite con lo urgente. Un dato que falta no es una alarma.</p>
+        <div style="display: flex; align-items: center; gap: 9px; margin-top: 11px; padding: 9px 12px; border-radius: 9px; background: #ffffff;">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: #a9b4c2;"></span>
+          <span style="font-size: 13.5px; font-weight: 560;">Alergias</span><span style="color: #56657a; font-size: 13.5px;">Sin registrar</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 9px; margin-top: 7px; padding: 9px 12px; border-radius: 9px; background: #fdeceb;">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: #a3231c;"></span>
+          <span style="color: #a3231c; font-size: 13.5px; font-weight: 600;">Alergia conocida</span><span style="color: #a3231c; font-size: 13.5px;">Penicilina · exantema</span>
+        </div>
+      </div>
+
+      <p style="margin: 26px 0 12px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Controles</p>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
+        <div style="display: flex; align-items: center; min-height: 36px; padding: 8px 16px; border-radius: 10px; background: #0b2b47; color: #ffffff; font-size: 14px; font-weight: 570;">Primario</div>
+        <div style="display: flex; align-items: center; min-height: 36px; padding: 8px 16px; border-radius: 10px; border: 1px solid rgb(16 22 31 / 10%); background: #ffffff; font-size: 14px; font-weight: 560;">Secundario</div>
+        <div style="display: flex; align-items: center; min-height: 36px; padding: 8px 12px; border-radius: 10px; color: #0a6ba8; font-size: 14px; font-weight: 560;">Terciario</div>
+        <div style="display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: #eef2f5;">
+          <div style="padding: 6px 13px; border-radius: 7px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%); font-size: 12.5px; font-weight: 600;">Uno</div>
+          <div style="padding: 6px 13px; border-radius: 7px; color: #56657a; font-size: 12.5px;">Dos</div>
+          <div style="padding: 6px 13px; border-radius: 7px; color: #56657a; font-size: 12.5px;">Tres</div>
+        </div>
+      </div>
+      <p style="margin: 9px 0 0; color: #8492a3; font-size: 12.5px;">Altura mínima de toque 44 px en teléfono. El control segmentado reemplaza a las filas de botones.</p>
+    </div>
+
+    <div>
+      <p style="margin: 0 0 12px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Tipografía · tracking por tamaño</p>
+      <div style="display: flex; flex-direction: column; gap: 0;">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid rgb(16 22 31 / 7%);">
+          <span style="font-size: 32px; font-weight: 640; line-height: 1.04; letter-spacing: -.026em;">Mi censo</span>
+          <span style="color: #8492a3; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;">32 / 640 / −.026em</span>
+        </div>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid rgb(16 22 31 / 7%);">
+          <span style="font-size: 25px; font-weight: 640; line-height: 1.08; letter-spacing: -.022em;">PIL-R1-A</span>
+          <span style="color: #8492a3; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;">25 / 640 / −.022em</span>
+        </div>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid rgb(16 22 31 / 7%);">
+          <span style="font-size: 16px; font-weight: 570; letter-spacing: -.01em;">Colangitis aguda</span>
+          <span style="color: #8492a3; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;">16 / 570 / −.01em</span>
+        </div>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid rgb(16 22 31 / 7%);">
+          <span style="font-size: 14.5px; line-height: 1.55;">Cuerpo del registro clínico</span>
+          <span style="color: #8492a3; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;">14,5 / 400 / 0</span>
+        </div>
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0;">
+          <span style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Problemas activos</span>
+          <span style="color: #8492a3; font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap;">10,5 / 620 / +.07em</span>
+        </div>
+      </div>
+      <p style="margin: 10px 0 0; color: #8492a3; font-size: 12.5px; line-height: 1.5;">Un solo valor de tracking para todos los tamaños está mal en alguno. Los títulos se cierran, el cuerpo queda en cero, las versalitas se abren.</p>
+
+      <p style="margin: 26px 0 12px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Superficies</p>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div style="padding: 13px 15px; border-radius: 13px; background: #ffffff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <b style="font-size: 13.5px;">Grupo</b>
+          <p style="margin: 4px 0 0; color: #3d4a5c; font-size: 12.5px; line-height: 1.5;">Fondo blanco, radio 13, sombra mínima. Las filas dentro se separan con una línea de 1 px, nunca con otra caja.</p>
+        </div>
+        <div style="padding: 13px 15px; border-radius: 13px; background: rgb(255 255 255 / 82%); backdrop-filter: blur(20px) saturate(180%); box-shadow: 0 1px 2px rgb(16 22 31 / 4%);">
+          <b style="font-size: 13.5px;">Cabecera flotante</b>
+          <p style="margin: 4px 0 0; color: #3d4a5c; font-size: 12.5px; line-height: 1.5;">Material translúcido con desenfoque. El contenido pasa por debajo; el paciente nunca se pierde de vista.</p>
+        </div>
+      </div>
+
+      <p style="margin: 26px 0 12px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Reglas que no se negocian</p>
+      <div style="display: flex; flex-direction: column; gap: 9px;">
+        <div style="display: flex; gap: 10px;"><span style="flex: 0 0 auto; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #0a6ba8;"></span><span style="color: #3d4a5c; font-size: 13.5px; line-height: 1.5;">El plan escrito por el profesional nunca comparte contenedor con una sugerencia.</span></div>
+        <div style="display: flex; gap: 10px;"><span style="flex: 0 0 auto; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #0a6ba8;"></span><span style="color: #3d4a5c; font-size: 13.5px; line-height: 1.5;">Un campo vacío se muestra vacío. Nada se rellena por inferencia.</span></div>
+        <div style="display: flex; gap: 10px;"><span style="flex: 0 0 auto; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #0a6ba8;"></span><span style="color: #3d4a5c; font-size: 13.5px; line-height: 1.5;">Toda fecha y autoría visible; ninguna hora inventada.</span></div>
+        <div style="display: flex; gap: 10px;"><span style="flex: 0 0 auto; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #0a6ba8;"></span><span style="color: #3d4a5c; font-size: 13.5px; line-height: 1.5;">Contraste mínimo 4,5:1 en texto, verificado por <span style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px;">check_contrast.py</span>.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

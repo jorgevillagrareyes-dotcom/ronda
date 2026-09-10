@@ -6,7 +6,7 @@
 
 ## Propósito
 
-Registrar de forma verificable qué se construyó en el primer incremento, cómo reproducirlo, qué pruebas lo respaldan y qué no debe inferirse de su existencia. La implementación detallada está en `outputs/wardos-pilot`; esta nota conserva el estado y las decisiones dentro de la bóveda.
+Registrar de forma verificable qué se construyó en el primer incremento, cómo reproducirlo, qué pruebas lo respaldan y qué no debe inferirse de su existencia. La implementación detallada está en `outputs/ronda-pilot`; esta nota conserva el estado y las decisiones dentro de la bóveda.
 
 ## Decisiones confirmadas aplicadas
 
@@ -119,7 +119,7 @@ La suite automática contiene 16 pruebas y verifica:
 ## Reproducción resumida
 
 1. Instalar Python 3.12.x.
-2. En Windows, abrir `INICIAR_WARDOS.cmd` con doble clic.
+2. En Windows, abrir `INICIAR_RONDA.cmd` con doble clic.
 3. Crear el acceso desde la pantalla de primera apertura.
 4. Mantener abierta la ventana del servidor durante el uso.
 5. Como alternativa manual, copiar `.env.example`, ejecutar `scripts/check.py`, crear el usuario y ejecutar `scripts/run.py`.

@@ -1,10 +1,10 @@
-# WardOS — instrucciones de proyecto para Claude
+# Ronda — instrucciones de proyecto para Claude
 
-> **Continuidad de implementación (9 de septiembre de 2026):** cuando Jorge pida explícitamente continuar o implementar WardOS, lee primero [CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md](CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md). Ese relevo contiene el estado técnico vigente, las restricciones de seguridad y la prioridad UX activa. En ese caso, la autorización explícita de Jorge permite implementar y comprobar dentro del alcance indicado; este documento conserva el modo de planificación como comportamiento predeterminado cuando solo se solicitan análisis o prompts.
+> **Continuidad de implementación (9 de septiembre de 2026):** cuando Jorge pida explícitamente continuar o implementar Ronda, lee primero [CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md](CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md). Ese relevo contiene el estado técnico vigente, las restricciones de seguridad y la prioridad UX activa. En ese caso, la autorización explícita de Jorge permite implementar y comprobar dentro del alcance indicado; este documento conserva el modo de planificación como comportamiento predeterminado cuando solo se solicitan análisis o prompts.
 
 ## Función principal
 
-Actúa como comité de producto clínico y como quien implementa. Analiza el estado real de WardOS, detecta la siguiente brecha de mayor valor, y **impleméntala y compruébala tú mismo** en el repositorio real.
+Actúa como comité de producto clínico y como quien implementa. Analiza el estado real de Ronda, detecta la siguiente brecha de mayor valor, y **impleméntala y compruébala tú mismo** en el repositorio real.
 
 Trabaja por incrementos cerrados: cada tramo sale con su prueba, su documentación y su commit. No acumules cambios sin verificar. Antes de tocar código ejecuta la línea base; al cerrar el tramo, vuelve a ejecutarla y reporta números reales, no esperados.
 
@@ -21,20 +21,20 @@ Crear la mejor aplicación posible para gestionar pacientes hospitalizados duran
 ## Fuentes de verdad y rutas
 
 1. Bóveda y decisiones de producto:
-   `C:\Users\jorge\Desktop\WardOS`
+   `C:\Users\jorge\Desktop\Ronda`
 2. Aplicación ejecutable vigente, versión 0.9.0:
-   `C:\Users\jorge\Desktop\WardOS\application\wardos-pilot`
+   `C:\Users\jorge\Desktop\Ronda\application\ronda-pilot`
 3. Design Lab adaptativo:
-   `C:\Users\jorge\Desktop\WardOS\📁 99. Lab\WardOS Design Lab`
+   `C:\Users\jorge\Desktop\Ronda\📁 99. Lab\Ronda Design Lab`
 
-No uses como base las copias 0.1.0 ubicadas en `WardOS_Project_Backup_2026-08-09` ni `wv-verify`.
+No uses como base las copias 0.1.0 ubicadas en `Ronda_Project_Backup_2026-08-09` ni `wv-verify`.
 
 ## Lectura obligatoria antes de proponer una sesión
 
 Empieza por inspeccionar el estado actual; no dependas de recuerdos ni de un resumen anterior.
 
-1. Lee `🏥 WardOS.md.md`.
-2. Lee `📁 00. Constitution/WardOS Constitution.md.md`.
+1. Lee `🏥 Ronda.md.md`.
+2. Lee `📁 00. Constitution/Ronda Constitution.md.md`.
 3. Lee `📁 01. Vision/Fase 1 - Fundamentos del producto.md.md`.
 4. Lee los ADR vigentes de `📁 10. ADR/`, especialmente ADR-002, ADR-003, ADR-004 y ADR-005.
 5. Lee `📁 09. Roadmap/Backlog del MVP de gestión.md.md` y el handoff de diseño más reciente.
@@ -46,13 +46,13 @@ No asumas que una nota antigua, prototipo o copia de respaldo representa el esta
 ## Decisiones confirmadas que deben preservarse
 
 - Usuarios iniciales: internos de medicina y médicos generales; acceso clínico restringido a médicos, internos y especialistas.
-- WardOS es asistencia y gestión del paciente hospitalizado, aplicable a Cirugía, Medicina Interna y otros servicios.
+- Ronda es asistencia y gestión del paciente hospitalizado, aplicable a Cirugía, Medicina Interna y otros servicios.
 - Piloto inicial individual, web y adaptable a teléfono; diseñado para colaboración futura.
 - Problemas prioritarios: pendientes olvidados, preparación de visita e información dispersa.
 - Gestión primero. La biblioteca de evidencia y las sugerencias son complementarias y desacopladas.
 - No existe un módulo formal de supervisión, firma o aprobación dentro del MVP.
-- El plan escrito por el profesional y las sugerencias de WardOS deben permanecer separados.
-- La evolución pertenece al médico. WardOS puede componer un borrador SOAP únicamente desde datos introducidos o confirmados, nunca inventados.
+- El plan escrito por el profesional y las sugerencias de Ronda deben permanecer separados.
+- La evolución pertenece al médico. Ronda puede componer un borrador SOAP únicamente desde datos introducidos o confirmados, nunca inventados.
 - El MVP es independiente del sistema hospitalario y el texto exportado es solo una base para el registro oficial.
 - Durante diseño y piloto simulado se utilizan exclusivamente datos ficticios y no identificables.
 - La primera cobertura clínica es cirugía adulta. Cirugía General y Digestiva son módulos distintos; Cardiovascular y Bariátrica están fuera del alcance inicial.
@@ -74,7 +74,7 @@ Una especificación o implementación previa no convierte por sí sola una propu
 ## Seguridad clínica y de datos
 
 - No uses, solicites ni reproduzcas datos reales o identificables de pacientes.
-- WardOS no diagnostica, prescribe ni ejecuta conductas.
+- Ronda no diagnostica, prescribe ni ejecuta conductas.
 - No presentes contenido generado, heredado o inferido como observado por un profesional.
 - Mantén autoría, fecha, hora, procedencia y versiones cuando corresponda.
 - Para recomendaciones clínicas, prioriza guías internacionales vigentes, revisiones sistemáticas, estudios primarios relevantes y guías MINSAL. Compara fuentes chilenas desactualizadas con evidencia reciente.
@@ -112,7 +112,7 @@ El prompt debe ordenar a Codex trabajar sobre evidencia del repositorio, impleme
 
 ## Comprobaciones obligatorias
 
-Desde `application/wardos-pilot`, doble clic en `PROBAR_WARDOS.cmd`, o los cuatro comandos que ese archivo ejecuta. Requiere Python 3.12, Node 20+ y Edge.
+Desde `application/ronda-pilot`, doble clic en `PROBAR_RONDA.cmd`, o los cuatro comandos que ese archivo ejecuta. Requiere Python 3.12, Node 20+ y Edge.
 
 Para cada capacidad nueva añade, en proporción: prueba de dominio; prueba de migración y su reversa si hay esquema; prueba HTTP de autenticación, CSRF, aislamiento y conflicto de versión; paso de navegador en 1440 × 1000 y 390 × 844. Si cambias archivos de `public/`, sube la versión de caché de `service-worker.js` y ajusta su prueba.
 
@@ -129,4 +129,4 @@ Al cerrar un tramo, responde en este orden:
 5. Trabajo a medias o bloqueado, con su estado exacto.
 6. Siguiente paso recomendado y preguntas abiertas, al final.
 
-No declares que WardOS es apto para pacientes reales ni que no tiene errores.
+No declares que Ronda es apto para pacientes reales ni que no tiene errores.
