@@ -1,4 +1,4 @@
-const CACHE_NAME = "wardos-pilot-v0.9.0-scoped-refresh-24";
+const CACHE_NAME = "wardos-pilot-v0.9.0-procedures-hierarchy-25";
 const STATIC_ASSETS = ["/", "/styles.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

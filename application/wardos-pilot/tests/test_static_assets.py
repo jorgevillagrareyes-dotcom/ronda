@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-scoped-refresh-24', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-local-access-23', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-procedures-hierarchy-25', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-scoped-refresh-24', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -428,11 +428,11 @@ class StaticAssetTests(unittest.TestCase):
         for marker in (
             '["admission", "Ingreso clínico", "button--secondary"]',
             '["evolve", "Evolucionar", "button--primary"]',
-            '["perioperative", "Perioperatorio", "button--secondary"]',
+            '["perioperative", "Procedimientos", "button--secondary"]',
             '["visit", "Visita", "button--secondary"]',
             'root, "admission", "Ingreso clínico"',
             'root, "evolve", "Evolucionar"',
-            'root, "perioperative", "Perioperatorio"',
+            'root, "perioperative", "Procedimientos"',
             'root, "visit", "Modo visita"',
             'root, "more", "Más opciones del paciente"',
             "openPatientWorkspaces: new Set()",
@@ -488,6 +488,67 @@ class StaticAssetTests(unittest.TestCase):
         )
         # El SOAP conserva su propio borrador comprobado; no se duplica en esta capa.
         self.assertIn("data-evolution-draft", self.javascript)
+
+    def test_patient_record_leads_with_allergies_attending_and_active_problems(self) -> None:
+        """Bloque D: jerarquía de la ficha y campo único de tratante."""
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "renderPatientContextStrip",
+            "<span>Tratante</span>",
+            "<span>Problemas activos",
+            '<span>Nombre de tratante</span>',
+            'name="attendingName"',
+            '"attendingName", "gyneObHistory"',
+            "Responsabilidad y traspaso entre integrantes",
+        ):
+            self.assertIn(marker, self.javascript)
+        for marker in (".patient-context-strip", ".problem-chips", ".collaboration-secondary"):
+            self.assertIn(marker, styles)
+        # Las alergias siguen primero y la tira de contexto va inmediatamente después.
+        allergy = self.javascript.index("${allergyBanner}")
+        context = self.javascript.index("${renderPatientContextStrip(episode, management)}")
+        composition = self.javascript.index("${renderCompositionWorkspace(episode, composition, perioperative)}")
+        self.assertLess(allergy, context)
+        self.assertLess(context, composition)
+        # Dentro de Evolucionar, los problemas anteceden al registro de datos.
+        management_first = self.javascript.index('...root.querySelectorAll(".management-section")')
+        clinical_after = self.javascript.index('...root.querySelectorAll(".clinical-workspace")')
+        self.assertLess(management_first, clinical_after)
+        # El tratante es un nombre escrito, no una cuenta ni un cambio de responsabilidad.
+        self.assertIn("No crea una cuenta ni cambia el responsable de seguimiento", self.javascript)
+
+    def test_procedures_lead_with_what_was_done_and_keep_preparation_secondary(self) -> None:
+        """Bloque E: la interfaz principal es Procedimientos, no una preparación extensa."""
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            "<h3>Procedimientos</h3>",
+            '["perioperative", "Procedimientos", "button--secondary"]',
+            'root, "perioperative", "Procedimientos"',
+            # La captura exigida por el bloque E encabeza tanto la tarjeta como el formulario.
+            "<span>Procedimiento realizado</span>",
+            "<span>Fecha de la operación</span>",
+            "<span>Hallazgos operatorios</span>",
+            "<span>Eventos o complicaciones informadas</span>",
+            "1 · Procedimiento y hallazgos",
+            # La preparación preoperatoria se conserva, pero como divulgación secundaria.
+            "3 · Preparación preoperatoria",
+            "Divulgación secundaria",
+            "Coordinación y preparación de este procedimiento",
+        ):
+            self.assertIn(marker, self.javascript)
+        for marker in (".procedure-narrative", ".procedure-secondary"):
+            self.assertIn(marker, styles)
+        # Ningún campo del modelo longitudinal se perdió al reorganizar.
+        for field in (
+            "anesthesiaAssessmentStatus", "consentStatus", "safetyChecklistStatus", "anesthesiaNotes",
+            "fastingPlan", "antithromboticPlan", "antimicrobialProphylaxisPlan", "vteProphylaxisPlan",
+            "bloodPreparationPlan", "riskAssessment", "criticalRisks", "actualProcedure", "performedAt",
+            "endedAt", "operativeFindings", "intraoperativeEvents", "estimatedBloodLossMl",
+            "postoperativeDestination", "specimens", "drains", "postoperativeInstructions",
+            "cancellationReason", "readinessBlockers", "nextMilestone", "surgicalSite", "scheduledAt",
+        ):
+            self.assertIn(f'name="{field}"', self.javascript)
+        self.assertNotIn("<h3>Perioperatorio</h3>", self.javascript)
 
     def test_perioperative_module_is_progressive_separate_and_non_authorizing(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")

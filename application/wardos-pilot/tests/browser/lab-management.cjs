@@ -73,6 +73,20 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     await expect(page.locator('#visit-summary')).toContainText('Objetivo sintético de seguimiento');
     await tab('evolve');
   });
+  await step('Alergias, tratante y problemas activos se leen sin desplegar nada', async () => {
+    await tab('admission');
+    await fill('#episode-edit-form [name=attendingName]', 'Dra. Tratante Ficticia');
+    await submit('#episode-edit-form', `/api/episodes/${episodeId}`);
+    await tab('evolve');
+    await expect(page.locator('.patient-context-strip')).toContainText('Dra. Tratante Ficticia');
+    await expect(page.locator('.patient-context-strip .problem-chips')).toContainText('Problema ficticio en evaluación');
+    // La jerarquía del bloque D es de arriba abajo: alergias, contexto, y recién después las pestañas.
+    const allergy = await page.locator('.allergy-banner').boundingBox();
+    const context = await page.locator('.patient-context-strip').boundingBox();
+    const tabs = await page.locator('.patient-primary-actions').boundingBox();
+    expect(allergy.y).toBeLessThan(context.y);
+    expect(context.y).toBeLessThan(tabs.y);
+  });
   await step('Interconsulta en papel entregada sigue pendiente sin respuesta inferida', async () => {
     await fill('#consultation-create-form [name=specialty]', 'Especialidad ficticia');
     await fill('#consultation-create-form [name=questionText]', 'Pregunta sintética de seguimiento');

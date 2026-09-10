@@ -1391,28 +1391,51 @@ function renderPerioperativeWorkspace(episode, perioperative) {
   const cards = items.map((item) => `<article class="perioperative-card" data-status="${escapeHtml(item.status)}">
     <header><div><strong>${escapeHtml(item.actual_procedure || item.planned_procedure)}</strong><span>v${item.version} · ${escapeHtml(perioperativeStatusLabels[item.status] || item.status)}</span></div><span class="status-badge">${escapeHtml(perioperativeUrgencyLabels[item.urgency] || item.urgency)}</span></header>
     <div class="perioperative-core-grid">
-      <div><span>Procedimiento planificado</span><strong>${presentOrMissing(item.planned_procedure)}</strong></div>
-      <div><span>Indicación</span><strong>${presentOrMissing(item.indication)}</strong></div>
-      <div><span>Sitio o lateralidad</span><strong>${presentOrMissing(item.surgical_site)}</strong></div>
-      <div><span>Fecha programada</span><strong>${item.scheduled_at ? escapeHtml(formatDateTime(item.scheduled_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
-      <div><span>Operación realizada</span><strong>${item.performed_at ? escapeHtml(formatDateTime(item.performed_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
+      <div><span>Procedimiento realizado</span><strong>${presentOrMissing(item.actual_procedure)}</strong></div>
+      <div><span>Fecha de la operación</span><strong>${item.performed_at ? escapeHtml(formatDateTime(item.performed_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
       <div><span>Día posoperatorio</span><strong>${item.postoperative_day == null ? '<span class="missing">No aplica aún</span>' : escapeHtml(`Día ${item.postoperative_day}`)}</strong></div>
-      <div><span>Bloqueos actuales</span><strong>${presentOrMissing(item.readiness_blockers)}</strong></div>
-      <div><span>Próximo hito</span><strong>${presentOrMissing(item.next_milestone)}</strong></div>
+      <div><span>Procedimiento planificado</span><strong>${presentOrMissing(item.planned_procedure)}</strong></div>
     </div>
+    <div class="procedure-narrative">
+      <div><span>Hallazgos operatorios</span><p>${presentOrMissing(item.operative_findings)}</p></div>
+      <div><span>Eventos o complicaciones informadas</span><p>${presentOrMissing(item.intraoperative_events)}</p></div>
+    </div>
+    <details class="procedure-secondary"><summary>Coordinación y preparación de este procedimiento</summary>
+      <div class="perioperative-core-grid">
+        <div><span>Indicación</span><strong>${presentOrMissing(item.indication)}</strong></div>
+        <div><span>Sitio o lateralidad</span><strong>${presentOrMissing(item.surgical_site)}</strong></div>
+        <div><span>Fecha programada</span><strong>${item.scheduled_at ? escapeHtml(formatDateTime(item.scheduled_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
+        <div><span>Destino posoperatorio</span><strong>${presentOrMissing(item.postoperative_destination)}</strong></div>
+        <div><span>Bloqueos actuales</span><strong>${presentOrMissing(item.readiness_blockers)}</strong></div>
+        <div><span>Próximo hito</span><strong>${presentOrMissing(item.next_milestone)}</strong></div>
+      </div>
+    </details>
     <details class="perioperative-edit"><summary>Actualizar este proceso perioperatorio</summary>
       <form data-perioperative-update="${escapeHtml(item.id)}" data-version="${item.version}" class="perioperative-form">
-        <details class="clinical-form-group" open><summary><span>1 · Datos esenciales</span><small>Siempre visibles para coordinar el siguiente paso</small></summary><div class="clinical-form-group__body form-grid">
+        <details class="clinical-form-group" open><summary><span>1 · Procedimiento y hallazgos</span><small>Lo que se registra el día de la cirugía y en la visita siguiente</small></summary><div class="clinical-form-group__body form-grid">
           <label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" value="${escapeHtml(item.planned_procedure)}" required /></label>
-          <label class="field field--wide"><span>Indicación escrita por el profesional</span><textarea name="indication" rows="2" maxlength="4000">${escapeHtml(item.indication || "")}</textarea></label>
+          <label class="field field--wide"><span>Procedimiento realizado</span><input name="actualProcedure" maxlength="1000" value="${escapeHtml(item.actual_procedure || "")}" /></label>
           <label class="field"><span>Estado</span><select name="status">${perioperativeStatusOptions(item.status)}</select></label>
           <label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions(item.urgency)}</select></label>
+          <label class="field"><span>Inicio de operación</span><input name="performedAt" type="datetime-local" value="${escapeHtml(String(item.performed_at || "").slice(0, 16))}" /></label>
+          <label class="field"><span>Término de operación</span><input name="endedAt" type="datetime-local" value="${escapeHtml(String(item.ended_at || "").slice(0, 16))}" /></label>
+          <label class="field field--wide"><span>Hallazgos operatorios</span><textarea name="operativeFindings" rows="4" maxlength="12000">${escapeHtml(item.operative_findings || "")}</textarea></label>
+          <label class="field field--wide"><span>Eventos o complicaciones intraoperatorias informadas</span><textarea name="intraoperativeEvents" rows="3" maxlength="8000">${escapeHtml(item.intraoperative_events || "")}</textarea></label>
+        </div></details>
+        <details class="clinical-form-group"><summary><span>2 · Coordinación y posoperatorio</span><small>Indicación, programación y continuidad inmediata</small></summary><div class="clinical-form-group__body form-grid">
+          <label class="field field--wide"><span>Indicación escrita por el profesional</span><textarea name="indication" rows="2" maxlength="4000">${escapeHtml(item.indication || "")}</textarea></label>
           <label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" value="${escapeHtml(item.surgical_site || "")}" /></label>
           <label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" value="${escapeHtml(String(item.scheduled_at || "").slice(0, 16))}" /></label>
           <label class="field field--wide"><span>Bloqueos o pendientes para avanzar</span><textarea name="readinessBlockers" rows="2" maxlength="4000">${escapeHtml(item.readiness_blockers || "")}</textarea></label>
           <label class="field field--wide"><span>Próximo hito</span><textarea name="nextMilestone" rows="2" maxlength="4000">${escapeHtml(item.next_milestone || "")}</textarea></label>
+          <label class="field"><span>Pérdida sanguínea estimada · ml</span><input name="estimatedBloodLossMl" type="number" min="0" max="100000" step="1" value="${item.estimated_blood_loss_ml ?? ""}" /></label>
+          <label class="field"><span>Destino posoperatorio</span><input name="postoperativeDestination" maxlength="1000" value="${escapeHtml(item.postoperative_destination || "")}" /></label>
+          <label class="field field--wide"><span>Muestras registradas</span><textarea name="specimens" rows="2" maxlength="4000">${escapeHtml(item.specimens || "")}</textarea></label>
+          <label class="field field--wide"><span>Drenajes registrados</span><textarea name="drains" rows="2" maxlength="4000">${escapeHtml(item.drains || "")}</textarea></label>
+          <label class="field field--wide"><span>Indicaciones posoperatorias escritas por el profesional</span><textarea name="postoperativeInstructions" rows="4" maxlength="12000">${escapeHtml(item.postoperative_instructions || "")}</textarea></label>
+          <label class="field field--wide"><span>Motivo si se cancela</span><textarea name="cancellationReason" rows="2" maxlength="4000">${escapeHtml(item.cancellation_reason || "")}</textarea></label>
         </div></details>
-        <details class="clinical-form-group"><summary><span>2 · Preparación preoperatoria</span><small>Estados informados; no son autorizaciones de WardOS</small></summary><div class="clinical-form-group__body form-grid perioperative-readiness-grid">
+        <details class="clinical-form-group"><summary><span>3 · Preparación preoperatoria</span><small>Divulgación secundaria; estados informados, no autorizaciones de WardOS</small></summary><div class="clinical-form-group__body form-grid perioperative-readiness-grid">
           <label class="field"><span>Evaluación anestésica informada</span><select name="anesthesiaAssessmentStatus">${perioperativeReportedStatusOptions(item.anesthesia_assessment_status)}</select></label>
           <label class="field"><span>Consentimiento informado por el profesional</span><select name="consentStatus">${perioperativeReportedStatusOptions(item.consent_status)}</select></label>
           <label class="field"><span>Lista institucional informada</span><select name="safetyChecklistStatus">${perioperativeReportedStatusOptions(item.safety_checklist_status)}</select></label>
@@ -1425,27 +1448,14 @@ function renderPerioperativeWorkspace(episode, perioperative) {
           <label class="field field--wide"><span>Evaluación de riesgo: herramienta y resultado</span><textarea name="riskAssessment" rows="2" maxlength="4000">${escapeHtml(item.risk_assessment || "")}</textarea></label>
           <label class="field field--wide"><span>Riesgos críticos anticipados</span><textarea name="criticalRisks" rows="2" maxlength="4000">${escapeHtml(item.critical_risks || "")}</textarea></label>
         </div></details>
-        <details class="clinical-form-group"><summary><span>3 · Operación y posoperatorio</span><small>Transcripción de lo realizado y continuidad inmediata</small></summary><div class="clinical-form-group__body form-grid">
-          <label class="field field--wide"><span>Procedimiento realizado</span><input name="actualProcedure" maxlength="1000" value="${escapeHtml(item.actual_procedure || "")}" /></label>
-          <label class="field"><span>Inicio de operación</span><input name="performedAt" type="datetime-local" value="${escapeHtml(String(item.performed_at || "").slice(0, 16))}" /></label>
-          <label class="field"><span>Término de operación</span><input name="endedAt" type="datetime-local" value="${escapeHtml(String(item.ended_at || "").slice(0, 16))}" /></label>
-          <label class="field field--wide"><span>Hallazgos operatorios</span><textarea name="operativeFindings" rows="4" maxlength="12000">${escapeHtml(item.operative_findings || "")}</textarea></label>
-          <label class="field field--wide"><span>Eventos o complicaciones intraoperatorias informadas</span><textarea name="intraoperativeEvents" rows="3" maxlength="8000">${escapeHtml(item.intraoperative_events || "")}</textarea></label>
-          <label class="field"><span>Pérdida sanguínea estimada · ml</span><input name="estimatedBloodLossMl" type="number" min="0" max="100000" step="1" value="${item.estimated_blood_loss_ml ?? ""}" /></label>
-          <label class="field"><span>Destino posoperatorio</span><input name="postoperativeDestination" maxlength="1000" value="${escapeHtml(item.postoperative_destination || "")}" /></label>
-          <label class="field field--wide"><span>Muestras registradas</span><textarea name="specimens" rows="2" maxlength="4000">${escapeHtml(item.specimens || "")}</textarea></label>
-          <label class="field field--wide"><span>Drenajes registrados</span><textarea name="drains" rows="2" maxlength="4000">${escapeHtml(item.drains || "")}</textarea></label>
-          <label class="field field--wide"><span>Indicaciones posoperatorias escritas por el profesional</span><textarea name="postoperativeInstructions" rows="4" maxlength="12000">${escapeHtml(item.postoperative_instructions || "")}</textarea></label>
-          <label class="field field--wide"><span>Motivo si se cancela</span><textarea name="cancellationReason" rows="2" maxlength="4000">${escapeHtml(item.cancellation_reason || "")}</textarea></label>
-        </div></details>
         <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--primary" type="submit">Guardar actualización perioperatoria</button><button class="text-button" data-perioperative-history="${escapeHtml(item.id)}" type="button">Ver historial</button></div>
       </form><div data-perioperative-history-output="${escapeHtml(item.id)}" hidden></div>
     </details>
   </article>`).join("");
-  return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><p class="eyebrow">Proceso quirúrgico longitudinal</p><h3>Perioperatorio</h3></div><span class="metric-pill">${items.length} ${items.length === 1 ? "proceso" : "procesos"}</span></div>
+  return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><p class="eyebrow">Cirugías y procedimientos de esta hospitalización</p><h3>Procedimientos</h3></div><span class="metric-pill">${items.length} ${items.length === 1 ? "procedimiento" : "procedimientos"}</span></div>
     <p class="composition-contract"><strong>Herramienta de gestión:</strong> No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio. Los estados “informados” describen lo escrito por el profesional y no autorizan una cirugía.</p>
-    <details class="perioperative-create"><summary>Agregar una cirugía o procedimiento</summary><form id="perioperative-create-form" class="compact-form"><label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" required /></label><label class="field field--wide"><span>Indicación</span><textarea name="indication" rows="2" maxlength="4000"></textarea></label><label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions("NOT_RECORDED")}</select></label><label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" /></label><label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" /></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Crear proceso perioperatorio</button></form></details>
-    <div class="perioperative-list">${cards || '<p class="missing">No hay procesos perioperatorios registrados para esta hospitalización.</p>'}</div>
+    <details class="perioperative-create"><summary>Registrar una cirugía o procedimiento</summary><form id="perioperative-create-form" class="compact-form"><label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" required /></label><label class="field field--wide"><span>Indicación</span><textarea name="indication" rows="2" maxlength="4000"></textarea></label><label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions("NOT_RECORDED")}</select></label><label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" /></label><label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" /></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Crear proceso perioperatorio</button></form></details>
+    <div class="perioperative-list">${cards || '<p class="missing">No hay procedimientos registrados para esta hospitalización.</p>'}</div>
   </section>`;
 }
 
@@ -2112,8 +2122,9 @@ function renderContinuityWorkspace(episode, continuity) {
     ${continuity.staleWarning ? '<p class="stale-warning"><strong>Puede haber datos desactualizados en esta pantalla.</strong> Revisa los cambios antes de guardar o traspasar; WardOS rechazará una versión antigua.</p>' : '<p class="contract-ok">No hay cambios posteriores a tu última marca de revisión.</p>'}
     <div class="continuity-counts">${Object.entries(continuity.counts).map(([key,value]) => `<span><strong>${value}</strong>${escapeHtml(key)}</span>`).join("")}</div>
     ${events.length ? `<ol class="episode-activity-list">${eventCards}</ol><button class="button button--secondary" id="mark-episode-reviewed" data-version="${review?.version || 0}" data-event-id="${escapeHtml(continuity.latestRelevantEventId || "")}" type="button">Marcar estos cambios como revisados</button>` : `<p class="muted">Última revisión: ${review ? escapeHtml(formatDateTime(review.last_reviewed_at)) : "Sin registrar"}</p>`}
+    <details class="collaboration-secondary"><summary>Responsabilidad y traspaso entre integrantes</summary><p class="form-help">El tratante se registra como un único campo en Ingreso clínico. Esto es la responsabilidad de seguimiento dentro del equipo de WardOS, que conserva su propio historial auditado.</p>
     <div class="handoff-panel"><div><h4>Responsable principal de seguimiento</h4><p><strong>${escapeHtml(continuity.responsibility.name || "Sin asignación")}</strong> · versión ${continuity.responsibility.version}</p><small>El traspaso cambia responsabilidad; no abre otro episodio ni modifica datos clínicos.</small></div><form id="handoff-form" class="compact-form" data-version="${continuity.responsibility.version}"><label class="field"><span>Nuevo responsable</span><select name="toUserId" required><option value="">Seleccionar</option>${candidates.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.display_name)}</option>`).join("")}</select></label><label class="field"><span>Resumen de pendientes al traspasar</span><textarea name="summary" rows="3" minlength="3" maxlength="4000" required></textarea></label><p class="form-error" hidden></p><button class="button button--secondary" type="submit" ${candidates.length ? "" : "disabled"}>Registrar traspaso</button></form></div>
-    <details><summary>Historial de traspasos</summary>${handoffs ? `<ol class="revision-list">${handoffs}</ol>` : '<p class="missing">Sin traspasos registrados.</p>'}</details></section>`;
+    <details><summary>Historial de traspasos</summary>${handoffs ? `<ol class="revision-list">${handoffs}</ol>` : '<p class="missing">Sin traspasos registrados.</p>'}</details></details></section>`;
 }
 
 function bindContinuityHandlers(episode) {
@@ -2290,9 +2301,11 @@ function simplifyPatientWorkspace(root) {
     "Anamnesis y condición estable de esta hospitalización",
     [root.querySelector(".intake-panel")],
   );
+  // Bloque D: los problemas clínicos abren el trabajo del día; el registro de datos
+  // y la composición del SOAP vienen después, no al revés.
   const evolveNodes = [
-    ...root.querySelectorAll(".clinical-workspace"),
     ...root.querySelectorAll(".management-section"),
+    ...root.querySelectorAll(".clinical-workspace"),
     root.querySelector(".composition-inputs"),
     root.querySelector(".evolution-workspace"),
   ].filter(Boolean);
@@ -2308,8 +2321,8 @@ function simplifyPatientWorkspace(root) {
     [visit],
   );
   const perioperative = createWorkspaceDisclosure(
-    root, "perioperative", "Perioperatorio",
-    "Preparación, operación y continuidad posoperatoria",
+    root, "perioperative", "Procedimientos",
+    "Cirugías realizadas, hallazgos y complicaciones informadas",
     [root.querySelector(".perioperative-workspace")],
   );
   const more = createWorkspaceDisclosure(
@@ -2330,7 +2343,7 @@ function simplifyPatientWorkspace(root) {
   [
     ["admission", "Ingreso clínico", "button--secondary"],
     ["evolve", "Evolucionar", "button--primary"],
-    ["perioperative", "Perioperatorio", "button--secondary"],
+    ["perioperative", "Procedimientos", "button--secondary"],
     ["visit", "Visita", "button--secondary"],
   ].forEach(([target, text, style]) => {
     const button = document.createElement("button");
@@ -2344,7 +2357,12 @@ function simplifyPatientWorkspace(root) {
     primary.append(button);
   });
   const ordered = [primary, admission, evolve, perioperative, liveVisit, more].filter(Boolean);
-  root.querySelector(".episode-state-strip")?.after(...ordered);
+  // Bloque D: las pestañas van debajo de alergias y contexto, no encima. Anclar en la tira
+  // de estado empujaba la banda de alergias por debajo de todos los desplegables.
+  const anchor = root.querySelector(".patient-context-strip")
+    || root.querySelector(".allergy-banner")
+    || root.querySelector(".episode-state-strip");
+  anchor?.after(...ordered);
   [admission, evolve, perioperative, liveVisit].filter(Boolean).forEach((details) => {
     details.id = `patient-panel-${details.dataset.workspace}`;
     details.setAttribute("role", "tabpanel");
@@ -2395,7 +2413,7 @@ const admissionPayloadFields = [
   "presentIllnessHistory", "prehospitalManagement", "medicalHistory", "surgicalHistory",
   "allergiesWithReactions", "regularMedications", "antithromboticTherapy",
   "antithromboticLastDoseAt", "tobaccoHistory", "alcoholHistory", "substanceUseHistory",
-  "gyneObHistory", "lastMenstrualPeriod", "familyHistory", "livingSituation",
+  "attendingName", "gyneObHistory", "lastMenstrualPeriod", "familyHistory", "livingSituation",
   "baselineFunction", "supportNetwork", "relevantImmunizations", "admissionTemperatureC",
   "admissionHeartRateBpm", "admissionSystolicBp", "admissionDiastolicBp",
   "admissionRespiratoryRate", "admissionOxygenSaturationPct", "admissionOxygenSupport",
@@ -2425,6 +2443,22 @@ function admissionSectionState(episode, key) {
   return `<label class="admission-absence"><span>Si esta sección queda vacía</span>${absenceStateSelect(`${key}State`, intakeState(episode, key))}</label>`;
 }
 
+// Bloque D: lo que debe leerse sin desplegar nada. Las alergias van primero y, junto a
+// ellas, el tratante y los problemas activos, que son el centro clínico de la ficha.
+// Es una lectura derivada de lo registrado: no reemplaza la sección editable ni infiere nada.
+function renderPatientContextStrip(episode, management) {
+  const attending = String(episode.admission_profile?.attendingName || "").trim();
+  const active = (management?.problems || []).filter((item) => ["ACTIVE", "EVALUATING"].includes(item.status));
+  const chips = active.map((item) => `<li data-problem-status="${escapeHtml(item.status)}"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(problemStatusLabels[item.status] || item.status)}</span></li>`).join("");
+  return `<section class="patient-context-strip">
+    <div class="patient-context-strip__field"><span>Tratante</span><strong>${attending ? escapeHtml(attending) : '<span class="missing">Sin registrar</span>'}</strong></div>
+    <div class="patient-context-strip__problems">
+      <span>Problemas activos${active.length ? ` · ${active.length}` : ""}</span>
+      ${chips ? `<ul class="problem-chips">${chips}</ul>` : '<p class="missing">Sin problemas registrados.</p>'}
+    </div>
+  </section>`;
+}
+
 function renderCompleteAdmissionFields(episode) {
   const profile = episode.admission_profile || {};
   const today = new Date().toISOString().slice(0, 10);
@@ -2438,6 +2472,7 @@ function renderCompleteAdmissionFields(episode) {
         <label class="field"><span>Tipo de ingreso</span><select name="carePathway"><option value="" ${episode.care_pathway == null ? "selected" : ""}>Sin registrar</option><option value="URGENT" ${episode.care_pathway === "URGENT" ? "selected" : ""}>Urgencia</option><option value="ELECTIVE" ${episode.care_pathway === "ELECTIVE" ? "selected" : ""}>Electivo</option></select><small>Si queda vacío: ${absenceStateSelect("care_pathwayState", intakeState(episode, "care_pathway"))}</small></label>
         <label class="field"><span>Fecha de ingreso</span><input name="admissionDate" type="date" max="${today}" value="${escapeHtml(episode.admission_date || "")}" /><small>Si queda vacía: ${absenceStateSelect("admission_dateState", intakeState(episode, "admission_date"))}</small></label>
         <label class="field"><span>Ubicación ficticia</span><input name="location" type="text" maxlength="80" autocomplete="off" value="${escapeHtml(episode.location || "")}" /><small>Si queda vacía: ${absenceStateSelect("locationState", intakeState(episode, "location"))}</small></label>
+        <label class="field"><span>Nombre de tratante</span><input name="attendingName" type="text" maxlength="200" autocomplete="off" value="${escapeHtml(profile.attendingName || "")}" /><small>Escrito por ti. No crea una cuenta ni cambia el responsable de seguimiento.</small></label>
         <label class="field field--wide"><span>Motivo de ingreso / causa de hospitalización</span><textarea name="reasonForAdmission" rows="2" maxlength="500">${escapeHtml(episode.reason_for_admission || "")}</textarea><small>Si queda vacío: ${absenceStateSelect("reason_for_admissionState", intakeState(episode, "reason_for_admission"))}</small></label>
         ${admissionTextarea(episode, "presentIllnessHistory", "Historia de la enfermedad actual", 6, 12000, "Relato cronológico y exhaustivo del cuadro que motivó este ingreso")}
         ${admissionSectionState(episode, "present_illness_history")}
@@ -2536,6 +2571,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
       ${priorityQuickControl(episode, "patient")}
     </div>
     ${allergyBanner}
+    ${renderPatientContextStrip(episode, management)}
     ${renderCompositionWorkspace(episode, composition, perioperative)}
     ${renderPerioperativeWorkspace(episode, perioperative)}
     ${renderEvidenceWorkspace(evidence)}

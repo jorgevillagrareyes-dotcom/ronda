@@ -28,11 +28,11 @@ Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 148 aprobadas, 0 fallidas |
-| Recorrido de navegador | 54 pasos aprobados (27 en 1440×1000, 27 en 390×844) |
+| Pruebas internas | 150 aprobadas, 0 fallidas |
+| Recorrido de navegador | 58 pasos aprobados (29 en 1440×1000, 29 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Contrastes | 14 pares aprobados |
-| Entorno (`scripts/check.py`) | 20 migraciones, integridad SQLite `ok` |
+| Entorno (`scripts/check.py`) | 21 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_WARDOS.cmd` instala la dependencia de
@@ -75,8 +75,8 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | Bloque | Estado | Qué falta |
 | --- | --- | --- |
 | A · Ficha de foco completo en computador | **Cerrado** | — |
-| D · Jerarquía de la ficha | Parcial | Alergias ya es lo primero. Faltan los problemas clínicos al centro (hoy se renderizan últimos) y el campo único de tratante. |
-| E · Procedimientos | Pendiente | «Perioperatorio» sigue siendo el título; falta reorganizar bajo «Procedimientos» sin perder el modelo longitudinal. |
+| E · Procedimientos | **Cerrado** | — |
+| D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. Pendiente aparte: compactar objetivos, plan y tratamiento. |
 | B · Configuración general | Pendiente | Solo existen unidades predeterminadas dentro de laboratorio. Faltan favoritos, paneles frecuentes y la sección global. |
 | C · Laboratorio más rápido | Pendiente | Búsqueda por nombre cotidiano con selección explícita, unidad junto al valor, perfiles de líquidos y LCR. |
 | F · Modo visita concreto | Pendiente | Rediseño de lectura rápida. Conviene cerrarlo junto con H4, derivando pantalla y papel de la misma fuente. |
@@ -97,6 +97,7 @@ se aborda como fase propia posterior.
 
 ## 6. Preguntas abiertas que no se cierran por implementación
 
+- Si «Nombre de tratante» debe además reemplazar la responsabilidad de seguimiento en el modelo, o basta con que sea el único campo visible mientras la responsabilidad queda para la colaboración futura. Hoy se implementó lo segundo: un texto escrito por el profesional, sin tocar el historial de traspasos.
 - Alcance del archivo de traspaso: un episodio, varios o el censo completo.
 - Política de conflicto al importar una copia lógica de un episodio existente.
 - Semántica clínica de reactivar frente a finalizar un tratamiento suspendido.

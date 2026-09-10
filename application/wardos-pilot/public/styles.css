@@ -1392,6 +1392,63 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 .perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
 .perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
+/* Bloque D: contexto clínico legible sin desplegar nada, bajo la banda de alergias. */
+.patient-context-strip {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: 12px 18px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.patient-context-strip__field { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.patient-context-strip__problems { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.patient-context-strip span {
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 560;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.patient-context-strip__field strong { overflow-wrap: anywhere; font-size: .95rem; }
+.patient-context-strip p { margin: 0; }
+.problem-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.problem-chips li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--blue-100);
+  border-radius: 999px;
+  background: var(--blue-50);
+}
+.problem-chips strong { overflow-wrap: anywhere; color: var(--blue-900); font-size: .84rem; font-weight: 570; }
+.problem-chips span { color: var(--blue-800); font-size: .66rem; letter-spacing: .04em; }
+.problem-chips li[data-problem-status="EVALUATING"] { border-color: var(--amber-100); background: var(--amber-50); }
+.problem-chips li[data-problem-status="EVALUATING"] strong,
+.problem-chips li[data-problem-status="EVALUATING"] span { color: var(--amber-900); }
+.collaboration-secondary > summary { cursor: pointer; color: var(--muted); font-size: .82rem; }
+.collaboration-secondary[open] > summary { margin-bottom: 8px; }
+
+/* Hallazgos y complicaciones son texto clínico, no una celda de rejilla: se leen en bloque. */
+.procedure-narrative { display: grid; gap: 9px; margin-bottom: 12px; }
+.procedure-narrative > div {
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border-left: 3px solid var(--line);
+  border-radius: 0 9px 9px 0;
+  background: var(--canvas);
+}
+.procedure-narrative span { color: var(--muted); font-size: .76rem; }
+.procedure-narrative p { margin: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.procedure-secondary > summary { cursor: pointer; color: var(--muted); font-size: .82rem; }
+.procedure-secondary[open] > summary { margin-bottom: 4px; }
+.procedure-secondary .perioperative-core-grid { margin-top: 0; }
+
 .perioperative-edit > summary,
 .perioperative-create > summary { cursor: pointer; color: var(--blue-800); font-weight: 560; }
 .perioperative-form { display: grid; gap: 10px; margin-top: 12px; }
@@ -1491,6 +1548,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .patient-primary-actions .button { padding: 7px 4px; font-size: .72rem; }
   .perioperative-core-grid,
   .perioperative-readiness-grid { grid-template-columns: 1fr; }
+  .patient-context-strip { grid-template-columns: 1fr; }
   .perioperative-card > header,
   .visit-perioperative-list section > header { flex-direction: column; }
   .patient-card { min-height: 0; padding: 14px; }

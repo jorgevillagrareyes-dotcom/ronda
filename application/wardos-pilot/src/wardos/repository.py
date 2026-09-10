@@ -72,6 +72,9 @@ ADMISSION_TEXT_FIELDS = (
     ("admissionHemodynamicStatus", "admission_hemodynamic_status", "El estado hemodinámico de ingreso", 4000),
     ("admissionRespiratoryStatus", "admission_respiratory_status", "El estado respiratorio de ingreso", 4000),
     ("admissionNeurologicStatus", "admission_neurologic_status", "El estado neurológico de ingreso", 4000),
+    # Nombre escrito por el profesional. No es una cuenta de WardOS ni cambia la
+    # responsabilidad de seguimiento del equipo, que conserva su propio historial.
+    ("attendingName", "attending_name", "El nombre del tratante", 200),
 )
 ADMISSION_DATE_FIELDS = (
     ("lastMenstrualPeriod", "last_menstrual_period", "La fecha de última menstruación"),

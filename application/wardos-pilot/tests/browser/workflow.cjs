@@ -214,6 +214,23 @@ async function run() {
           await tab('visit');
           await expect(page.locator('#visit-summary')).toContainText('Procedimiento sintético de prueba');
         });
+        await step('Procedimientos encabeza con lo realizado y deja la preparación en segundo plano', async () => {
+          await tab('perioperative');
+          await expect(page.locator('[data-open-workspace=perioperative]')).toHaveText('Procedimientos');
+          await fill('.perioperative-form [name=actualProcedure]', 'Colecistectomía sintética');
+          await fill('.perioperative-form [name=operativeFindings]', 'Hallazgo operatorio ficticio registrado por el profesional.');
+          await fill('.perioperative-form [name=intraoperativeEvents]', 'Sin eventos intraoperatorios informados.');
+          const recordId = await page.locator('.perioperative-form').getAttribute('data-perioperative-update');
+          await submit('.perioperative-form', `/perioperative/${recordId}`);
+          const card = page.locator('.perioperative-card').first();
+          await expect(card.locator('.perioperative-core-grid').first()).toContainText('Colecistectomía sintética');
+          await expect(card.locator('.procedure-narrative')).toContainText('Hallazgo operatorio ficticio registrado por el profesional.');
+          // La preparación preoperatoria se conserva, pero cerrada por omisión.
+          await expect(card.locator('.procedure-secondary')).not.toHaveAttribute('open', '');
+          const preparation = page.locator('.perioperative-form .clinical-form-group').filter({ hasText: 'Preparación preoperatoria' }).first();
+          await expect(preparation).not.toHaveAttribute('open', '');
+          await expect(preparation.locator('[name=consentStatus]')).toHaveCount(1);
+        });
         await step('Cerrar pendiente y conservar historial', async () => {
           await tab('evolve');
           const closeForm = page.locator('[data-task-close]');
