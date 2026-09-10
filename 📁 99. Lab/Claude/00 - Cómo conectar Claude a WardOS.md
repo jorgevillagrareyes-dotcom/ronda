@@ -9,8 +9,8 @@ Claude Code puede leer directamente las dos carpetas locales. La bóveda contien
 
 ### Rutas vigentes
 
-- Bóveda: `C:\Users\jorge\Documents\Codex\WardOS`
-- Aplicación 0.9.0: `C:\Users\jorge\Documents\Codex\WardOS\application\wardos-pilot`
+- Bóveda: `C:\Users\jorge\Desktop\WardOS`
+- Aplicación 0.9.0: `C:\Users\jorge\Desktop\WardOS\application\wardos-pilot`
 
 ### Inicio simple
 

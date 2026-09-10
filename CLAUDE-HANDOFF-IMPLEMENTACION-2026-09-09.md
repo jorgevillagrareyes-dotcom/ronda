@@ -13,19 +13,19 @@
 Trabaja en:
 
 ```text
-C:\Users\jorge\Documents\Codex\WardOS
+C:\Users\jorge\Desktop\WardOS
 ```
 
 La aplicación funcional vigente es:
 
 ```text
-C:\Users\jorge\Documents\Codex\WardOS\application\wardos-pilot
+C:\Users\jorge\Desktop\WardOS\application\wardos-pilot
 ```
 
 No uses como fuente de funcionalidad la maqueta:
 
 ```text
-C:\Users\jorge\Documents\Codex\WardOS\📁 99. Lab\WardOS Design Lab
+C:\Users\jorge\Desktop\WardOS\📁 99. Lab\WardOS Design Lab
 ```
 
 La maqueta usa habitualmente el puerto `8044`; WardOS funcional se abre normalmente en:

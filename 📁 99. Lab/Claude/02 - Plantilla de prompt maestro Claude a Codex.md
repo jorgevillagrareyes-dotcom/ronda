@@ -13,8 +13,8 @@ WardOS — [nombre del incremento vertical]
 ## Contexto verificado
 
 - Fecha de auditoría: [fecha].
-- Bóveda fuente de verdad: `C:\Users\jorge\Documents\Codex\WardOS`.
-- Aplicación vigente: `C:\Users\jorge\Documents\Codex\WardOS\application\wardos-pilot`.
+- Bóveda fuente de verdad: `C:\Users\jorge\Desktop\WardOS`.
+- Aplicación vigente: `C:\Users\jorge\Desktop\WardOS\application\wardos-pilot`.
 - Versión observada: [versión].
 - Estado de pruebas observado: [comando, cantidad y resultado].
 - Hallazgo principal: [brecha demostrada mediante archivo, prueba, comportamiento o piloto].

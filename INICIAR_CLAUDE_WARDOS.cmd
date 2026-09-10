@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set "WARDOS_VAULT=C:\Users\jorge\Documents\Codex\WardOS"
-set "WARDOS_APP=C:\Users\jorge\Documents\Codex\WardOS\application\wardos-pilot"
+set "WARDOS_VAULT=C:\Users\jorge\Desktop\WardOS"
+set "WARDOS_APP=C:\Users\jorge\Desktop\WardOS\application\wardos-pilot"
 
 where claude >nul 2>nul
 if errorlevel 1 (

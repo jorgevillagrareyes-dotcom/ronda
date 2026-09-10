@@ -15,11 +15,11 @@ Crear la mejor aplicación posible para gestionar pacientes hospitalizados duran
 ## Fuentes de verdad y rutas
 
 1. Bóveda y decisiones de producto:
-   `C:\Users\jorge\Documents\Codex\WardOS`
+   `C:\Users\jorge\Desktop\WardOS`
 2. Aplicación ejecutable vigente, versión 0.9.0:
-   `C:\Users\jorge\Documents\Codex\WardOS\application\wardos-pilot`
+   `C:\Users\jorge\Desktop\WardOS\application\wardos-pilot`
 3. Design Lab adaptativo:
-   `C:\Users\jorge\Documents\Codex\WardOS\📁 99. Lab\WardOS Design Lab`
+   `C:\Users\jorge\Desktop\WardOS\📁 99. Lab\WardOS Design Lab`
 
 No uses como base las copias 0.1.0 ubicadas en `WardOS_Project_Backup_2026-08-09` ni `wv-verify`.
 
