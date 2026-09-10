@@ -1,0 +1,26 @@
+{
+  "pages": [
+    { "id": "page-1", "name": "Escritorio" },
+    { "id": "page-2", "name": "Teléfono" },
+    { "id": "page-3", "name": "Fundamentos" }
+  ],
+  "artboards": [
+    { "file": "Main.dc.html", "x": 0, "y": 0, "w": 1280, "h": 860, "page": "page-1", "title": "Ficha de paciente" },
+    { "file": "Censo.dc.html", "x": 1400, "y": 0, "w": 1280, "h": 860, "page": "page-1", "title": "Censo" },
+    { "file": "Visita.dc.html", "x": 0, "y": 1010, "w": 1280, "h": 860, "page": "page-1", "title": "Modo visita" },
+    { "file": "Laboratorio.dc.html", "x": 1400, "y": 1010, "w": 1280, "h": 860, "page": "page-1", "title": "Laboratorio" },
+
+    { "file": "CensoMovil.dc.html", "x": 0, "y": 0, "w": 390, "h": 844, "page": "page-2", "title": "Censo" },
+    { "file": "FichaMovil.dc.html", "x": 510, "y": 0, "w": 390, "h": 844, "page": "page-2", "title": "Ficha de paciente" },
+    { "file": "VisitaMovil.dc.html", "x": 1020, "y": 0, "w": 390, "h": 844, "page": "page-2", "title": "Modo visita" },
+    { "file": "LaboratorioMovil.dc.html", "x": 1530, "y": 0, "w": 390, "h": 844, "page": "page-2", "title": "Laboratorio" },
+
+    { "file": "Fundamentos.dc.html", "x": 0, "y": 0, "w": 1280, "h": 900, "page": "page-3", "title": "Fundamentos" }
+  ],
+  "annotations": [
+    { "id": "nota-escritorio", "x": 0, "y": -150, "w": 620, "page": "page-1", "text": "Escritorio 1280 × 860.\n\nEl censo vuelve como columna permanente: cambiar de paciente es un clic, sin volver atrás. La ficha lee de arriba abajo — alergias, problemas, pendientes — y el trabajo del día ocupa la columna ancha." },
+    { "id": "nota-telefono", "x": 0, "y": -170, "w": 620, "page": "page-2", "text": "Teléfono 390 × 844.\n\nFicha independiente, no lista-detalle. Altura mínima de toque 44 px. Sin barra de estado ni teclado dibujados: en el aparato real los pinta el sistema encima." },
+    { "id": "nota-fundamentos", "x": 0, "y": -150, "w": 620, "page": "page-3", "text": "Los colores y radios son los que ya están en public/styles.css. Lo que cambia es cuánto se usan: un acento, ausencia en gris, rojo reservado." }
+  ],
+  "launch": { "view": "canvas", "page": "page-1" }
+}
