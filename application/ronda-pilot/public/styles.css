@@ -1199,9 +1199,25 @@ body.theme-dark .evidence-withheld { background: #3f211d; color: #ffd9d3; }
 .live-visit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .live-visit-grid > article { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--canvas); }
 .live-visit-grid > article > strong { display: block; margin-bottom: 8px; color: var(--green-900); }
-.live-visit-grid > article:nth-child(2),
-.live-visit-grid > article:nth-child(3),
-.live-visit-grid > article:nth-child(4) { grid-column: 1 / -1; }
+/* Identificación, historia y estado cruzan las dos columnas; procedimientos y el bloque
+   de plan y pendientes comparten la última fila en vez de dejar media pantalla vacía. */
+.live-visit-grid > .visit-identity,
+.live-visit-grid > .visit-history,
+.live-visit-grid > .visit-current-state { grid-column: 1 / -1; }
+
+/* Bloque F: la visita se lee, no se recorre. Los dos bloques altos —historia de ingreso
+   y estado actual— fluyen en dos columnas en pantalla ancha, con el título cruzando
+   ambas. Reduce a la mitad el desplazamiento sin mover nada de sitio ni reordenar. */
+@media (min-width: 1100px) {
+  .visit-history,
+  .visit-current-state { columns: 2; column-gap: 22px; }
+  .visit-history > *,
+  .visit-current-state > * { break-inside: avoid; margin-bottom: 12px; }
+  .visit-history > strong,
+  .visit-current-state > strong,
+  .visit-history > .visit-context-meta,
+  .visit-current-state > p:first-of-type { column-span: all; }
+}
 .visit-trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .visit-trend-card { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .visit-trend-card strong,

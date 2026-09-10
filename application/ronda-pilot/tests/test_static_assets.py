@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-grupos-sin-marco-29', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-ausencia-gris-28', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-visita-dos-columnas-30', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-grupos-sin-marco-29', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -286,6 +286,27 @@ class StaticAssetTests(unittest.TestCase):
             self.assertIn(marker, self.javascript)
         disclosure = self.javascript.split('class="visit-soap-disclosure"', 1)[1].split(">", 1)[0]
         self.assertNotIn(" open", disclosure)
+
+    def test_visit_reads_in_two_columns_without_reordering_its_blocks(self) -> None:
+        """Bloque F: lectura rápida sin mover nada de sitio."""
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (
+            '<article class="visit-identity"><strong>1 ',
+            '<article class="visit-history"><strong>2 ',
+            '<article class="visit-current-state"><strong>3 ',
+            '<article class="visit-action"><strong>4 ',
+        ):
+            self.assertIn(marker, self.javascript)
+        for marker in (
+            ".visit-current-state { columns: 2;",
+            "break-inside: avoid;",
+            "column-span: all;",
+            ".live-visit-grid > .visit-identity",
+        ):
+            self.assertIn(marker, styles)
+        # El orden numerado de los cuatro bloques no cambia: 1, 2, 3 y luego 4.
+        order = [self.javascript.index(f'"visit-{name}"') for name in ("identity", "history", "current-state", "action")]
+        self.assertEqual(order, sorted(order))
 
     def test_visit_omits_routine_empty_sections_but_keeps_essential_missing_summary(self) -> None:
         for marker in (
