@@ -2,8 +2,8 @@ __pycache__/
 *.py[cod]
 .venv/
 node_modules/
-design/*.html
-!design/*.dc.html
+design/**/*.html
+!design/**/*.dc.html
 .env
 data/*.sqlite3
 data/*.sqlite3-*
