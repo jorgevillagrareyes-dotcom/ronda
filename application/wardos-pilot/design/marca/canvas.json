@@ -1,0 +1,16 @@
+{
+  "artboards": [
+    { "file": "Main.dc.html", "x": 0, "y": 0, "w": 900, "h": 660, "title": "Ronda · recomendada" },
+    { "file": "Norte.dc.html", "x": 1000, "y": 0, "w": 900, "h": 660, "title": "Norte" },
+    { "file": "Hilo.dc.html", "x": 2000, "y": 0, "w": 900, "h": 660, "title": "Hilo" },
+    { "file": "Cardinal.dc.html", "x": 0, "y": 820, "w": 900, "h": 660, "title": "Cardinal" },
+    { "file": "Target.dc.html", "x": 1000, "y": 820, "w": 900, "h": 660, "title": "Target" },
+    { "file": "MasNombres.dc.html", "x": 2000, "y": 820, "w": 900, "h": 660, "title": "Otros nombres" },
+    { "file": "Aplicado.dc.html", "x": 1000, "y": 1640, "w": 900, "h": 660, "title": "Ronda aplicada" }
+  ],
+  "annotations": [
+    { "id": "nota-marca", "x": 0, "y": -170, "w": 700, "text": "Cinco marcas sobre fondo blanco, cada una probada en tres tamaños: símbolo grande, icono de aplicación y una tinta a 16 px.\n\nUn logo que solo funciona grande no es un logo. Por eso cada opción muestra qué se pierde al achicarla." },
+    { "id": "nota-aplicado", "x": 1000, "y": 1470, "w": 700, "text": "La recomendación puesta en los cuatro sitios donde realmente vive: acceso, escritorio, pestaña y papel." }
+  ],
+  "launch": { "view": "canvas" }
+}
