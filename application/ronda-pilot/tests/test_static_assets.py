@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-ausencia-gris-28', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-marca-ronda-27', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-grupos-sin-marco-29', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-ausencia-gris-28', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
