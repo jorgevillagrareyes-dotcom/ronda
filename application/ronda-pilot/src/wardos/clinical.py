@@ -831,6 +831,64 @@ def create_analyte(
     return item
 
 
+def list_analytes(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+) -> list[dict[str, Any]]:
+    """Catálogo del equipo con las preferencias personales ya resueltas.
+
+    La unidad mostrada es la del usuario cuando existe y la del catálogo si no; `favorite`
+    y `preference_version` pertenecen al usuario, nunca al equipo.
+    """
+    return [dict(row) for row in connection.execute(
+        """
+        SELECT ac.id, ac.team_id, ac.name, ac.normalized_name, ac.category,
+               ac.result_type, COALESCE(uap.default_unit, ac.default_unit) AS default_unit,
+               ac.default_unit AS system_default_unit, ac.active, ac.created_by, ac.created_at,
+               COALESCE(uap.version, 0) AS preference_version,
+               COALESCE(uap.favorite, 0) AS favorite
+        FROM analyte_catalog ac
+        LEFT JOIN user_analyte_preferences uap
+          ON uap.analyte_id = ac.id AND uap.team_id = ? AND uap.user_id = ?
+        WHERE ac.active = 1 AND (ac.team_id IS NULL OR ac.team_id = ?)
+        ORDER BY ac.category, ac.name COLLATE NOCASE
+        """,
+        (principal.team_id, principal.user_id, principal.team_id),
+    ).fetchall()]
+
+
+def list_panel_templates(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+) -> list[dict[str, Any]]:
+    """Paneles frecuentes del equipo, con la unidad personal de cada examen ya resuelta."""
+    panels = []
+    for row in connection.execute(
+        """
+        SELECT * FROM lab_panel_templates
+        WHERE active = 1 AND (team_id IS NULL OR team_id = ?)
+        ORDER BY name COLLATE NOCASE
+        """,
+        (principal.team_id,),
+    ).fetchall():
+        panel = dict(row)
+        panel["items"] = [dict(item) for item in connection.execute(
+            """
+            SELECT ac.id, ac.name, ac.result_type,
+                   COALESCE(uap.default_unit, ac.default_unit) AS default_unit,
+                   lpti.display_order
+            FROM lab_panel_template_items lpti
+            JOIN analyte_catalog ac ON ac.id = lpti.analyte_id
+            LEFT JOIN user_analyte_preferences uap
+              ON uap.analyte_id = ac.id AND uap.team_id = ? AND uap.user_id = ?
+            WHERE lpti.panel_id = ? ORDER BY lpti.display_order
+            """,
+            (principal.team_id, principal.user_id, panel["id"]),
+        ).fetchall()]
+        panels.append(panel)
+    return panels
+
+
 def save_analyte_unit_preferences(
     connection: sqlite3.Connection,
     principal: SessionPrincipal,
@@ -867,23 +925,31 @@ def save_analyte_unit_preferences(
         if current_version != expected:
             raise ConflictError("La configuración de unidades cambió en otra sesión; recarga antes de guardar")
         default_unit = _text(entry.get("defaultUnit"), "La unidad predeterminada", maximum=60)
+        # Omitir "favorite" conserva el valor actual: guardar unidades no debe apagar
+        # los favoritos, ni marcar un favorito debe borrar la unidad.
+        if "favorite" in entry:
+            if not isinstance(entry["favorite"], bool):
+                raise ValueError("El examen favorito debe ser verdadero o falso")
+            favorite = 1 if entry["favorite"] else 0
+        else:
+            favorite = current_item["favorite"] if current_item else 0
         if current_item:
             connection.execute(
                 """
                 UPDATE user_analyte_preferences
-                SET default_unit = ?, updated_at = ?, version = version + 1
+                SET default_unit = ?, favorite = ?, updated_at = ?, version = version + 1
                 WHERE user_id = ? AND team_id = ? AND analyte_id = ? AND version = ?
                 """,
-                (default_unit, now, principal.user_id, principal.team_id, analyte_id, expected),
+                (default_unit, favorite, now, principal.user_id, principal.team_id, analyte_id, expected),
             )
         else:
             connection.execute(
                 """
                 INSERT INTO user_analyte_preferences(
-                    user_id, team_id, analyte_id, default_unit, updated_at, version
-                ) VALUES (?, ?, ?, ?, ?, 1)
+                    user_id, team_id, analyte_id, default_unit, favorite, updated_at, version
+                ) VALUES (?, ?, ?, ?, ?, ?, 1)
                 """,
-                (principal.user_id, principal.team_id, analyte_id, default_unit, now),
+                (principal.user_id, principal.team_id, analyte_id, default_unit, favorite, now),
             )
         updated = dict(connection.execute(
             """
@@ -1821,44 +1887,8 @@ def get_clinical_bundle(
         """,
         (principal.team_id,),
     ).fetchall()]
-    analytes = [dict(row) for row in connection.execute(
-        """
-        SELECT ac.id, ac.team_id, ac.name, ac.normalized_name, ac.category,
-               ac.result_type, COALESCE(uap.default_unit, ac.default_unit) AS default_unit,
-               ac.default_unit AS system_default_unit, ac.active, ac.created_by, ac.created_at,
-               COALESCE(uap.version, 0) AS preference_version
-        FROM analyte_catalog ac
-        LEFT JOIN user_analyte_preferences uap
-          ON uap.analyte_id = ac.id AND uap.team_id = ? AND uap.user_id = ?
-        WHERE ac.active = 1 AND (ac.team_id IS NULL OR ac.team_id = ?)
-        ORDER BY ac.category, ac.name COLLATE NOCASE
-        """,
-        (principal.team_id, principal.user_id, principal.team_id),
-    ).fetchall()]
-    panels = []
-    for row in connection.execute(
-        """
-        SELECT * FROM lab_panel_templates
-        WHERE active = 1 AND (team_id IS NULL OR team_id = ?)
-        ORDER BY name COLLATE NOCASE
-        """,
-        (principal.team_id,),
-    ).fetchall():
-        panel = dict(row)
-        panel["items"] = [dict(item) for item in connection.execute(
-            """
-            SELECT ac.id, ac.name, ac.result_type,
-                   COALESCE(uap.default_unit, ac.default_unit) AS default_unit,
-                   lpti.display_order
-            FROM lab_panel_template_items lpti
-            JOIN analyte_catalog ac ON ac.id = lpti.analyte_id
-            LEFT JOIN user_analyte_preferences uap
-              ON uap.analyte_id = ac.id AND uap.team_id = ? AND uap.user_id = ?
-            WHERE lpti.panel_id = ? ORDER BY lpti.display_order
-            """,
-            (principal.team_id, principal.user_id, panel["id"]),
-        ).fetchall()]
-        panels.append(panel)
+    analytes = list_analytes(connection, principal)
+    panels = list_panel_templates(connection, principal)
     results = [dict(row) for row in connection.execute(
         """
         SELECT lr.*, ac.name AS analyte_name, ac.category, u.display_name AS author_name

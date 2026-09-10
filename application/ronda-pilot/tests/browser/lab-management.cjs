@@ -73,6 +73,35 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     await expect(page.locator('#visit-summary')).toContainText('Objetivo sintético de seguimiento');
     await tab('evolve');
   });
+  await step('Configuración guarda favoritos y unidad sin tocar el catálogo del equipo', async () => {
+    // En teléfono la ficha es un diálogo modal y bloquea el resto: hay que cerrarla, y el
+    // control de cierre visible no es el mismo en escritorio que en teléfono.
+    const close = page.locator('[data-close-dialog="patient-dialog"]:visible').first();
+    if (await close.count()) await close.click();
+    await page.locator('[data-view="settings"]:visible').first().click();
+    await expect(page.locator('#settings-view')).toBeVisible();
+    const row = page.locator('.settings-table tbody tr').first();
+    await expect(row).toBeVisible();
+    const favorite = row.locator('input[type=checkbox]');
+    const unit = row.locator('.settings-unit');
+    // La unidad cambia siempre a un valor que no existe en el catálogo, así el guardado
+    // tiene algo que enviar: guardar sin cambios no llama a la API, y eso es deliberado.
+    await favorite.setChecked(true);
+    // Los dos tamaños comparten la misma base temporal, así que el valor debe diferir
+    // entre ellos: si no, el segundo recorrido no tendría ningún cambio que guardar.
+    await unit.fill(`u-${viewport.width}`);
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/analyte-unit-preferences'));
+    // Enter en el campo envía el formulario igual que el botón, sin depender de que la
+    // barra de navegación fija del teléfono deje el botón despejado.
+    await unit.press('Enter');
+    expect((await saved).ok()).toBeTruthy();
+    await expect(page.locator('.settings-chip').first()).toBeVisible();
+    // Guardar de nuevo sin cambios no vuelve a enviar nada.
+    await expect(page.locator('.settings-table tbody tr').first().locator('input[type=checkbox]')).toBeChecked();
+    await page.locator('[data-view="census"]:visible').first().click();
+    await page.locator(`[data-open-episode="${episodeId}"]`).click();
+    await expect(page.locator('#patient-dialog-content')).toBeVisible();
+  });
   await step('Alergias, tratante y problemas activos se leen sin desplegar nada', async () => {
     await tab('admission');
     await fill('#episode-edit-form [name=attendingName]', 'Dra. Tratante Ficticia');

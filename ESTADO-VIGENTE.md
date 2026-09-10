@@ -28,8 +28,8 @@ Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 153 aprobadas, 0 fallidas |
-| Recorrido de navegador | 58 pasos aprobados (29 en 1440×1000, 29 en 390×844) |
+| Pruebas internas | 154 aprobadas, 0 fallidas |
+| Recorrido de navegador | 60 pasos aprobados (30 en 1440×1000, 30 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Contrastes | 14 pares aprobados |
 | Entorno (`scripts/check.py`) | 21 migraciones, integridad SQLite `ok` |
@@ -89,7 +89,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | A · Ficha de foco completo en computador | **Cerrado** | — |
 | E · Procedimientos | **Cerrado** | — |
 | D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. Pendiente aparte: compactar objetivos, plan y tratamiento. |
-| B · Configuración general | Pendiente | Solo existen unidades predeterminadas dentro de laboratorio. Faltan favoritos, paneles frecuentes y la sección global. |
+| B · Configuración general | **Cerrado** | Sección global propia con exámenes favoritos, unidades predeterminadas editables y paneles frecuentes. Las preferencias son del usuario dentro de su equipo y no alteran el catálogo. Falta solo el traspaso exportar/importar, que es su propio bloque. |
 | C · Laboratorio más rápido | Casi cerrado | La búsqueda por nombre cotidiano con selección explícita, la unidad automática junto al valor y la fecha del día **ya están implementadas y probadas** en navegador. Falta solo definir los perfiles de captura de líquido pleural, ascítico y LCR, que son contenido clínico y requieren decisión de Jorge con su fuente y fecha de revisión. |
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
 | G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad. |

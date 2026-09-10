@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-visita-dos-columnas-30', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-grupos-sin-marco-29', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-configuracion-global-31', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-visita-dos-columnas-30', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -286,6 +286,24 @@ class StaticAssetTests(unittest.TestCase):
             self.assertIn(marker, self.javascript)
         disclosure = self.javascript.split('class="visit-soap-disclosure"', 1)[1].split(">", 1)[0]
         self.assertNotIn(" open", disclosure)
+
+    def test_settings_view_is_global_and_keeps_preferences_personal(self) -> None:
+        """Bloque B: Configuración deja de ser un desplegable dentro de laboratorio."""
+        for marker in ('data-view="settings"', 'id="settings-view"', 'id="settings-content"', "<h1>Configuración</h1>"):
+            self.assertIn(marker, self.html)
+        for marker in (
+            "async function loadSettings()",
+            'if (view === "settings") loadSettings();',
+            '/api/lab-settings',
+            "Exámenes favoritos",
+            "Paneles frecuentes",
+            'name="favorite__',
+            'name="unit__',
+        ):
+            self.assertIn(marker, self.javascript)
+        # Guardar envía solo lo que cambió y nunca crea exámenes en el catálogo del equipo.
+        self.assertIn("if (unit === before.unit && favorite === before.favorite) return [];", self.javascript)
+        self.assertIn("No cambia el catálogo para nadie más", self.html)
 
     def test_visit_reads_in_two_columns_without_reordering_its_blocks(self) -> None:
         """Bloque F: lectura rápida sin mover nada de sitio."""

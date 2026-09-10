@@ -112,6 +112,9 @@
           <button class="nav-item" data-view="activity" type="button">
             <span class="nav-icon" aria-hidden="true">↻</span><span>Actividad</span>
           </button>
+          <button class="nav-item" data-view="settings" type="button">
+            <span class="nav-icon" aria-hidden="true">⚙</span><span>Configuración</span>
+          </button>
           <button class="nav-item" data-view="foundation" type="button">
             <span class="nav-icon" aria-hidden="true">✓</span><span>Estado piloto</span>
           </button>
@@ -278,6 +281,17 @@
             <div id="activity-list" class="activity-list"></div>
           </section>
 
+          <section id="settings-view" class="view" hidden>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Preferencias personales</p>
+                <h1>Configuración</h1>
+                <p class="muted">Lo que se guarda aquí es tuyo y de este equipo. No cambia el catálogo para nadie más.</p>
+              </div>
+            </div>
+            <div id="settings-content" class="settings-content"></div>
+          </section>
+
           <section id="foundation-view" class="view" hidden>
             <div class="page-heading">
               <div>
@@ -355,7 +369,8 @@
         <button class="mobile-nav__item is-active" data-view="census" type="button"><span>▦</span> Censo</button>
         <button class="mobile-nav__item" data-view="tasks" type="button"><span>☑</span> Pendientes</button>
         <button class="mobile-nav__item" data-view="activity" type="button"><span>↻</span> Actividad</button>
-        <button class="mobile-nav__item" data-view="foundation" type="button"><span>✓</span> Estado</button>
+        <button class="mobile-nav__item" data-view="settings" type="button"><span>&#9881;</span> Ajustes</button>
+          <button class="mobile-nav__item" data-view="foundation" type="button"><span>✓</span> Estado</button>
       </nav>
     </div>
 

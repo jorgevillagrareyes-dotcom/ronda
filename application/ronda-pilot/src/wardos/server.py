@@ -36,6 +36,8 @@ from .clinical import (
     get_encounter_history,
     get_lab_result_history,
     save_encounter_draft,
+    list_analytes,
+    list_panel_templates,
     save_analyte_unit_preferences,
     save_panel_draft,
     transition_lab_result,
@@ -452,6 +454,15 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
             with self.app.database.connect() as connection:
                 events = list_activity(connection, principal)
             self._json(HTTPStatus.OK, {"items": events})
+            return
+        if path == "/api/lab-settings":
+            principal = self._principal()
+            self._require_capability(principal, "clinical:read")
+            with self.app.database.connect() as connection:
+                self._json(HTTPStatus.OK, {
+                    "analytes": list_analytes(connection, principal),
+                    "panelTemplates": list_panel_templates(connection, principal),
+                })
             return
         self._serve_static(path)
 

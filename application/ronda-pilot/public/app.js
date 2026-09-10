@@ -39,6 +39,7 @@ const elements = {
   roundModeToggle: document.querySelector("#round-mode-toggle"),
   printCensus: document.querySelector("#print-census"),
   activityList: document.querySelector("#activity-list"),
+  settingsContent: document.querySelector("#settings-content"),
   taskFilters: document.querySelector("#task-filters"),
   taskCounters: document.querySelector("#task-counters"),
   taskCenterList: document.querySelector("#task-center-list"),
@@ -2980,6 +2981,86 @@ function renderTasksCenter(response) {
   elements.taskCenterList.querySelectorAll("[data-open-task-episode]").forEach((button) => button.addEventListener("click", () => openEpisode(button.dataset.openTaskEpisode)));
 }
 
+// Bloque B: Configuración global. Lo que se guarda aquí es del usuario dentro de su
+// equipo —favoritos y unidad predeterminada—; el catálogo de exámenes sigue siendo del
+// equipo y no se altera desde esta pantalla.
+async function loadSettings() {
+  elements.settingsContent.innerHTML = '<div class="loading-card">Cargando configuración…</div>';
+  try {
+    const data = await api("/api/lab-settings");
+    renderSettings(data.analytes || [], data.panelTemplates || []);
+  } catch (error) {
+    elements.settingsContent.innerHTML = `<div class="loading-card">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderSettings(analytes, panels) {
+  const favorites = analytes.filter((item) => item.favorite);
+  const rows = analytes.map((item) => `<tr>
+    <td><label class="settings-favorite"><input type="checkbox" name="favorite__${escapeHtml(item.id)}" ${item.favorite ? "checked" : ""} /><span>${escapeHtml(item.name)}</span></label></td>
+    <td class="settings-category">${item.category ? escapeHtml(item.category) : '<span class="missing">Sin categoría</span>'}</td>
+    <td><input class="settings-unit" name="unit__${escapeHtml(item.id)}" maxlength="60" value="${escapeHtml(item.default_unit || "")}" placeholder="Sin unidad" aria-label="Unidad predeterminada de ${escapeHtml(item.name)}" /></td>
+    <input type="hidden" name="version__${escapeHtml(item.id)}" value="${item.preference_version}" />
+  </tr>`).join("");
+  const panelCards = panels.length ? panels.map((panel) => `<article class="settings-panel">
+    <strong>${escapeHtml(panel.name)}</strong>
+    <p>${(panel.items || []).map((item) => escapeHtml(item.name)).join(" · ") || '<span class="missing">Sin exámenes</span>'}</p>
+  </article>`).join("") : '<p class="missing">No hay paneles definidos para este equipo.</p>';
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Acceso rápido</p><h3>Exámenes favoritos</h3></div><span class="metric-pill">${favorites.length}</span></div>
+      <p class="form-help">Los favoritos aparecen primero al registrar un resultado. Marcar uno no cambia nada para el resto del equipo.</p>
+      <div class="settings-favorites">${favorites.length ? favorites.map((item) => `<span class="settings-chip">${escapeHtml(item.name)}${item.default_unit ? ` · ${escapeHtml(item.default_unit)}` : ""}</span>`).join("") : '<p class="missing">Todavía no marcaste ninguno.</p>'}</div>
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Preferencias personales</p><h3>Favoritos y unidades predeterminadas</h3></div><span class="metric-pill">${analytes.length} exámenes</span></div>
+      <p class="form-help">La unidad se muestra junto al valor al registrar y siempre puedes cambiarla en ese momento.</p>
+      ${analytes.length ? `<form id="settings-preferences-form">
+        <div class="settings-table-wrap">
+          <table class="settings-table">
+            <thead><tr><th>Examen</th><th>Categoría</th><th>Unidad predeterminada</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--primary" type="submit">Guardar preferencias</button>
+      </form>` : '<p class="missing">El catálogo de exámenes de tu equipo está vacío. Agrega el primero desde el laboratorio de un paciente, en «Catálogo de exámenes», y volverá a aparecer aquí para marcarlo como favorito.</p>'}
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Captura por grupos</p><h3>Paneles frecuentes</h3></div><span class="metric-pill">${panels.length}</span></div>
+      <p class="form-help">Los paneles pertenecen al equipo y se usan desde el laboratorio del paciente.</p>
+      <div class="settings-panels">${panelCards}</div>
+    </section>`;
+  const form = elements.settingsContent.querySelector("#settings-preferences-form");
+  if (!form) return;
+  const baseline = new Map(analytes.map((item) => [item.id, { unit: item.default_unit || "", favorite: Boolean(item.favorite) }]));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const errorElement = form.querySelector(".form-error");
+    const button = form.querySelector('button[type="submit"]');
+    errorElement.hidden = true;
+    // Solo viajan los exámenes que realmente cambiaste: guardar no debe subir la versión
+    // de doscientas preferencias que quedaron iguales.
+    const entries = analytes.flatMap((item) => {
+      const unit = form.elements[`unit__${item.id}`].value.trim();
+      const favorite = form.elements[`favorite__${item.id}`].checked;
+      const before = baseline.get(item.id);
+      if (unit === before.unit && favorite === before.favorite) return [];
+      return [{ analyteId: item.id, defaultUnit: unit || null, favorite, expectedVersion: Number(form.elements[`version__${item.id}`].value) }];
+    });
+    if (!entries.length) { toast("No hay cambios que guardar."); return; }
+    setBusy(button, true);
+    try {
+      await api("/api/analyte-unit-preferences", { method: "PUT", body: JSON.stringify({ entries }) });
+      toast("Preferencias guardadas para tu usuario.");
+      await loadSettings();
+    } catch (error) {
+      errorElement.textContent = error.message;
+      errorElement.hidden = false;
+    } finally { setBusy(button, false); }
+  });
+}
+
 async function loadActivity() {
   elements.activityList.innerHTML = '<div class="loading-card">Cargando actividad…</div>';
   try {
@@ -3088,6 +3169,7 @@ function activateView(view) {
   if (view === "activity") loadActivity();
   if (view === "tasks") loadTasksCenter();
   if (view === "census") loadCensus();
+  if (view === "settings") loadSettings();
   elements.mainContent.focus({ preventScroll: true });
 }
 

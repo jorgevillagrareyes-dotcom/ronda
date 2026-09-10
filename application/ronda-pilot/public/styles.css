@@ -390,7 +390,9 @@ p { line-height: 1.55; }
   .simulation-banner { align-items: flex-start; }
   .simulation-banner div { display: grid; }
   .patient-grid { grid-template-columns: 1fr; }
-  .mobile-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; height: var(--mobile-nav-height); grid-template-columns: repeat(4, 1fr); padding: 7px max(6px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: rgb(255 255 255 / 96%); backdrop-filter: blur(14px); }
+  /* Una columna por elemento: al sumar Configuración, una rejilla fija de cuatro dejaba
+     el quinto botón fuera de la barra y sin posibilidad de tocarlo. */
+  .mobile-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; height: var(--mobile-nav-height); grid-auto-flow: column; grid-auto-columns: 1fr; padding: 7px max(6px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: rgb(255 255 255 / 96%); backdrop-filter: blur(14px); }
   .mobile-nav__item { display: grid; place-items: center; gap: 2px; padding: 4px; color: var(--muted); border: 0; background: transparent; font-size: .65rem; font-weight: 570; }
   .mobile-nav__item span { font-size: 1.1rem; }
   .mobile-nav__item.is-active { color: var(--green-800); }
@@ -1446,6 +1448,32 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 .perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
 .perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
+/* Bloque B: Configuración global. Mismos grupos sobre blanco que la ficha. */
+.settings-content { display: grid; gap: 16px; }
+.settings-table-wrap { overflow-x: auto; }
+.settings-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.settings-table th {
+  padding: 0 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .68rem;
+  font-weight: 620;
+  letter-spacing: .06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+.settings-table td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.settings-favorite { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.settings-favorite input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.settings-category { color: var(--muted); }
+.settings-unit { width: 100%; max-width: 170px; min-height: 34px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: .82rem; }
+.settings-favorites { display: flex; flex-wrap: wrap; gap: 7px; }
+.settings-chip { padding: 5px 11px; border: 1px solid var(--blue-100); border-radius: 999px; background: var(--blue-50); color: var(--blue-800); font-size: .78rem; font-weight: 550; }
+.settings-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.settings-panel { padding: 12px 14px; border-radius: 11px; background: var(--canvas); }
+.settings-panel strong { display: block; margin-bottom: 4px; font-size: .86rem; letter-spacing: -.006em; }
+.settings-panel p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+
 /* Bloque G: una sola cabecera del paciente en lugar de tres bandas apiladas compitiendo.
    Cada fila conserva su significado; lo que desaparece es el marco repetido. */
 .patient-header-card {
