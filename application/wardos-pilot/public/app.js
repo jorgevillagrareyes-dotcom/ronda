@@ -2359,8 +2359,8 @@ function simplifyPatientWorkspace(root) {
   const ordered = [primary, admission, evolve, perioperative, liveVisit, more].filter(Boolean);
   // Bloque D: las pestañas van debajo de alergias y contexto, no encima. Anclar en la tira
   // de estado empujaba la banda de alergias por debajo de todos los desplegables.
-  const anchor = root.querySelector(".patient-context-strip")
-    || root.querySelector(".allergy-banner")
+  const anchor = root.querySelector(".patient-header-card")
+    || root.querySelector(".patient-context-strip")
     || root.querySelector(".episode-state-strip");
   anchor?.after(...ordered);
   [admission, evolve, perioperative, liveVisit].filter(Boolean).forEach((details) => {
@@ -2565,13 +2565,15 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   elements.patientDialogName.textContent = episode.display_alias;
   elements.patientDialogMeta.textContent = `${age} · ${days} · ${pathwayLabels[episode.care_pathway] || "Tipo sin registrar"} · ${episodeStatusLabels[episode.status]}`;
   elements.patientDialogContent.innerHTML = `
-    <div class="episode-state-strip" data-status="${escapeHtml(episode.status)}">
-      <div><strong>${escapeHtml(episodeStatusLabels[episode.status])}</strong><span>Versión ${episode.version} · cada corrección conserva el valor anterior</span></div>
-      <span>${episode.missing_count} ${episode.missing_count === 1 ? "dato requiere atención" : "datos requieren atención"}</span>
-      ${priorityQuickControl(episode, "patient")}
+    <div class="patient-header-card">
+      <div class="episode-state-strip" data-status="${escapeHtml(episode.status)}">
+        <div><strong>${escapeHtml(episodeStatusLabels[episode.status])}</strong><span>Versión ${episode.version} · cada corrección conserva el valor anterior</span></div>
+        <span>${episode.missing_count} ${episode.missing_count === 1 ? "dato requiere atención" : "datos requieren atención"}</span>
+        ${priorityQuickControl(episode, "patient")}
+      </div>
+      ${allergyBanner}
+      ${renderPatientContextStrip(episode, management)}
     </div>
-    ${allergyBanner}
-    ${renderPatientContextStrip(episode, management)}
     ${renderCompositionWorkspace(episode, composition, perioperative)}
     ${renderPerioperativeWorkspace(episode, perioperative)}
     ${renderEvidenceWorkspace(evidence)}

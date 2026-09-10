@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-procedures-hierarchy-25', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-scoped-refresh-24', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-patient-header-26', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-procedures-hierarchy-25', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -502,8 +502,18 @@ class StaticAssetTests(unittest.TestCase):
             "Responsabilidad y traspaso entre integrantes",
         ):
             self.assertIn(marker, self.javascript)
-        for marker in (".patient-context-strip", ".problem-chips", ".collaboration-secondary"):
+        for marker in (
+            ".patient-context-strip", ".problem-chips", ".collaboration-secondary",
+            # Bloque G: una sola cabecera; las filas conservan su significado sin marco repetido.
+            ".patient-header-card",
+            ".patient-header-card > * + * { border-top",
+        ):
             self.assertIn(marker, styles)
+        self.assertIn('<div class="patient-header-card">', self.javascript)
+        # Los tres estados de alergia siguen existiendo y siendo distinguibles.
+        for state in ("allergy-banner--known", "allergy-banner--none", "allergy-banner--unknown"):
+            self.assertIn(state, self.javascript)
+            self.assertIn(f".{state}", styles)
         # Las alergias siguen primero y la tira de contexto va inmediatamente después.
         allergy = self.javascript.index("${allergyBanner}")
         context = self.javascript.index("${renderPatientContextStrip(episode, management)}")

@@ -1150,8 +1150,39 @@ body.theme-dark :is(.evidence-boundary, .evidence-recommendation) { background: 
 body.theme-dark .evidence-withheld { background: #3f211d; color: #ffd9d3; }
 
 /* Tres recorridos clínicos: ingreso estable, evolución de hoy y visita en vivo. */
-.patient-primary-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
-.patient-primary-actions .button { min-height: 48px; justify-content: center; }
+/* Bloque G: control segmentado en vez de cuatro botones sueltos. Una sola pista, el
+   segmento activo elevado, altura compacta: menos peso visual para la misma función. */
+.patient-primary-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0 0 16px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--canvas-strong);
+}
+.patient-primary-actions .button {
+  min-height: 36px;
+  justify-content: center;
+  padding: 6px 10px;
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  font-size: .82rem;
+  font-weight: 560;
+  letter-spacing: -.006em;
+}
+.patient-primary-actions .button:hover { color: var(--ink); background: rgb(255 255 255 / 55%); }
+.patient-primary-actions .button.is-selected {
+  color: var(--blue-900);
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-weight: 620;
+}
 .visit-live-contract,
 .review-contract { margin: 0 0 14px; padding: 10px 12px; border-left: 4px solid var(--green-700); border-radius: 8px; background: var(--green-50); color: var(--ink); font-size: .8rem; line-height: 1.45; }
 .visit-essential-missing { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; padding: 9px 11px; border-left: 5px solid var(--amber-900); border-radius: 8px; background: var(--amber-50); }
@@ -1392,13 +1423,50 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 .perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
 .perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
+/* Bloque G: una sola cabecera del paciente en lugar de tres bandas apiladas compitiendo.
+   Cada fila conserva su significado; lo que desaparece es el marco repetido. */
+.patient-header-card {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.patient-header-card > * { margin: 0; border-radius: 0; }
+.patient-header-card > * + * { border-top: 1px solid var(--line-soft); }
+
+.patient-header-card .episode-state-strip {
+  margin: 0;
+  border-left: 0;
+  background: transparent;
+}
+
+/* La ausencia de alergias registradas sigue siendo visible y explícita: cambia el marco,
+   no el significado. El color queda en una barra lateral en vez de teñir todo el bloque. */
+.patient-header-card .allergy-banner {
+  margin: 0;
+  padding: 11px 15px 11px 12px;
+  border: 0;
+  border-left: 3px solid currentcolor;
+  background: transparent;
+}
+.patient-header-card .allergy-banner--known { background: var(--red-50); }
+
+.patient-header-card .patient-context-strip {
+  margin: 0;
+  padding: 12px 15px;
+  border: 0;
+  background: transparent;
+}
+
 /* Bloque D: contexto clínico legible sin desplegar nada, bajo la banda de alergias. */
 .patient-context-strip {
   display: grid;
   grid-template-columns: minmax(140px, 220px) 1fr;
   gap: 12px 18px;
   margin-bottom: 12px;
-  padding: 12px 14px;
+  padding: 12px 15px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -1545,7 +1613,11 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   #census-view #print-census,
   #census-view #round-mode-toggle { display: none; }
   .patient-primary-actions { top: 0; }
-  .patient-primary-actions .button { padding: 7px 4px; font-size: .72rem; }
+  /* Cuatro segmentos no caben en una fila de 375 px sin partir «Ingreso clínico» en dos
+     líneas; dos filas de dos mantienen la etiqueta entera y la altura pareja. */
+  .patient-primary-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .patient-primary-actions .button { padding: 8px 6px; font-size: .78rem; }
+  .episode-state-strip .priority-quick-control { align-self: flex-start; }
   .perioperative-core-grid,
   .perioperative-readiness-grid { grid-template-columns: 1fr; }
   .patient-context-strip { grid-template-columns: 1fr; }
