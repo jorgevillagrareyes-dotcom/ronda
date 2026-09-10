@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-marca-ronda-27', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-patient-header-26', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-ausencia-gris-28', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-marca-ronda-27', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -512,6 +512,9 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn('<div class="patient-header-card">', self.javascript)
         # La marca es el símbolo de Ronda, no una letra suelta.
         self.assertIn(".brand-mark svg", styles)
+        # La ausencia de datos se muestra en gris; el ámbar queda para estado clínico.
+        self.assertIn(".missing-list strong { color: var(--muted)", styles)
+        self.assertNotIn("border-left: 5px solid var(--amber-900); border-radius: 8px; background: var(--amber-50); }\n.visit-essential-missing strong", styles)
         # Los tres estados de alergia siguen existiendo y siendo distinguibles.
         for state in ("allergy-banner--known", "allergy-banner--none", "allergy-banner--unknown"):
             self.assertIn(state, self.javascript)
