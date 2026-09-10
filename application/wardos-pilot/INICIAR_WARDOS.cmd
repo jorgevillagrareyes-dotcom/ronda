@@ -31,9 +31,11 @@ echo.
 
 py -3.12 scripts\launch.py
 
-if errorlevel 1 (
+rem Ctrl+C devuelve un codigo distinto de 1; solo un fallo real de arranque
+rem debe mostrar el aviso, para no alarmar al cerrar la aplicacion a proposito.
+if %ERRORLEVEL% EQU 1 (
   echo.
-  echo WardOS no pudo iniciarse. Revisa README.md o ejecuta scripts\check.py.
+  echo WardOS no pudo iniciarse. Revisa README.md o ejecuta PROBAR_WARDOS.cmd.
   pause
 )
 

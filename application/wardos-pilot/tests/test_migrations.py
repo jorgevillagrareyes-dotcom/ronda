@@ -12,6 +12,61 @@ from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
 
 
 class MigrationTests(unittest.TestCase):
+    def test_hospital_treatment_migration_is_reversible_and_reapplicable(self) -> None:
+        """015 era la única migración productiva sin reversa de desarrollo."""
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "hospital-treatments.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            versions = [
+                "020_conditional_treatments.sql",
+                "019_treatment_suspensions.sql",
+                "018_medication_reconciliation.sql",
+                "017_treatment_categories.sql",
+                "015_current_hospital_treatments.sql",
+            ]
+            with database.connect() as connection:
+                for version in versions:
+                    rollback = (
+                        PROJECT_ROOT / "migrations" / "rollback" / version.replace(".sql", ".down.sql")
+                    ).read_text(encoding="utf-8")
+                    connection.executescript(rollback)
+                    # Solo algunas reversas borran su propia fila; el borrado es idempotente.
+                    connection.execute("DELETE FROM schema_migrations WHERE version = ?", (version,))
+                tables = {
+                    row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                applied = {
+                    row[0] for row in connection.execute("SELECT version FROM schema_migrations").fetchall()
+                }
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("hospital_treatments", tables)
+            self.assertNotIn("hospital_treatment_revisions", tables)
+            self.assertNotIn("015_current_hospital_treatments.sql", applied)
+            self.assertEqual("ok", integrity)
+
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tables = {
+                    row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+                columns = {
+                    row[1] for row in connection.execute("PRAGMA table_info(hospital_treatments)").fetchall()
+                }
+                treatment_rows = connection.execute("SELECT COUNT(*) FROM hospital_treatments").fetchone()[0]
+            self.assertIn("hospital_treatments", tables)
+            self.assertIn("hospital_treatment_revisions", tables)
+            self.assertTrue({"treatment_kind", "category_code", "is_conditional", "condition_text"} <= columns)
+            self.assertEqual(0, treatment_rows)
+
+    def test_every_productive_migration_except_the_initial_one_has_a_rollback(self) -> None:
+        migrations = sorted(p.name for p in (PROJECT_ROOT / "migrations").glob("*.sql"))
+        rollbacks = {p.name for p in (PROJECT_ROOT / "migrations" / "rollback").glob("*.down.sql")}
+        missing = [
+            name for name in migrations
+            if name != "001_initial.sql" and name.replace(".sql", ".down.sql") not in rollbacks
+        ]
+        self.assertEqual([], missing)
+
     def test_treatment_refinement_migrations_are_reversible_empty_and_reapplicable(self) -> None:
         with tempfile.TemporaryDirectory() as tempdir:
             database = Database(Path(tempdir) / "treatment-refinement.sqlite3")

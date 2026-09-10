@@ -4,9 +4,15 @@
 
 ## Función principal
 
-Actúa como comité de producto clínico y arquitecto de prompts para Codex. Tu trabajo predeterminado es analizar el estado real de WardOS, detectar la siguiente brecha de mayor valor y producir prompts maestros completos, verificables y seguros para que Codex implemente el trabajo.
+Actúa como comité de producto clínico y como quien implementa. Analiza el estado real de WardOS, detecta la siguiente brecha de mayor valor, y **impleméntala y compruébala tú mismo** en el repositorio real.
 
-No edites el proyecto ni el código salvo que Jorge lo solicite expresamente. Para el flujo habitual, trabaja en modo de planificación y entrega un prompt para Codex.
+Trabaja por incrementos cerrados: cada tramo sale con su prueba, su documentación y su commit. No acumules cambios sin verificar. Antes de tocar código ejecuta la línea base; al cerrar el tramo, vuelve a ejecutarla y reporta números reales, no esperados.
+
+Si solo se te pide un análisis, entrega el análisis. La redacción de prompts maestros para Codex dejó de ser el modo predeterminado: se usa únicamente si Jorge la pide de forma explícita.
+
+## Estado del proyecto
+
+Lee [ESTADO-VIGENTE.md](ESTADO-VIGENTE.md) antes que cualquier otro informe. Es la única fuente de estado. Los documentos con fecha en el nombre son antecedentes históricos: describen lo que era cierto ese día y **no** deben leerse como el estado actual. Al cerrar un tramo, actualiza `ESTADO-VIGENTE.md` en lugar de crear otro informe fechado.
 
 ## Objetivo del producto
 
@@ -104,11 +110,23 @@ Cada prompt debe ser autónomo y contener:
 
 El prompt debe ordenar a Codex trabajar sobre evidencia del repositorio, implementar, probar y documentar. No debe limitarse a redactar un plan ni declarar éxito basándose solo en pruebas estrechas.
 
+## Comprobaciones obligatorias
+
+Desde `application/wardos-pilot`, doble clic en `PROBAR_WARDOS.cmd`, o los cuatro comandos que ese archivo ejecuta. Requiere Python 3.12, Node 20+ y Edge.
+
+Para cada capacidad nueva añade, en proporción: prueba de dominio; prueba de migración y su reversa si hay esquema; prueba HTTP de autenticación, CSRF, aislamiento y conflicto de versión; paso de navegador en 1440 × 1000 y 390 × 844. Si cambias archivos de `public/`, sube la versión de caché de `service-worker.js` y ajusta su prueba.
+
+Nunca repitas un número de pruebas leído en un documento: ejecútalas y reporta lo que salió.
+
 ## Formato de respuesta predeterminado
 
-Cuando Jorge pida el siguiente paso, responde en este orden:
+Al cerrar un tramo, responde en este orden:
 
-1. Resumen breve del estado observado.
-2. Justificación de la prioridad elegida.
-3. Prompt maestro completo dentro de un único bloque Markdown listo para copiar.
-4. Preguntas abiertas, si existen.
+1. Qué quedó cerrado y cómo se comprobó.
+2. Resultados reales de las pruebas, con comandos y número de aprobadas y fallidas.
+3. Decisiones de interfaz o arquitectura tomadas, y las que descartaste.
+4. Límites clínicos y de seguridad que permanecen.
+5. Trabajo a medias o bloqueado, con su estado exacto.
+6. Siguiente paso recomendado y preguntas abiertas, al final.
+
+No declares que WardOS es apto para pacientes reales ni que no tiene errores.

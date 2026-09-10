@@ -19,7 +19,7 @@ Por solicitud del propietario, esta instalación puede abrir el censo sin correo
 
 Este modo solo admite loopback (`127.0.0.1` o `::1`), usuario activo con equipo de simulación y peticiones locales del mismo origen. Se mantienen cookies de sesión, CSRF, capacidades y auditoría; **no se verifica la identidad de la persona que usa el computador**. Cualquiera con acceso a esta instancia local puede acceder a ese censo ficticio. No habilitar para datos reales, computadores compartidos o servidores públicos. El modo está desactivado por defecto y no se activa en los tests habituales.
 
-Verificación del cambio: 145 pruebas internas aprobadas, recorrido habitual de 52 pasos aprobado y 2 recorridos adicionales de acceso directo (escritorio/móvil). Estos últimos se repiten con `py -3.12 scripts/browser_checks.py --local-access`, siempre en base temporal. También se verificó apertura del censo de la instancia local sin formulario, conservando el número total de episodios.
+Verificación del cambio: 148 pruebas internas aprobadas, recorrido habitual de 54 pasos aprobado y 2 recorridos adicionales de acceso directo (escritorio/móvil). Estos últimos se repiten con `py -3.12 scripts/browser_checks.py --local-access`, siempre en base temporal. También se verificó apertura del censo de la instancia local sin formulario, conservando el número total de episodios.
 
 ### Funciones del piloto
 
@@ -53,7 +53,8 @@ Verificación del cambio: 145 pruebas internas aprobadas, recorrido habitual de 
 - reconciliación individual de cada pendiente al trasladar, dar de alta o cancelar un episodio;
 - visita clínica en cuatro bloques: identificación/tiempo, historia/ingreso, estado actual y pendientes/plan;
 - espacio del paciente con tres acciones principales —Ingreso clínico, Evolucionar y Visita— y funciones restantes agrupadas por divulgación progresiva;
-- patrón lista-detalle en computador y ficha modal de pantalla completa en teléfono;
+- ficha de foco completo en computador, con botón explícito para volver al censo, y ficha modal de pantalla completa en teléfono;
+- refresco acotado por dominio: un guardado recarga solo los agregados que ese guardado pudo cambiar, y todo formulario sin guardar de la ficha sobrevive al refresco;
 - encuentros clínicos rutinarios con fecha y hora actuales automáticas, estados `Borrador`, `Confirmado` y `Corregido`, historial y control de versión;
 - subjetivo, signos vitales por dato, examen físico dirigido, balance, alimentación, tránsito, movilidad y dispositivos con estados explícitos de ausencia;
 - encuentro nuevo completamente vacío y examen físico previo disponible solo como referencia separada, nunca copiado en el formulario actual;

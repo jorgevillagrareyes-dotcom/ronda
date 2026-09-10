@@ -41,11 +41,13 @@
 
 ## Estado del Proyecto
 
-**Versión:** 0.0.1
+**Versión de la aplicación:** 0.9.0 — piloto individual con casos ficticios
 
-**Estado:** 🟡 En Diseño
+**Estado:** 🟢 En implementación; el gestor funciona y se verifica con pruebas reproducibles
 
 **Inicio:** Agosto 2026
+
+**Estado vigente:** [[ESTADO-VIGENTE]] — única fuente de estado. Los informes con fecha en el nombre son antecedentes, no el estado actual.
 
 ---
 
