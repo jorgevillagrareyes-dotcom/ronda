@@ -1448,6 +1448,38 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 }
 .perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
 .perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
+/* La respuesta llega al presionar, no al soltar: en cuanto tocas algo se hunde. Sin esto
+   la interfaz se siente muerta aunque todo lo demás esté bien. */
+.patient-card,
+.nav-item,
+.mobile-nav__item,
+.workspace-disclosure > summary,
+.workspace-section-disclosure > summary,
+.procedure-secondary > summary,
+.collaboration-secondary > summary {
+  transition: transform 110ms cubic-bezier(.2, .8, .3, 1), background-color 140ms ease;
+}
+.patient-card:active,
+.nav-item:active,
+.mobile-nav__item:active,
+.workspace-disclosure > summary:active,
+.workspace-section-disclosure > summary:active,
+.procedure-secondary > summary:active,
+.collaboration-secondary > summary:active { transform: scale(.99); }
+
+@media (prefers-reduced-motion: reduce) {
+  .patient-card,
+  .nav-item,
+  .mobile-nav__item,
+  .workspace-disclosure > summary,
+  .workspace-section-disclosure > summary { transition: background-color 140ms ease; }
+  .patient-card:active,
+  .nav-item:active,
+  .mobile-nav__item:active,
+  .workspace-disclosure > summary:active,
+  .workspace-section-disclosure > summary:active { transform: none; }
+}
+
 /* Bloque B: Configuración global. Mismos grupos sobre blanco que la ficha. */
 .settings-content { display: grid; gap: 16px; }
 .settings-table-wrap { overflow-x: auto; }
@@ -1644,11 +1676,31 @@ body.theme-dark .admission-absence { background: var(--green-50); }
     overflow: visible;
     background: var(--canvas);
   }
+  /* Material translúcido: el contenido pasa por debajo y el paciente nunca se pierde
+     de vista. El borde inferior se sustituye por un desvanecido, que es lo que hace
+     que se lea como una capa flotante y no como una barra pegada. */
   .app-shell.patient-panel-open #patient-dialog .dialog__header {
     position: sticky;
     top: 0;
     z-index: 5;
     padding: 18px clamp(20px, 4vw, 52px) 16px;
+    background: rgb(255 255 255 / 76%);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+  }
+  .app-shell.patient-panel-open #patient-dialog .dialog__header::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -16px;
+    left: 0;
+    height: 16px;
+    background: linear-gradient(to bottom, rgb(245 247 249 / 92%), transparent);
+    pointer-events: none;
+  }
+  body.theme-dark .app-shell.patient-panel-open #patient-dialog .dialog__header { background: rgb(8 21 34 / 76%); }
+  body.theme-dark .app-shell.patient-panel-open #patient-dialog .dialog__header::after {
+    background: linear-gradient(to bottom, rgb(8 21 34 / 92%), transparent);
   }
   .app-shell.patient-panel-open #patient-dialog .dialog__header h2 { font-size: 1.6rem; }
   .app-shell.patient-panel-open #patient-dialog .dialog__body {
@@ -1658,6 +1710,53 @@ body.theme-dark .admission-absence { background: var(--green-50); }
     overflow: visible;
   }
   .app-shell.patient-panel-open .patient-header__back { display: inline-flex; }
+}
+
+/* En pantalla ancha el censo vuelve como columna permanente y la ficha ocupa el resto:
+   cambiar de paciente es un clic, sin volver atrás. Reemplaza al foco completo del
+   bloque A, que dejaba media pantalla vacía en monitores grandes. Bajo 1280 px el
+   comportamiento anterior se mantiene, y en teléfono la ficha sigue siendo modal. */
+@media (min-width: 1280px) {
+  .app-shell.patient-panel-open .main-shell {
+    display: grid;
+    height: 100vh;
+    grid-template-columns: 322px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app-shell.patient-panel-open .topbar { grid-column: 1 / -1; }
+  .app-shell.patient-panel-open .main-content {
+    display: block;
+    min-height: 0;
+    padding: 14px 12px 24px;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+  }
+  /* Con la ficha abierta el censo es una lista para elegir, no una pantalla de trabajo. */
+  .app-shell.patient-panel-open #census-view > .page-heading,
+  .app-shell.patient-panel-open #census-view > .simulation-banner,
+  .app-shell.patient-panel-open #census-view > .census-filters { display: none; }
+  .app-shell.patient-panel-open .patient-grid { grid-template-columns: 1fr; gap: 3px; }
+  .app-shell.patient-panel-open .patient-card {
+    min-height: 0;
+    padding: 11px 12px;
+    border: 0;
+    border-radius: 10px;
+    box-shadow: none;
+  }
+  .app-shell.patient-panel-open .patient-card:hover { background: var(--canvas); }
+  .app-shell.patient-panel-open .patient-card.is-selected { background: var(--blue-50); }
+  .app-shell.patient-panel-open .patient-card__body { padding: 6px 0 0; }
+  .app-shell.patient-panel-open .patient-card .priority-quick-control,
+  .app-shell.patient-panel-open .patient-card__footer { display: none; }
+  .app-shell.patient-panel-open #patient-dialog[open] {
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--canvas);
+  }
+  .app-shell.patient-panel-open #patient-dialog .dialog__body { padding-bottom: 40px; }
+  /* Con el censo al lado, volver atrás deja de ser necesario. */
+  .app-shell.patient-panel-open .patient-header__back { display: none; }
 }
 
 @media (max-width: 720px) {

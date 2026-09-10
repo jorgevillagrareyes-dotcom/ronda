@@ -28,7 +28,7 @@ Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 154 aprobadas, 0 fallidas |
+| Pruebas internas | 155 aprobadas, 0 fallidas |
 | Recorrido de navegador | 60 pasos aprobados (30 en 1440×1000, 30 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Contrastes | 14 pares aprobados |

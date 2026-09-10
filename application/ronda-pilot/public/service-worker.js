@@ -1,4 +1,4 @@
-const CACHE_NAME = "ronda-pilot-v0.9.0-configuracion-global-31";
+const CACHE_NAME = "ronda-pilot-v0.9.0-censo-permanente-32";
 const STATIC_ASSETS = ["/", "/styles.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
