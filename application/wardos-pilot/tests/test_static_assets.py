@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('wardos-pilot-v0.9.0-local-access-23', self.service_worker)
-        self.assertNotIn('wardos-pilot-v0.9.0-local-access-22', self.service_worker)
+        self.assertIn('wardos-pilot-v0.9.0-scoped-refresh-24', self.service_worker)
+        self.assertNotIn('wardos-pilot-v0.9.0-local-access-23', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -462,6 +462,33 @@ class StaticAssetTests(unittest.TestCase):
         self.assertIn(".workspace-disclosure__content", styles)
         self.assertNotIn('<details class="workspace-disclosure" open', self.javascript)
 
+    def test_episode_refresh_is_scoped_and_every_workspace_draft_is_protected(self) -> None:
+        for marker in (
+            "const EPISODE_SCOPES = {",
+            'clinical: ["clinical", "composition", "contingency"]',
+            'composition: ["composition", "clinical", "contingency"]',
+            'perioperative: ["perioperative", "composition", "contingency"]',
+            'management: ["management", "composition", "contingency"]',
+            "everything: EPISODE_BUNDLES",
+            'async function refreshEpisode(episodeId = state.activeEpisodeId, scope = "everything")',
+            'refreshEpisode(state.activeEpisodeId, "clinical")',
+            'refreshEpisode(state.activeEpisodeId, "management")',
+            'refreshEpisode(state.activeEpisodeId, "composition")',
+            'refreshEpisode(state.activeEpisodeId, "continuity")',
+            'refreshEpisode(state.activeEpisodeId, "contingency")',
+            'refreshEpisode(state.activeEpisodeId, "evidence")',
+            'refreshEpisode(episode.id, "everything")',
+            "form:not([data-evolution-draft]):not([data-no-draft-capture])",
+        ):
+            self.assertIn(marker, self.javascript)
+        # La protección dejó de ser una lista blanca de tres formularios de tratamiento.
+        self.assertNotIn(
+            ".treatment-refinement-form, #medication-reconciliation-create-form",
+            self.javascript,
+        )
+        # El SOAP conserva su propio borrador comprobado; no se duplica en esta capa.
+        self.assertIn("data-evolution-draft", self.javascript)
+
     def test_perioperative_module_is_progressive_separate_and_non_authorizing(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
@@ -474,7 +501,8 @@ class StaticAssetTests(unittest.TestCase):
             "Lista institucional informada",
             "No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio",
             "renderVisitPerioperative",
-            'api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`)',
+            'const EPISODE_BUNDLES = ["management", "clinical", "composition", "perioperative", "continuity", "contingency", "evidence"]',
+            "api(`${base}/${name}`)",
             'compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`',
         ):
             self.assertIn(marker, self.javascript)

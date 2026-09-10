@@ -367,7 +367,7 @@ function bindPriorityQuickControls(root) {
         }),
       });
       toast(`Prioridad ${priorityLabels[button.dataset.setEpisodePriority]} guardada.`);
-      if (elements.patientDialog.open && state.activeEpisodeId === episodeId) await refreshEpisode(episodeId);
+      if (elements.patientDialog.open && state.activeEpisodeId === episodeId) await refreshEpisode(episodeId, "episodeOnly");
       await loadCensus();
     } catch (error) {
       toast(error.message, true);
@@ -482,31 +482,51 @@ async function handleNewPatient(event) {
   }
 }
 
+// Cada agregado de la ficha se pide por separado, así que un guardado solo necesita
+// recargar los agregados que ese guardado pudo cambiar. `EPISODE_SCOPES` declara esa
+// dependencia por dominio; abrir el paciente sigue pidiendo todo una sola vez.
+const EPISODE_BUNDLES = ["management", "clinical", "composition", "perioperative", "continuity", "contingency", "evidence"];
+
+const EPISODE_BUNDLE_STATE = {
+  management: "activeManagement", clinical: "activeClinical", composition: "activeComposition",
+  perioperative: "activePerioperative", continuity: "activeContinuity",
+  contingency: "activeContingency", evidence: "activeEvidence",
+};
+
+// La visita y la hoja de ronda se derivan de lo registrado, así que un cambio clínico
+// o de gestión sí las invalida: por eso `composition` y `contingency` acompañan a esos dominios.
+const EPISODE_SCOPES = {
+  episodeOnly: [],
+  clinical: ["clinical", "composition", "contingency"],
+  composition: ["composition", "clinical", "contingency"],
+  perioperative: ["perioperative", "composition", "contingency"],
+  management: ["management", "composition", "contingency"],
+  continuity: ["continuity"],
+  contingency: ["contingency"],
+  evidence: ["evidence"],
+  admission: ["composition", "contingency"],
+  everything: EPISODE_BUNDLES,
+};
+
+async function loadEpisodeBundles(episodeId, bundles = EPISODE_BUNDLES) {
+  const base = `/api/episodes/${encodeURIComponent(episodeId)}`;
+  const [response, ...loaded] = await Promise.all([
+    api(base),
+    ...bundles.map((name) => api(`${base}/${name}`)),
+  ]);
+  bundles.forEach((name, index) => { state[EPISODE_BUNDLE_STATE[name]] = loaded[index]; });
+  return response.item;
+}
+
 async function openEpisode(episodeId) {
   try {
-    const [response, management, clinical, composition, perioperative, continuity, contingency, evidence] = await Promise.all([
-      api(`/api/episodes/${encodeURIComponent(episodeId)}`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/management`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/clinical`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/composition`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/continuity`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/contingency`),
-      api(`/api/episodes/${encodeURIComponent(episodeId)}/evidence`),
-    ]);
+    const item = await loadEpisodeBundles(episodeId);
     if (state.activeEpisodeId !== episodeId) state.openPatientWorkspaces = new Set(["visit"]);
     if (state.openAdmissionAfterCreation) {
       state.openPatientWorkspaces = new Set(["admission"]);
       state.openAdmissionAfterCreation = false;
     }
     state.activeEpisodeId = episodeId;
-    state.activeManagement = management;
-    state.activeClinical = clinical;
-    state.activeComposition = composition;
-    state.activePerioperative = perioperative;
-    state.activeContinuity = continuity;
-    state.activeContingency = contingency;
-    state.activeEvidence = evidence;
     elements.censusList.querySelectorAll(".patient-card").forEach((card) => {
       const isActive = card.dataset.episodeId === episodeId;
       card.classList.toggle("is-selected", isActive);
@@ -516,7 +536,7 @@ async function openEpisode(episodeId) {
         else openButton.removeAttribute("aria-current");
       }
     });
-    renderEpisode(response.item, management, clinical, composition, perioperative, continuity, contingency, evidence);
+    renderEpisode(item);
     presentPatientWorkspace();
   } catch (error) {
     toast(error.message, true);
@@ -924,13 +944,13 @@ async function clinicalMutation(form, path, method, payload, successMessage) {
   setPatientWriteBusy(true);
   try {
     const response = await api(path, { method, body: JSON.stringify(payload) });
-    await refreshEpisode();
+    await refreshEpisode(state.activeEpisodeId, "clinical");
     toast(successMessage);
     return response.item ?? response;
   } catch (error) {
     if (errorElement) { errorElement.textContent = error.status === 409 ? `${error.message}. Se recargará el estado vigente.` : error.message; errorElement.hidden = false; }
     else toast(error.message, true);
-    if (error.status === 409) setTimeout(() => refreshEpisode(), 1200);
+    if (error.status === 409) setTimeout(() => refreshEpisode(state.activeEpisodeId, "clinical"), 1200);
     return null;
   } finally { setPatientWriteBusy(false); setBusy(button, false); }
 }
@@ -1462,11 +1482,11 @@ function bindPerioperativeHandlers(episode) {
       plannedProcedure: data.get("plannedProcedure"), indication: data.get("indication") || null,
       urgency: data.get("urgency"), surgicalSite: data.get("surgicalSite") || null,
       scheduledAt: data.get("scheduledAt") || null,
-    }, "Proceso perioperatorio creado sin completar datos no informados.");
+    }, "Proceso perioperatorio creado sin completar datos no informados.", "perioperative");
   });
   root.querySelectorAll("[data-perioperative-update]").forEach((form) => form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    await compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`, "PATCH", perioperativeUpdatePayload(form), "Registro perioperatorio actualizado; la versión anterior permanece en el historial.");
+    await compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`, "PATCH", perioperativeUpdatePayload(form), "Registro perioperatorio actualizado; la versión anterior permanece en el historial.", "perioperative");
   }));
   root.querySelectorAll("[data-perioperative-history]").forEach((button) => button.addEventListener("click", async () => {
     const output = root.querySelector(`[data-perioperative-history-output="${CSS.escape(button.dataset.perioperativeHistory)}"]`);
@@ -1537,7 +1557,7 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
     <div class="evolution-list">${drafts || '<p class="missing">SOAP aún no disponible. Completa y confirma la evolución de hoy para generarlo automáticamente.</p>'}</div></section>`;
 }
 
-async function compositionMutation(form, path, method, payload, message) {
+async function compositionMutation(form, path, method, payload, message, scope = "composition") {
   const submittedFields = form ? treatmentDraftFields(form) : null;
   const error = form?.querySelector(".form-error");
   if (error) error.hidden = true;
@@ -1547,7 +1567,7 @@ async function compositionMutation(form, path, method, payload, message) {
   try {
     const response = await api(path, { method, body: JSON.stringify(payload) });
     if (form && submittedFields) treatmentDraftBaselines.set(form, submittedFields);
-    await refreshEpisode();
+    await refreshEpisode(state.activeEpisodeId, scope);
     if (message) toast(message);
     return response.item || response;
   } catch (caught) {
@@ -1671,7 +1691,7 @@ async function saveEvolutionReview(form) {
     status.classList.add("is-saved");
     toast("SOAP guardado y comprobado sección por sección.");
     try {
-      await refreshEpisode();
+      await refreshEpisode(state.activeEpisodeId, "composition");
     } catch (refreshError) {
       errorElement.textContent = `El texto quedó guardado, pero no se pudo recargar la pantalla: ${refreshError.message}`;
       errorElement.hidden = false;
@@ -1716,7 +1736,7 @@ async function saveEvolutionCorrection(form, button) {
       throw new Error("WardOS no pudo comprobar la corrección completa");
     }
     toast("Corrección guardada y comprobada sección por sección.");
-    await refreshEpisode();
+    await refreshEpisode(state.activeEpisodeId, "composition");
     return response.item;
   } catch (error) {
     errorElement.textContent = `${error.message}. La corrección visible no fue reemplazada.`;
@@ -1836,7 +1856,10 @@ function bindTreatmentRefinementForm(form) {
 // Session-memory protection during same-patient refreshes; never browser storage.
 const treatmentDraftBaselines = new WeakMap();
 const pendingTreatmentForms = new WeakSet();
-const treatmentDraftSelector = '.treatment-refinement-form, #medication-reconciliation-create-form, [data-reconciliation-update]';
+// Todo formulario de la ficha queda protegido. Se excluye el editor del SOAP porque ya
+// tiene su propio borrador recuperable en el servidor y su comparación exacta de texto:
+// restaurarlo aquí duplicaría esa protección en lugar de reforzarla.
+const treatmentDraftSelector = 'form:not([data-evolution-draft]):not([data-no-draft-capture])';
 
 function treatmentDraftFields(form) {
   return [...form.querySelectorAll('input[name], select[name], textarea[name]')].map((field) => ({
@@ -1844,25 +1867,36 @@ function treatmentDraftFields(form) {
   }));
 }
 
-function treatmentDraftKey(form) {
-  return form.id || form.dataset.hospitalTreatmentUpdate || form.dataset.reconciliationUpdate;
+// La clave debe sobrevivir a un re-render sin confundir dos formularios distintos: el id o
+// los data-* identifican los formularios de tarjeta, y la sección contenedora distingue a
+// los formularios de creación, que son únicos dentro de su panel.
+function treatmentDraftKey(form, index = 0) {
+  if (form.id) return form.id;
+  const data = Object.entries(form.dataset).map(([key, value]) => `${key}=${value}`).join('|');
+  if (data) return data;
+  return `${form.closest('section')?.className || ''}::${form.className}::${index}`;
 }
 
 function captureTreatmentDrafts(episodeId) {
   const root = elements.patientDialogContent;
   if (root.dataset.episodeId !== episodeId) return [];
-  return [...root.querySelectorAll(treatmentDraftSelector)].flatMap((form) => {
+  return [...root.querySelectorAll(treatmentDraftSelector)].flatMap((form, index) => {
     const baseline = treatmentDraftBaselines.get(form);
     const fields = treatmentDraftFields(form);
     return baseline && JSON.stringify(fields) !== JSON.stringify(baseline)
-      ? [{ key: treatmentDraftKey(form), fields, baseline, version: form.dataset.version }] : [];
+      ? [{ key: treatmentDraftKey(form, index), fields, baseline, version: form.dataset.version }] : [];
   });
 }
 
 function restoreTreatmentDrafts(drafts) {
-  elements.patientDialogContent.querySelectorAll(treatmentDraftSelector).forEach((form) => {
+  if (!drafts.length) {
+    elements.patientDialogContent.querySelectorAll(treatmentDraftSelector)
+      .forEach((form) => treatmentDraftBaselines.set(form, treatmentDraftFields(form)));
+    return;
+  }
+  elements.patientDialogContent.querySelectorAll(treatmentDraftSelector).forEach((form, index) => {
     treatmentDraftBaselines.set(form, treatmentDraftFields(form));
-    const saved = drafts.find((item) => item.key === treatmentDraftKey(form));
+    const saved = drafts.find((item) => item.key === treatmentDraftKey(form, index));
     if (!saved) return;
     for (const item of saved.fields) {
       const field = form.elements.namedItem(item.name);
@@ -1894,7 +1928,7 @@ async function saveTreatmentWithDuplicateCheck(form, path, method, payload, mess
   try {
     await api(path, { method, body: JSON.stringify(payload) });
     treatmentDraftBaselines.set(form, submittedFields);
-    await refreshEpisode();
+    await refreshEpisode(state.activeEpisodeId, "composition");
     toast(message);
   } catch (error) {
     if (error.code === "POSSIBLE_TREATMENT_DUPLICATE" && warning) {
@@ -2007,7 +2041,7 @@ function bindCompositionHandlers(episode, composition) {
     setBusy(button, true, "Descartando…");
     try {
       await api(`/api/episodes/${encodeURIComponent(episode.id)}/imaging-draft`, { method: "DELETE" });
-      await refreshEpisode();
+      await refreshEpisode(state.activeEpisodeId, "composition");
       toast("Borrador descartado.");
     } catch (error) { toast(error.message, true); setBusy(button, false); }
   });
@@ -2086,7 +2120,7 @@ function bindContinuityHandlers(episode) {
   const root = elements.patientDialogContent;
   root.querySelector("#mark-episode-reviewed")?.addEventListener("click", async (event) => {
     const button=event.currentTarget; button.disabled=true;
-    try { await api(`/api/episodes/${encodeURIComponent(episode.id)}/review`, { method:"POST", body:JSON.stringify({ expectedVersion:Number(button.dataset.version), lastSeenAuditEventId:button.dataset.eventId || null }) }); await refreshEpisode(); toast("Cambios visibles marcados como revisados; cambios posteriores seguirán apareciendo."); }
+    try { await api(`/api/episodes/${encodeURIComponent(episode.id)}/review`, { method:"POST", body:JSON.stringify({ expectedVersion:Number(button.dataset.version), lastSeenAuditEventId:button.dataset.eventId || null }) }); await refreshEpisode(state.activeEpisodeId, "continuity"); toast("Cambios visibles marcados como revisados; cambios posteriores seguirán apareciendo."); }
     catch(error) { toast(error.message, true); button.disabled=false; }
   });
   root.querySelector("#handoff-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await compositionMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/handoffs`, "POST", { expectedResponsibilityVersion:Number(form.dataset.version), toUserId:data.get("toUserId"), summary:data.get("summary") }, "Traspaso auditado; ningún dato clínico fue reiniciado."); });
@@ -2119,8 +2153,8 @@ async function openPrintable(url, auditPath) {
 
 function bindContingencyHandlers(episode) {
   const root = elements.patientDialogContent;
-  root.querySelector("#start-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/start`, {method:"POST", body:"{}"}); await refreshEpisode(); toast("Cronómetro local de preparación iniciado."); } catch(error) { toast(error.message,true); button.disabled=false; } });
-  root.querySelector("#complete-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { const response=await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/complete`, {method:"POST", body:JSON.stringify({correlationId:button.dataset.correlation})}); await refreshEpisode(); toast(`Preparación completada en ${formatDuration(response.item.valueSeconds)}.`); } catch(error) { toast(error.message,true); button.disabled=false; } });
+  root.querySelector("#start-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/start`, {method:"POST", body:"{}"}); await refreshEpisode(state.activeEpisodeId, "contingency"); toast("Cronómetro local de preparación iniciado."); } catch(error) { toast(error.message,true); button.disabled=false; } });
+  root.querySelector("#complete-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { const response=await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/complete`, {method:"POST", body:JSON.stringify({correlationId:button.dataset.correlation})}); await refreshEpisode(state.activeEpisodeId, "contingency"); toast(`Preparación completada en ${formatDuration(response.item.valueSeconds)}.`); } catch(error) { toast(error.message,true); button.disabled=false; } });
   root.querySelector("#print-episode-sheet")?.addEventListener("click", () => openPrintable(`/api/episodes/${encodeURIComponent(episode.id)}/round-sheet`, `/api/episodes/${encodeURIComponent(episode.id)}/round-sheet-exported`));
 }
 
@@ -2161,7 +2195,7 @@ function bindEvidenceHandlers(episode, evidence) {
     button.disabled = true;
     try {
       await api("/api/evidence/settings", { method: "PATCH", body: JSON.stringify({ enabled: button.dataset.enabled !== "true", expectedVersion: Number(button.dataset.version) }) });
-      await refreshEpisode();
+      await refreshEpisode(state.activeEpisodeId, "evidence");
       toast(button.dataset.enabled === "true" ? "Biblioteca desactivada; el gestor sigue operativo." : "Biblioteca activada para evaluación explícita.");
     } catch (error) { toast(error.message, true); button.disabled = false; }
   });
@@ -2170,7 +2204,7 @@ function bindEvidenceHandlers(episode, evidence) {
     button.disabled = true;
     try {
       const result = await api(`/api/episodes/${encodeURIComponent(episode.id)}/evidence/evaluate`, { method: "POST", body: "{}" });
-      await refreshEpisode();
+      await refreshEpisode(state.activeEpisodeId, "evidence");
       toast(result.status === "WITHHELD_MISSING_DATA" ? "No se emitió propuesta: revisa los datos esenciales ausentes." : result.message, result.status === "WITHHELD_MISSING_DATA");
     } catch (error) { toast(error.message, true); button.disabled = false; }
   });
@@ -2564,26 +2598,10 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   restoreTreatmentDrafts(treatmentDrafts);
 }
 
-async function refreshEpisode(episodeId = state.activeEpisodeId) {
+async function refreshEpisode(episodeId = state.activeEpisodeId, scope = "everything") {
   if (!episodeId) return;
-  const [response, management, clinical, composition, perioperative, continuity, contingency, evidence] = await Promise.all([
-    api(`/api/episodes/${encodeURIComponent(episodeId)}`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/management`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/clinical`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/composition`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/perioperative`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/continuity`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/contingency`),
-    api(`/api/episodes/${encodeURIComponent(episodeId)}/evidence`),
-  ]);
-  state.activeManagement = management;
-  state.activeClinical = clinical;
-  state.activeComposition = composition;
-  state.activePerioperative = perioperative;
-  state.activeContinuity = continuity;
-  state.activeContingency = contingency;
-  state.activeEvidence = evidence;
-  renderEpisode(response.item, management, clinical, composition, perioperative, continuity, contingency, evidence);
+  const item = await loadEpisodeBundles(episodeId, EPISODE_SCOPES[scope] ?? EPISODE_BUNDLES);
+  renderEpisode(item);
 }
 
 async function handleEpisodeEdit(event, episode) {
@@ -2638,7 +2656,7 @@ async function handleEpisodeEdit(event, episode) {
       state.openPatientWorkspaces = new Set(["evolve"]);
     }
     toast(episode.status === "DRAFT" ? "Ingreso guardado; seguimiento iniciado. Continúa con la evolución." : "Ingreso actualizado y versión anterior conservada.");
-    await refreshEpisode(episode.id);
+    await refreshEpisode(episode.id, "admission");
     if (episode.status === "DRAFT") {
       const evolveWorkspace = elements.patientDialogContent.querySelector('details[data-workspace="evolve"]');
       const firstSection = evolveWorkspace?.querySelector("details.workspace-section-disclosure");
@@ -2655,7 +2673,7 @@ async function handleEpisodeEdit(event, episode) {
   } catch (error) {
     errorElement.textContent = error.status === 409 ? `${error.message}. Se recargará la versión vigente.` : error.message;
     errorElement.hidden = false;
-    if (error.status === 409) setTimeout(() => refreshEpisode(episode.id), 1200);
+    if (error.status === 409) setTimeout(() => refreshEpisode(episode.id, "admission"), 1200);
   } finally {
     setBusy(button, false);
   }
@@ -2708,13 +2726,13 @@ async function handleEpisodeTransition(event, episode) {
       }),
     });
     toast(`Episodio actualizado a ${episodeStatusLabels[response.item.status]}.`);
-    await refreshEpisode(episode.id);
+    await refreshEpisode(episode.id, "everything");
     await loadCensus();
     await loadTasksCenter();
   } catch (error) {
     errorElement.textContent = error.message;
     errorElement.hidden = false;
-    if (error.status === 409) setTimeout(() => refreshEpisode(episode.id), 1200);
+    if (error.status === 409) setTimeout(() => refreshEpisode(episode.id, "everything"), 1200);
   } finally {
     setBusy(button, false);
   }
@@ -2766,7 +2784,7 @@ async function managementMutation(form, path, method, payload, successMessage) {
   try {
     const response = await api(path, { method, body: JSON.stringify(payload) });
     if (successMessage) toast(successMessage);
-    await refreshEpisode();
+    await refreshEpisode(state.activeEpisodeId, "management");
     await Promise.all([loadCensus(), loadTasksCenter()]);
     return response.item;
   } catch (error) {
@@ -2774,7 +2792,7 @@ async function managementMutation(form, path, method, payload, successMessage) {
       errorElement.textContent = error.status === 409 ? `${error.message}. Se recargará la versión vigente.` : error.message;
       errorElement.hidden = false;
     } else toast(error.message, true);
-    if (error.status === 409) setTimeout(() => refreshEpisode(), 1200);
+    if (error.status === 409) setTimeout(() => refreshEpisode(state.activeEpisodeId, "management"), 1200);
     return null;
   } finally {
     setBusy(button, false);
@@ -2871,7 +2889,7 @@ function bindManagementHandlers(episode) {
       label: "Deshacer",
       handler: async () => {
         await api(`/api/tasks/${encodeURIComponent(taskId)}/transitions`, { method: "POST", body: JSON.stringify({ expectedVersion: closed.version, targetStatus: "PENDING", reason: "Deshacer cierre inmediato" }) });
-        await refreshEpisode();
+        await refreshEpisode(state.activeEpisodeId, "management");
         await Promise.all([loadCensus(), loadTasksCenter()]);
         toast("Cierre deshecho; la tarea volvió a Pendiente.");
       },

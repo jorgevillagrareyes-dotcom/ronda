@@ -173,6 +173,17 @@ async function run() {
           await submit('#hospital-treatment-create-form', '/hospital-treatments');
           expect((await composition()).hospitalTreatments.length).toBe(3);
         });
+        await step('Borrador de gestión sobrevive a un guardado de otra sección', async () => {
+          // Antes solo se protegían tres formularios de tratamiento: plan y pendientes
+          // se perdían al refrescar la ficha desde cualquier otra sección.
+          await fill('#plan-create-form [name=text]', 'Plan sintético aún no guardado');
+          await fill('#task-create-form [name=title]', 'Pendiente sintético aún no guardado');
+          await page.locator('#patient-dialog-content [data-set-episode-priority=MEDIUM]').click();
+          await expect(page.locator('#patient-dialog-content [data-set-episode-priority=MEDIUM]')).toHaveAttribute('aria-pressed', 'true');
+          await expect(page.locator('#plan-create-form [name=text]')).toHaveValue('Plan sintético aún no guardado');
+          await expect(page.locator('#task-create-form [name=title]')).toHaveValue('Pendiente sintético aún no guardado');
+          await expect(page.locator('#plan-create-form .draft-recovery-status')).toBeVisible();
+        });
         await step('Plan y pendiente visibles en visita', async () => {
           await fill('#plan-create-form [name=text]', 'Plan profesional ficticio: reevaluar según hallazgos registrados.');
           await submit('#plan-create-form', '/plans');
