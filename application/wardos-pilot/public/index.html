@@ -334,10 +334,15 @@
         <dialog id="patient-dialog" class="dialog dialog--patient" aria-labelledby="patient-dialog-name">
           <div class="dialog__surface">
             <header class="dialog__header patient-header">
-              <div>
-                <p class="eyebrow">Espacio del paciente</p>
-                <h2 id="patient-dialog-name"></h2>
-                <p id="patient-dialog-meta" class="muted"></p>
+              <div class="patient-header__title-row">
+                <button class="button button--ghost patient-header__back" data-close-dialog="patient-dialog" type="button">
+                  <span aria-hidden="true">←</span> Volver al censo
+                </button>
+                <div>
+                  <p class="eyebrow">Espacio del paciente</p>
+                  <h2 id="patient-dialog-name"></h2>
+                  <p id="patient-dialog-meta" class="muted"></p>
+                </div>
               </div>
               <button class="icon-button" data-close-dialog="patient-dialog" type="button" aria-label="Cerrar paciente">×</button>
             </header>

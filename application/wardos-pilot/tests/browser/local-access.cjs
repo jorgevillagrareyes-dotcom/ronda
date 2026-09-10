@@ -3,7 +3,15 @@ const { expect } = require('playwright/test');
 const base = process.env.WARDOS_TEST_URL;
 if (!base || !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw new Error('Use the isolated browser launcher.');
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  // Default: msedge (Windows). Set WARDOS_TEST_CHANNEL="" to force Playwright's
+  // bundled Chromium (used for the Linux/cloud checks that cannot install Edge).
+  // WARDOS_TEST_EXECUTABLE_PATH pins an exact local Chromium binary when the
+  // installed browser revision does not match the pinned Playwright version.
+  const channel = process.env.WARDOS_TEST_CHANNEL !== undefined
+    ? (process.env.WARDOS_TEST_CHANNEL || undefined)
+    : 'msedge';
+  const executablePath = process.env.WARDOS_TEST_EXECUTABLE_PATH || undefined;
+  const browser = await chromium.launch({ channel: executablePath ? undefined : channel, executablePath, headless: true });
   try {
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });

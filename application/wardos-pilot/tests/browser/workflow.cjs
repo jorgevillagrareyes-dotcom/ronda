@@ -10,7 +10,15 @@ const output = path.resolve('test-results/browser');
 fs.mkdirSync(output, { recursive: true });
 
 async function run() {
-  const browser = await chromium.launch({ channel: process.env.WARDOS_TEST_CHANNEL || 'msedge', headless: true });
+  // Default: msedge (Windows). Set WARDOS_TEST_CHANNEL="" to force Playwright's
+  // bundled Chromium (used for the Linux/cloud checks that cannot install Edge).
+  // WARDOS_TEST_EXECUTABLE_PATH pins an exact local Chromium binary when the
+  // installed browser revision does not match the pinned Playwright version.
+  const channel = process.env.WARDOS_TEST_CHANNEL !== undefined
+    ? (process.env.WARDOS_TEST_CHANNEL || undefined)
+    : 'msedge';
+  const executablePath = process.env.WARDOS_TEST_EXECUTABLE_PATH || undefined;
+  const browser = await chromium.launch({ channel: executablePath ? undefined : channel, executablePath, headless: true });
   try {
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
       const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
@@ -231,7 +239,7 @@ async function run() {
           await expect(page.locator('#visit-summary')).toContainText('Plan profesional ficticio');
         });
         await step('Segundo paciente sin herencia cruzada', async () => {
-          const close = page.locator('[data-close-dialog="patient-dialog"]');
+          const close = page.locator('#patient-dialog .icon-button[data-close-dialog="patient-dialog"]');
           if (await close.isVisible()) await close.click();
           await page.getByRole('button', { name: /Nuevo paciente/, exact: false }).first().click();
           await page.locator('#new-patient-form [name=displayAlias]').fill(`SIM-B-${suffix}`);
