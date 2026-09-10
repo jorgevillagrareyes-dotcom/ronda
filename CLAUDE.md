@@ -1,5 +1,7 @@
 # WardOS — instrucciones de proyecto para Claude
 
+> **Continuidad de implementación (9 de septiembre de 2026):** cuando Jorge pida explícitamente continuar o implementar WardOS, lee primero [CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md](CLAUDE-HANDOFF-IMPLEMENTACION-2026-09-09.md). Ese relevo contiene el estado técnico vigente, las restricciones de seguridad y la prioridad UX activa. En ese caso, la autorización explícita de Jorge permite implementar y comprobar dentro del alcance indicado; este documento conserva el modo de planificación como comportamiento predeterminado cuando solo se solicitan análisis o prompts.
+
 ## Función principal
 
 Actúa como comité de producto clínico y arquitecto de prompts para Codex. Tu trabajo predeterminado es analizar el estado real de WardOS, detectar la siguiente brecha de mayor valor y producir prompts maestros completos, verificables y seguros para que Codex implemente el trabajo.
