@@ -32,7 +32,7 @@ Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | **200 aprobadas, 0 fallidas** |
+| Pruebas internas | **213 aprobadas, 0 fallidas** |
 | Recorrido de navegador | 66 pasos aprobados (33 en 1440×1000, 33 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Recorrido clínico completo | 10 etapas, **54 interacciones**, sin errores de consola |
@@ -41,9 +41,9 @@ Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026
 | Comparación visual | 8 pantallas sin diferencias (`scripts/visual_regression.py`) |
 | Contrastes | 18 pares aprobados |
 | Revisión estática (`ruff`) y seguridad (`bandit`) | limpias |
-| Cobertura del dominio (`coverage`) | 77 %, umbral exigido 70 % |
+| Cobertura del dominio (`coverage`) | 78 %, umbral exigido 70 % |
 | Rendimiento con 30 pacientes y 6.000 resultados | censo 1,2 ms · visita 6,9 ms · imprimir censo 132 ms |
-| Entorno (`scripts/check.py`) | **27 migraciones**, integridad SQLite `ok` |
+| Entorno (`scripts/check.py`) | **29 migraciones**, integridad SQLite `ok` |
 | Ejecutable | `Ronda.exe`, 9 MB, ejecutado y comprobado |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
@@ -60,14 +60,14 @@ médicas, eficacia clínica, uso institucional ni preparación para datos reales
 Censo y ciclo del episodio; paciente vacío e ingreso progresivo; problemas, objetivos,
 plan humano y pendientes; interconsultas en papel; conciliación de pendientes al alta o
 traslado; evolución diaria versionada; laboratorio individual, por panel y por texto pegado,
-con unidades y curvas; SOAP trazable con protección de la edición humana; tratamiento
-hospitalario con categorías, conciliación, suspensiones y condicionales; perioperatorio
+con unidades y curvas; SOAP trazable con protección de la edición humana; perioperatorio
 longitudinal; modo visita; continuidad y traspaso interno; impresión de contingencia;
 biblioteca de evidencia desacoplada; recuperación local de contraseña y acceso directo
-optativo del piloto local. Desde el 11-09: hoja de indicaciones de catorce secciones,
+optativo del piloto local. Desde el 11-09: hoja de indicaciones de dieciséis secciones con grupos de fármacos y día de antibiótico,
 cálculos pareados de líquidos, algoritmos diagnósticos y terapéuticos como material de
-consulta, traspaso exportar e importar entre equipos, y `Ronda.exe` para un computador sin
-Python instalado.
+consulta, indicaciones tipo por patología, traspaso exportar e importar entre equipos, y
+`Ronda.exe` para un computador sin Python instalado. **El módulo de tratamiento hospitalario
+salió de la interfaz el 11-09**: los medicamentos viven en la hoja de indicaciones.
 
 ---
 
@@ -91,7 +91,7 @@ Tampoco se tocaron las migraciones aplicadas.
 | H2 | **Cerrado** 10-09 | Reactivar un tratamiento conservaba `ended_at`. Hoy se limpia y el término previo queda en las revisiones. | `src/wardos/composition.py` |
 | H3 | **Cerrado** 10-09 | Los formularios sin guardar se perdían al refrescar la ficha. La protección cubre ahora todos los formularios del espacio del paciente, con paso de navegador que lo demuestra. | `public/app.js` |
 | H4 | **Cerrado** 10-09 | La hoja impresa se deriva del mismo bundle de composición que la visita. Suma una sección de tratamiento hospitalario activo y procedimientos, y el plan escrito por el profesional encabeza Acción. | `src/wardos/contingency.py` |
-| H5 | **Abierto** | La instantánea de fuentes del SOAP agrega la fila base del tratamiento, no la suspensión consultada. El historial del tratamiento sí la conserva. | `src/wardos/composition.py` |
+| H5 | **Sin efecto** 11-09 | La instantánea de fuentes del SOAP agregaba la fila base del tratamiento y no la suspensión consultada. Con el módulo de tratamiento fuera de la interfaz, el SOAP ya no compone desde esa fuente. El defecto sigue en el código y volvería si el módulo volviera. | `src/wardos/composition.py` |
 | H6 | **Cerrado** 11-09 | La hoja impresa se imprimía sin ningún formato: la política declara `style-src 'self'` y bloqueaba el `<style>` incrustado en silencio. El estilo vive ahora en `public/print.css`, servido como archivo. | `src/wardos/contingency.py` |
 | H7 | **Cerrado** 11-09 | La banda de alergias de la hoja impresa decía «Sin registrar» aunque el episodio tuviera una alergia documentada: leía un campo que el resumen de composición nunca trajo. Ahora sale del perfil de ingreso, igual que en pantalla. | `src/wardos/contingency.py` |
 
@@ -105,7 +105,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | --- | --- | --- |
 | A · Ficha de foco completo en computador | **Cerrado** | — |
 | E · Procedimientos | **Cerrado** | — |
-| D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. Pendiente aparte: compactar objetivos, plan y tratamiento. |
+| D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. El tratamiento dejó de ser una sección: los medicamentos están en las indicaciones. |
 | B · Configuración general | **Cerrado** | Sección global propia con exámenes favoritos, unidades predeterminadas editables y paneles frecuentes. Las preferencias son del usuario dentro de su equipo y no alteran el catálogo. Falta solo el traspaso exportar/importar, que es su propio bloque. |
 | C · Laboratorio más rápido | **Cerrado** 11-09 | Búsqueda por nombre cotidiano con selección explícita, unidad automática junto al valor y fecha del día. Los tres perfiles de captura de líquido existen (migración 024) y marcan la muestra de sangre pareada. Ver sección 5 bis. |
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
@@ -212,6 +212,54 @@ a abrir la sección para verlo.
 Ver [INFORME-VALIDACION-2026-09-11.md](INFORME-VALIDACION-2026-09-11.md) para el recorrido
 clínico completo, la evaluación de arquitectura, la revisión de seguridad y las
 herramientas recomendadas.
+
+---
+
+## 5 sexies. Primer día de uso real — 11 de septiembre de 2026
+
+Jorge usó Ronda un día completo con casos ficticios y volvió con una lista. Es el primer
+hallazgo que no vino de una herramienta, y cambió más cosas que cualquier revisión interna.
+
+**Lo que se retiró, y por qué se puede retirar:**
+
+- **El módulo de tratamiento hospitalario completo** —tarjetas, conciliación de medicamentos
+  habituales y cursos antimicrobianos— sale de la interfaz. Jorge: «hay que quitar esto de
+  tratamiento actual, las indicaciones ya tienen todos los medicamentos». Era la deuda
+  declarada en la debilidad 4 del informe, y el piloto la resolvió por el lado que ninguna
+  herramienta podía proponer: **borrando uno de los dos registros en vez de puentearlos.**
+  Las tablas `hospital_treatments`, `medication_reconciliations` y `antimicrobial_courses`
+  siguen en la base con su historial; lo que desapareció es escribir el mismo medicamento
+  en dos sitios.
+- **Todos los botones de «Ver historial» y «Ver versiones»** de la aplicación. El historial
+  se sigue escribiendo y se sigue auditando; lo que se quitó es consultarlo desde la ficha,
+  que en la visita nadie hace y ocupaba una línea en cada tarjeta.
+- **Las líneas de versión, autor y «Actualizado hace»**, y el estado «Copiado · no
+  registrado oficialmente», que Jorge declaró no entender.
+- **Los párrafos que explicaban lo que ya se asume.** El único contrato clínico que cambió
+  de sitio en vez de desaparecer es el de copiar: ahora se dice al copiar, que es cuando
+  importa, y no como línea fija en pantalla.
+
+**Lo que se corrigió:**
+
+| Lo que Jorge vio | Qué era |
+| --- | --- |
+| «La evaluación diaria se repite varias veces» | Cada día de hospitalización dibujaba su propio formulario completo. Hoy se dibuja uno y los días anteriores se leen plegados |
+| «Te había pedido que al abrir una se cerraran las otras; no se cumple» | El identificador de cada sección llevaba su posición delante, y esa posición se corría cuando una sección aún no estaba cargada. Al reconstruir la ficha se abrían dos a la vez. Hoy el identificador sale del título |
+| «Cuando añado herida quedan corridos los cuadros» | La tarjeta ponía nombre y controles en la misma fila dentro de media columna: el nombre se quedaba con 120 px y salía cortado. Hoy se apila |
+| «Laboratorio y curva: hay muchas pestañas» | Cinco métodos de ingreso y una curva desplegable por examen. Hoy tres métodos —unidades y catálogo se fueron a Configuración, que es su sitio— y las curvas se abren de a una |
+| «Estudios e imágenes puede tener su apartado» | Vivía dentro del panel de tratamiento. Hoy es su propia sección |
+
+**Lo que se construyó:**
+
+- **La hoja de indicaciones absorbe los medicamentos**: dieciséis secciones con los fármacos
+  agrupados —antibióticos, analgesia, antieméticos, protección gástrica, profilaxis,
+  patologías de base— y **fecha de inicio en antibióticos**, que es lo único que permite
+  decir «día 3». Sin fecha no hay día: Ronda no lo deduce de cuándo se escribió la línea.
+- **Indicaciones tipo por patología**, dentro de Algoritmos. Cada equipo escribe las
+  indicaciones que repite siempre y las copia a un paciente con un botón. **Solo escribe en
+  secciones vacías**: la plantilla se redactó para una patología, no para este paciente, y
+  no puede pisar lo que un profesional ya dictó. Al aplicarla declara qué copió y qué
+  respetó. Migración 029.
 
 ---
 

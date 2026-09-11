@@ -786,7 +786,7 @@ class StaticAssetTests(unittest.TestCase):
             "Evaluación anestésica informada",
             "Consentimiento informado por el profesional",
             "Lista institucional informada",
-            "No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio",
+            "no autoriza una cirugía",
             "renderVisitPerioperative",
             'const EPISODE_BUNDLES = ["management", "clinical", "composition", "indications", "perioperative", "continuity", "contingency", "evidence"]',
             "api(`${base}/${name}`)",
