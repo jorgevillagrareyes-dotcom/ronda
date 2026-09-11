@@ -91,6 +91,7 @@ from .repository import (
     transition_episode,
     update_episode,
     update_priority,
+    utc_iso,
 )
 from .management import (
     add_task_dependency,
@@ -387,6 +388,39 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 return
             self._json(HTTPStatus.OK, result)
             return
+        if path.startswith("/api/episodes/") and path.endswith("/export"):
+            # Traspaso: al terminar la rotación, llevarse un paciente completo en un archivo
+            # que otra instancia de Ronda pueda leer. Es un volcado de lo registrado, no un
+            # resumen: nada se interpreta ni se omite por criterio del sistema.
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/export")
+            with self.app.database.connect() as connection:
+                episode = get_episode(connection, principal, episode_id)
+                if not episode:
+                    self._json_error(HTTPStatus.NOT_FOUND, "Episodio no encontrado")
+                    return
+                bundle = {
+                    "schemaVersion": "ronda-export-1",
+                    "exportedAt": utc_iso(),
+                    "application": "Ronda 0.9",
+                    "dataPolicy": "Solo pacientes ficticios",
+                    "episode": episode,
+                    "management": get_management_bundle(connection, principal, episode_id),
+                    "clinical": get_clinical_bundle(connection, principal, episode_id),
+                    "composition": get_composition_bundle(connection, principal, episode_id),
+                    "indications": get_indication_sheet(connection, principal, episode_id),
+                    "perioperative": get_perioperative_bundle(connection, principal, episode_id),
+                }
+            with self.app.database.transaction() as connection:
+                append_audit_event(
+                    connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+                    action="EPISODE_EXPORTED", entity_type="HospitalEpisode", entity_id=episode_id,
+                    request_id=self.request_id, after={"schemaVersion": "ronda-export-1"},
+                    metadata={"containsClinicalContent": True},
+                )
+            self._json(HTTPStatus.OK, bundle)
+            return
         if path.startswith("/api/indications/") and path.endswith("/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
@@ -614,6 +648,30 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
             with self.app.database.transaction() as connection:
                 item = transition_objective(connection, principal, objective_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "PATCH" and path == "/api/profile":
+            # El nombre visible queda como autor en cada registro y en la hoja impresa, así
+            # que cambiarlo es un cambio material y se audita como cualquier otro.
+            payload = self._read_json()
+            name = str(payload.get("displayName") or "").strip()
+            if not 2 <= len(name) <= 100:
+                self._json_error(HTTPStatus.BAD_REQUEST, "El nombre visible debe tener entre 2 y 100 caracteres")
+                return
+            with self.app.database.transaction() as connection:
+                before = connection.execute(
+                    "SELECT display_name FROM users WHERE id = ?", (principal.user_id,)
+                ).fetchone()
+                connection.execute(
+                    "UPDATE users SET display_name = ? WHERE id = ?", (name, principal.user_id)
+                )
+                append_audit_event(
+                    connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+                    action="PROFILE_UPDATED", entity_type="User", entity_id=principal.user_id,
+                    request_id=self.request_id,
+                    before={"displayName": before["display_name"]}, after={"displayName": name},
+                    metadata={"containsClinicalContent": False},
+                )
+            self._json(HTTPStatus.OK, {"item": {"displayName": name}})
             return
         if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/indications"):
             # Escribir indicaciones es indicar tratamiento: la misma capacidad, no una nueva.

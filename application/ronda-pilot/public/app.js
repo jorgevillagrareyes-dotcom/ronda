@@ -8,6 +8,8 @@ const state = {
   activeClinical: null,
   activeComposition: null,
   activeIndications: null,
+  activeSettingsTab: "profile",
+  activeAlgorithmKind: "ALL",
   activePerioperative: null,
   activeContinuity: null,
   activeContingency: null,
@@ -227,7 +229,9 @@ function showApplication() {
   elements.loginScreen.hidden = true;
   elements.appShell.hidden = false;
   elements.logoutButton.hidden = Boolean(state.session.localPilotAccess);
-  document.querySelectorAll('.simulation-banner strong').forEach(label => {
+  // Solo los avisos que hablan del acceso cambian de texto. Otros avisos con la misma
+  // forma —como el de «referencia, no indicación» en Algoritmos— dicen otra cosa.
+  document.querySelectorAll('[data-access-notice] strong').forEach(label => {
     label.textContent = state.session.localPilotAccess ? 'Piloto local · acceso directo sin contraseña' : 'Entorno de simulación';
   });
   elements.teamName.textContent = state.session.team.name;
@@ -620,12 +624,33 @@ function intakeState(episode, key) {
   return episode.intake_items?.find((item) => item.field_key === key)?.state || "MISSING";
 }
 
+// La ausencia sigue siendo explícita —distinguir «no lo evalué» de «no aplica» es una
+// decisión constitucional y no se toca—, pero el selector solo tiene sentido cuando el
+// campo está vacío. Con el campo escrito no decide nada y ocupaba una línea bajo cada uno
+// de los cuarenta campos del ingreso. `bindAbsenceSelectors` lo muestra y lo esconde
+// mientras se escribe.
 function absenceStateSelect(name, currentState) {
   const options = ["MISSING", "UNKNOWN", "NOT_EVALUATED", "NOT_APPLICABLE"];
   const selected = currentState === "RECORDED" ? "MISSING" : currentState;
-  return `<select name="${escapeHtml(name)}">
+  return `<select name="${escapeHtml(name)}" data-absence-state>
     ${options.map((value) => `<option value="${value}" ${selected === value ? "selected" : ""}>${escapeHtml(intakeStateLabels[value])}</option>`).join("")}
   </select>`;
+}
+
+function bindAbsenceSelectors(root) {
+  root.querySelectorAll("[data-absence-state]").forEach((select) => {
+    const hint = select.closest("small");
+    const field = select.closest("label");
+    const input = field?.querySelector("input, textarea, select:not([data-absence-state])");
+    if (!hint || !input) return;
+    const sync = () => {
+      const empty = !String(input.value || "").trim();
+      hint.hidden = !empty;
+    };
+    sync();
+    input.addEventListener("input", sync);
+    input.addEventListener("change", sync);
+  });
 }
 
 function allowedTransitionTargets(status) {
@@ -2238,10 +2263,13 @@ function renderContinuityWorkspace(episode, continuity) {
   const candidates = (continuity.members || []).filter((item) => item.id !== continuity.responsibility.userId);
   const eventCards = events.slice(0, 20).map((item) => `<li><span class="activity-category">${escapeHtml(item.category)}</span><div><strong>${escapeHtml(item.action)}</strong><small>${escapeHtml(item.actor_name || "Sistema")} · ${escapeHtml(formatDateTime(item.occurred_at))}</small></div></li>`).join("");
   const handoffs = (continuity.handoffs || []).map((item) => `<li><strong>${escapeHtml(item.from_name)} → ${escapeHtml(item.to_name)}</strong><span>${escapeHtml(item.summary)} · ${escapeHtml(formatDateTime(item.handed_off_at))} · ${item.openTasksSnapshot.length} pendiente(s) fotografiados</span></li>`).join("");
-  return `<section class="workspace-panel continuity-workspace" data-stale="${continuity.staleWarning}"><div class="panel-heading"><div><p class="eyebrow">Colaboración y continuidad · I5</p><h3>Cambios desde mi última revisión</h3></div><span class="metric-pill">${events.length} cambio(s)</span></div>
-    ${continuity.staleWarning ? '<p class="stale-warning"><strong>Puede haber datos desactualizados en esta pantalla.</strong> Revisa los cambios antes de guardar o traspasar; Ronda rechazará una versión antigua.</p>' : '<p class="contract-ok">No hay cambios posteriores a tu última marca de revisión.</p>'}
-    <div class="continuity-counts">${Object.entries(continuity.counts).map(([key,value]) => `<span><strong>${value}</strong>${escapeHtml(key)}</span>`).join("")}</div>
-    ${events.length ? `<ol class="episode-activity-list">${eventCards}</ol><button class="button button--secondary" id="mark-episode-reviewed" data-version="${review?.version || 0}" data-event-id="${escapeHtml(continuity.latestRelevantEventId || "")}" type="button">Marcar estos cambios como revisados</button>` : `<p class="muted">Última revisión: ${review ? escapeHtml(formatDateTime(review.last_reviewed_at)) : "Sin registrar"}</p>`}
+  // En un piloto individual, «cambios desde mi última revisión» es siempre una lista de lo
+  // que uno mismo acaba de hacer: ocupaba pantalla sin decir nada. El aviso de datos
+  // desactualizados sí queda, porque protege de guardar sobre una versión vieja, y la
+  // lista de cambios se conserva plegada para cuando el equipo sea más de uno.
+  return `<section class="workspace-panel continuity-workspace" data-stale="${continuity.staleWarning}"><div class="panel-heading"><div><h3>Traspaso y responsabilidad</h3></div></div>
+    ${continuity.staleWarning ? '<p class="stale-warning"><strong>Puede haber datos desactualizados en esta pantalla.</strong> Revisa los cambios antes de guardar o traspasar; Ronda rechazará una versión antigua.</p>' : ""}
+    ${events.length ? `<details class="collaboration-secondary"><summary>${cuenta(events.length, "cambio desde tu última revisión", "cambios desde tu última revisión")}</summary><div class="continuity-counts">${Object.entries(continuity.counts).map(([key,value]) => `<span><strong>${value}</strong>${escapeHtml(key)}</span>`).join("")}</div><ol class="episode-activity-list">${eventCards}</ol><button class="button button--secondary" id="mark-episode-reviewed" data-version="${review?.version || 0}" data-event-id="${escapeHtml(continuity.latestRelevantEventId || "")}" type="button">Marcar estos cambios como revisados</button></details>` : ""}
     <details class="collaboration-secondary"><summary>Responsabilidad y traspaso entre integrantes</summary><p class="form-help">El tratante se registra como un único campo en Ingreso clínico. Esto es la responsabilidad de seguimiento dentro del equipo de Ronda, que conserva su propio historial auditado.</p>
     <div class="handoff-panel"><div><h4>Responsable principal de seguimiento</h4><p><strong>${escapeHtml(continuity.responsibility.name || "Sin asignación")}</strong> · versión ${continuity.responsibility.version}</p><small>El traspaso cambia responsabilidad; no abre otro episodio ni modifica datos clínicos.</small></div><form id="handoff-form" class="compact-form" data-version="${continuity.responsibility.version}"><label class="field"><span>Nuevo responsable</span><select name="toUserId" required><option value="">Seleccionar</option>${candidates.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.display_name)}</option>`).join("")}</select></label><label class="field"><span>Resumen de pendientes al traspasar</span><textarea name="summary" rows="3" minlength="3" maxlength="4000" required></textarea></label><p class="form-error" hidden></p><button class="button button--secondary" type="submit" ${candidates.length ? "" : "disabled"}>Registrar traspaso</button></form></div>
     <details><summary>Historial de traspasos</summary>${handoffs ? `<ol class="revision-list">${handoffs}</ol>` : '<p class="missing">Sin traspasos registrados.</p>'}</details></details></section>`;
@@ -2268,11 +2296,29 @@ function renderContingencyWorkspace(contingency) {
   if (!contingency) return '<section class="workspace-panel"><p class="missing">Contingencia no cargada.</p></section>';
   const active = contingency.activeVisitPreparation;
   const metrics = contingency.metrics;
-  return `<section class="workspace-panel contingency-workspace"><div class="panel-heading"><div><p class="eyebrow">Contingencia y métricas · I6</p><h3>Preparación de visita y hoja imprimible</h3></div><span class="metric-pill">Local · sin telemetría</span></div>
-    <div class="contingency-grid"><article><strong>Pendientes olvidados</strong><span>${metrics.forgottenOverdueOpenTasks}</span><small>Vencidos y aún abiertos en el equipo.</small></article><article><strong>Tiempo medio de preparación</strong><span>${formatDuration(metrics.teamAverageVisitPreparationSeconds)}</span><small>${metrics.teamVisitPreparationSamples} muestra(s) ficticia(s) completada(s).</small></article><article><strong>Este paciente</strong><span>${formatDuration(metrics.episodeAverageVisitPreparationSeconds)}</span><small>${metrics.episodeVisitPreparationSamples} preparación(es) completada(s).</small></article></div>
-    <div class="contingency-actions">${active ? `<div><strong>Preparación en curso</strong><span>Iniciada ${escapeHtml(relativeTime(active.occurred_at))}</span></div><button id="complete-visit-preparation" class="button button--primary" data-correlation="${escapeHtml(active.correlation_id)}" type="button">Terminar preparación</button>` : '<button id="start-visit-preparation" class="button button--secondary" type="button">Iniciar preparación</button>'}<button id="print-episode-sheet" class="button button--ghost" type="button">Imprimir hoja de este paciente</button></div>
-    <p class="print-contract">La hoja incluye fecha, hora, versión y todos los estados ausentes como “Sin registrar”. No es ficha hospitalaria oficial.</p></section>`;
+  // Lo que se usa a diario son dos acciones: imprimir la ficha y llevársela. Las métricas
+  // del piloto se miden igual, pero se leen en «Estado piloto», no dentro del paciente.
+  return `<section class="workspace-panel contingency-workspace"><div class="panel-heading"><div><h3>Imprimir y traspasar</h3></div></div>
+    <div class="contingency-actions">
+      <button id="print-episode-sheet" class="button button--secondary" type="button">Imprimir ficha de este paciente</button>
+      <button id="export-episode" class="button button--ghost" type="button">Exportar paciente</button>
+      ${active
+        ? `<button id="complete-visit-preparation" class="text-button" data-correlation="${escapeHtml(active.correlation_id)}" type="button">Terminar preparación (iniciada ${escapeHtml(relativeTime(active.occurred_at))})</button>`
+        : '<button id="start-visit-preparation" class="text-button" type="button">Iniciar medición de preparación</button>'}
+    </div>
+    <p class="print-contract">La hoja incluye fecha, hora, versión y todos los estados ausentes como “Sin registrar”. No es ficha hospitalaria oficial. El archivo exportado contiene todo lo registrado de este paciente y sigue siendo ficticio.</p>
+  </section>`;
 }
+
+// Métricas del piloto, fuera de la ficha: se miran una vez al día, no en cada paciente.
+function renderPilotMetrics(contingency) {
+  const metrics = contingency?.metrics;
+  if (!metrics) return "";
+  return `<section class="workspace-panel"><div class="panel-heading"><div><h3>Medición del piloto</h3></div><span class="metric-pill">Local · sin telemetría</span></div>
+    <div class="contingency-grid"><article><strong>Pendientes olvidados</strong><span>${metrics.forgottenOverdueOpenTasks}</span><small>Vencidos y aún abiertos en el equipo.</small></article><article><strong>Tiempo medio de preparación</strong><span>${formatDuration(metrics.teamAverageVisitPreparationSeconds)}</span><small>${cuenta(metrics.teamVisitPreparationSamples, "muestra ficticia completada", "muestras ficticias completadas")}.</small></article></div>
+  </section>`;
+}
+
 
 async function openPrintable(url, auditPath) {
   const printWindow = window.open(url, "_blank");
@@ -2287,6 +2333,25 @@ function bindContingencyHandlers(episode) {
   root.querySelector("#start-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/start`, {method:"POST", body:"{}"}); await refreshEpisode(state.activeEpisodeId, "contingency"); toast("Cronómetro local de preparación iniciado."); } catch(error) { toast(error.message,true); button.disabled=false; } });
   root.querySelector("#complete-visit-preparation")?.addEventListener("click", async (event) => { const button=event.currentTarget; button.disabled=true; try { const response=await api(`/api/episodes/${encodeURIComponent(episode.id)}/visit-preparation/complete`, {method:"POST", body:JSON.stringify({correlationId:button.dataset.correlation})}); await refreshEpisode(state.activeEpisodeId, "contingency"); toast(`Preparación completada en ${formatDuration(response.item.valueSeconds)}.`); } catch(error) { toast(error.message,true); button.disabled=false; } });
   root.querySelector("#print-episode-sheet")?.addEventListener("click", () => openPrintable(`/api/episodes/${encodeURIComponent(episode.id)}/round-sheet`, `/api/episodes/${encodeURIComponent(episode.id)}/round-sheet-exported`));
+  // Traspaso al terminar la rotación: el paciente completo en un archivo que otra
+  // instalación de Ronda puede leer. Se descarga; no se envía a ninguna parte.
+  root.querySelector("#export-episode")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true);
+    try {
+      const bundle = await api(`/api/episodes/${encodeURIComponent(episode.id)}/export`);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ronda-${episode.display_alias.replace(/[^A-Za-z0-9-]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast("Paciente exportado a un archivo de este computador.");
+    } catch (error) {
+      toast(error.message, true);
+    } finally { setBusy(button, false); }
+  });
 }
 
 function evidenceDataList(items, emptyText) {
@@ -2760,6 +2825,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   bindAdmissionAllergyControl(elements.patientDialogContent.querySelector("#episode-edit-form"));
 
   bindPriorityQuickControls(elements.patientDialogContent);
+  bindAbsenceSelectors(elements.patientDialogContent);
   bindIndicationSheet(elements.patientDialogContent, episode);
   elements.patientDialogContent.querySelector("#episode-edit-form")?.addEventListener("submit", (event) => handleEpisodeEdit(event, episode));
   elements.patientDialogContent.querySelector("#episode-transition-form")?.addEventListener("submit", (event) => handleEpisodeTransition(event, episode));
@@ -3113,24 +3179,126 @@ function renderTasksCenter(response) {
     elements.taskCenterList.innerHTML = '<div class="empty-state compact"><h2>Sin tareas en esta vista</h2><p>No se interpreta como ausencia de trabajo clínico fuera de Ronda.</p></div>';
     return;
   }
-  elements.taskCenterList.innerHTML = response.items.map((task) => {
-    const overdue = isTaskOverdue(task);
-    return `<article class="task-center-card" data-priority="${escapeHtml(task.priority)}" data-overdue="${overdue}"><div class="task-badges"><span class="priority-badge" data-priority="${escapeHtml(task.priority)}">${escapeHtml(taskPriorityLabels[task.priority])}</span><span class="status-badge">${escapeHtml(taskStatusLabels[task.status])}</span>${overdue ? '<span class="risk-badge is-overdue">Vencida</span>' : ""}</div><h2>${escapeHtml(task.title)}</h2><p>${escapeHtml(task.display_alias)} · ${escapeHtml(task.problem_title || "Sin problema vinculado")} · Actualizada ${escapeHtml(relativeTime(task.updated_at))}</p><dl class="task-facts"><div><dt>Responsable</dt><dd>${escapeHtml(task.owner_name || "Sin asignación")}</dd></div><div><dt>Fecha límite</dt><dd>${task.due_at ? escapeHtml(formatDateTime(task.due_at)) : "Sin registrar"}</dd></div></dl><button class="text-button" data-open-task-episode="${escapeHtml(task.episode_id)}" type="button">Abrir paciente →</button></article>`;
-  }).join("");
+  // Agrupado por paciente: un pendiente se resuelve yendo a ver a alguien, y cuando son
+  // tres del mismo paciente se resuelven en una sola pasada. Una lista plana mezclada
+  // obliga a reconstruir esa agrupación de cabeza en cada lectura.
+  const porPaciente = new Map();
+  response.items.forEach((task) => {
+    const clave = task.episode_id || "sin-paciente";
+    if (!porPaciente.has(clave)) {
+      porPaciente.set(clave, { alias: task.display_alias || "Sin paciente", episodeId: task.episode_id, tasks: [] });
+    }
+    porPaciente.get(clave).tasks.push(task);
+  });
+  // El paciente con lo más urgente encabeza: vencido primero, después crítico, después
+  // cuántos pendientes acumula.
+  const grupos = [...porPaciente.values()].sort((left, right) => {
+    const peso = (group) => [
+      group.tasks.some(isTaskOverdue) ? 0 : 1,
+      group.tasks.some((task) => task.priority === "CRITICAL") ? 0 : 1,
+      -group.tasks.length,
+    ];
+    const [a1, a2, a3] = peso(left);
+    const [b1, b2, b3] = peso(right);
+    return a1 - b1 || a2 - b2 || a3 - b3 || String(left.alias).localeCompare(String(right.alias), "es");
+  });
+  elements.taskCenterList.innerHTML = grupos.map((group) => `<section class="task-group">
+    <header class="task-group__header">
+      <strong>${escapeHtml(group.alias)}</strong>
+      <span>${cuenta(group.tasks.length, "pendiente", "pendientes")}</span>
+      ${group.episodeId ? `<button class="text-button" data-open-task-episode="${escapeHtml(group.episodeId)}" type="button">Abrir paciente</button>` : ""}
+    </header>
+    ${group.tasks.map(renderTaskCenterCard).join("")}
+  </section>`).join("");
   elements.taskCenterList.querySelectorAll("[data-open-task-episode]").forEach((button) => button.addEventListener("click", () => openEpisode(button.dataset.openTaskEpisode)));
+}
+
+// El paciente ya lo dice la cabecera del grupo, así que la tarjeta no lo repite: dice qué
+// hay que hacer, para quién es y para cuándo.
+function renderTaskCenterCard(task) {
+  const overdue = isTaskOverdue(task);
+  return `<article class="task-center-card" data-priority="${escapeHtml(task.priority)}" data-overdue="${overdue}">
+    <div class="task-center-card__head">
+      <h2>${escapeHtml(task.title)}</h2>
+      <div class="task-badges">${task.priority === "ROUTINE" ? "" : `<span class="priority-badge" data-priority="${escapeHtml(task.priority)}">${escapeHtml(taskPriorityLabels[task.priority])}</span>`}<span class="status-badge">${escapeHtml(taskStatusLabels[task.status])}</span>${overdue ? '<span class="risk-badge is-overdue">Vencida</span>' : ""}</div>
+    </div>
+    <p>${escapeHtml(task.problem_title || "Sin problema vinculado")} · ${escapeHtml(task.owner_name || "Sin asignación")} · ${task.due_at ? escapeHtml(dueLabel(task.due_at)) : "Sin fecha límite"}</p>
+  </article>`;
 }
 
 // Bloque B: Configuración global. Lo que se guarda aquí es del usuario dentro de su
 // equipo —favoritos y unidad predeterminada—; el catálogo de exámenes sigue siendo del
 // equipo y no se altera desde esta pantalla.
-async function loadSettings() {
-  elements.settingsContent.innerHTML = '<div class="loading-card">Cargando configuración…</div>';
+// Configuración por subpáginas: perfil, laboratorio, actividad y datos. Antes era una sola
+// pantalla con todo apilado y había que desplazarse para llegar a lo de siempre.
+const SETTINGS_TABS = ["profile", "laboratory", "activity", "data"];
+
+async function loadSettings(tab = state.activeSettingsTab || "profile") {
+  state.activeSettingsTab = SETTINGS_TABS.includes(tab) ? tab : "profile";
+  document.querySelectorAll("[data-settings-tab]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.settingsTab === state.activeSettingsTab));
+  });
+  elements.settingsContent.innerHTML = '<div class="loading-card">Cargando…</div>';
   try {
+    if (state.activeSettingsTab === "profile") return renderProfileSettings();
+    if (state.activeSettingsTab === "activity") return loadActivity();
+    if (state.activeSettingsTab === "data") return renderDataSettings();
     const data = await api("/api/lab-settings");
     renderSettings(data.analytes || [], data.panelTemplates || []);
   } catch (error) {
     elements.settingsContent.innerHTML = `<div class="loading-card">${escapeHtml(error.message)}</div>`;
   }
+}
+
+function renderProfileSettings() {
+  const user = state.session?.user || {};
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Tu perfil</h3></div></div>
+      <p class="form-help">El nombre visible es el que queda como autor en cada registro y en la hoja impresa.</p>
+      <form id="profile-form" class="compact-form">
+        <label class="field"><span>Nombre visible</span><input name="displayName" minlength="2" maxlength="100" value="${escapeHtml(user.displayName || "")}" required /></label>
+        <label class="field"><span>Correo</span><input value="${escapeHtml(user.email || "")}" disabled /><small>El correo identifica tu acceso y no se cambia desde aquí.</small></label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--primary" type="submit">Guardar nombre</button>
+      </form>
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Equipo</h3></div></div>
+      <div class="data-list">
+        <div class="data-row"><span>Equipo</span><span>${escapeHtml(state.session?.team?.name || "Sin registrar")}</span></div>
+        <div class="data-row"><span>Acceso</span><span>${state.session?.localPilotAccess ? "Piloto local sin contraseña" : "Correo y contraseña"}</span></div>
+      </div>
+    </section>`;
+  const form = elements.settingsContent.querySelector("#profile-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const error = form.querySelector(".form-error");
+    const button = form.querySelector('button[type="submit"]');
+    setBusy(button, true);
+    try {
+      const saved = await api("/api/profile", { method: "PATCH", body: JSON.stringify({ displayName: form.elements.displayName.value.trim() }) });
+      state.session.user.displayName = saved.item.displayName;
+      elements.userName.textContent = saved.item.displayName;
+      toast("Nombre actualizado.");
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    } finally { setBusy(button, false); }
+  });
+}
+
+function renderDataSettings() {
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Datos y copias</h3></div></div>
+      <p class="form-help">La base del piloto vive en un archivo de este computador. La copia se hace desde el escritorio con <strong>RESPALDAR_RONDA.cmd</strong>; esta pantalla solo declara dónde está.</p>
+      <div class="data-list">
+        <div class="data-row"><span>Política de datos</span><span>Solo pacientes ficticios</span></div>
+        <div class="data-row"><span>Dónde se guarda</span><span>Archivo SQLite local, sin conexión a ninguna ficha hospitalaria</span></div>
+        <div class="data-row"><span>Traspaso</span><span>Exportar un paciente se hace desde su ficha, en «Más opciones»</span></div>
+      </div>
+    </section>`;
 }
 
 function renderSettings(analytes, panels) {
@@ -3200,8 +3368,73 @@ function renderSettings(analytes, panels) {
   });
 }
 
+// Algoritmos diagnósticos y terapéuticos.
+//
+// Primera versión deliberadamente pequeña: dos referencias escritas a mano para acordar la
+// forma. Se construirá por patología quirúrgica, donde el manejo se parece entre casos.
+//
+// Lo que NUNCA hará este módulo: aplicarse a un paciente, compararse con su caso, aparecer
+// dentro de la ficha como sugerencia, o mezclarse con el plan escrito por el profesional.
+// Es material de consulta, como tener la guía abierta al lado. La decisión es del tratante.
+const ALGORITHMS = [
+  {
+    id: "apendicitis-diagnostico",
+    kind: "DIAGNOSTIC",
+    area: "Cirugía general",
+    title: "Apendicitis aguda · aproximación diagnóstica",
+    source: "Estructura de referencia para el piloto. Pendiente de anclar a guía con fecha de revisión.",
+    steps: [
+      "Cuadro clínico: dolor migratorio, anorexia, náuseas, sensibilidad en fosa ilíaca derecha.",
+      "Laboratorio habitual: hemograma, PCR. Orina completa para descartar causa urinaria.",
+      "Puntajes clínicos (Alvarado, AIR) como apoyo a la decisión, nunca como decisión.",
+      "Imagen según disponibilidad y paciente: ecografía o tomografía.",
+      "Diagnósticos que se descartan en paralelo: ginecológico, urológico, adenitis mesentérica.",
+    ],
+  },
+  {
+    id: "colecistitis-manejo",
+    kind: "THERAPEUTIC",
+    area: "Cirugía digestiva",
+    title: "Colecistitis aguda · esquema de manejo",
+    source: "Estructura de referencia para el piloto. Pendiente de anclar a guía con fecha de revisión.",
+    steps: [
+      "Régimen cero, hidratación endovenosa y analgesia.",
+      "Antimicrobiano según severidad y epidemiología local.",
+      "Evaluar oportunidad quirúrgica: colecistectomía precoz frente a diferida.",
+      "Criterios de colangitis asociada, que cambian el manejo y la urgencia.",
+      "Qué controlar y con qué frecuencia mientras se decide.",
+    ],
+  },
+];
+
+function loadAlgorithms(kind = state.activeAlgorithmKind || "ALL") {
+  state.activeAlgorithmKind = kind;
+  document.querySelectorAll("[data-algorithm-kind]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.algorithmKind === kind));
+  });
+  const items = ALGORITHMS.filter((item) => kind === "ALL" || item.kind === kind);
+  const list = document.querySelector("#algorithm-list");
+  if (!list) return;
+  list.innerHTML = items.length ? items.map((item) => `<details class="algorithm-card">
+    <summary>
+      <span class="algorithm-card__kind">${item.kind === "DIAGNOSTIC" ? "Diagnóstico" : "Terapéutico"}</span>
+      <strong>${escapeHtml(item.title)}</strong>
+      <small>${escapeHtml(item.area)}</small>
+    </summary>
+    <ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+    <p class="algorithm-card__source">${escapeHtml(item.source)}</p>
+  </details>`).join("") : '<p class="missing">Todavía no hay algoritmos de este tipo.</p>';
+}
+
+// La actividad dejó de ser una vista del menú: vive dentro de Configuración, porque se
+// consulta cuando hay una duda sobre un cambio, no todos los días.
 async function loadActivity() {
-  elements.activityList.innerHTML = '<div class="loading-card">Cargando actividad…</div>';
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Actividad</h3><p class="form-help">Cada cambio material conserva autor, fecha y entidad afectada.</p></div></div>
+      <div id="activity-list" class="activity-list"><div class="loading-card">Cargando actividad…</div></div>
+    </section>`;
+  elements.activityList = elements.settingsContent.querySelector("#activity-list");
   try {
     const response = await api("/api/activity");
     renderActivity(response.items);
@@ -3319,10 +3552,10 @@ function activateView(view) {
   state.activeView = view;
   document.querySelectorAll(".view").forEach((section) => { section.hidden = section.id !== `${view}-view`; });
   document.querySelectorAll("[data-view]").forEach((button) => { button.classList.toggle("is-active", button.dataset.view === view); });
-  if (view === "activity") loadActivity();
   if (view === "tasks") loadTasksCenter();
   if (view === "census") loadCensus();
   if (view === "settings") loadSettings();
+  if (view === "algorithms") loadAlgorithms();
   elements.mainContent.focus({ preventScroll: true });
 }
 
@@ -3403,7 +3636,22 @@ document.addEventListener("keydown", (event) => {
 });
 document.querySelectorAll("#new-patient-top, #new-patient-empty").forEach((button) => button.addEventListener("click", openNewPatientDialog));
 document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => closeDialog(button.dataset.closeDialog)));
-document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => activateView(button.dataset.view)));
+document.querySelector("#settings-tabs")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-settings-tab]");
+  if (button) loadSettings(button.dataset.settingsTab);
+});
+document.querySelector("#algorithm-filter")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-algorithm-kind]");
+  if (button) loadAlgorithms(button.dataset.algorithmKind);
+});
+// Con la ficha abierta, el diálogo modal se queda con todos los clics y el menú de la
+// izquierda no respondía: parecía que la aplicación se colgaba. Ir a otra vista cierra la
+// ficha primero, que es lo que significa pedir otra vista.
+document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", async () => {
+  const open = document.querySelector("dialog[open]");
+  if (open) await closeDialog(open.id);
+  activateView(button.dataset.view);
+}));
 document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) closeDialog(dialog.id);

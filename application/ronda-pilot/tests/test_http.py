@@ -160,6 +160,29 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertIn("sección de indicaciones no es válida", invalida["error"]["message"])
 
+    def test_patient_export_carries_everything_recorded_and_is_audited(self) -> None:
+        """Traspaso: el archivo es un volcado de lo registrado, no un resumen."""
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, alias="Traspaso HTTP ficticio")
+        self.request("PUT", f"/api/episodes/{episode['id']}/indications",
+                     {"sectionCode": "DIET", "text": "Régimen liviano"}, headers)
+
+        status, _, _ = self.request("GET", f"/api/episodes/{episode['id']}/export")
+        self.assertEqual(401, status)
+
+        status, bundle, _ = self.request("GET", f"/api/episodes/{episode['id']}/export", headers={"Cookie": cookie})
+        self.assertEqual(200, status)
+        self.assertEqual("ronda-export-1", bundle["schemaVersion"])
+        self.assertEqual("Solo pacientes ficticios", bundle["dataPolicy"])
+        self.assertTrue({"episode", "management", "clinical", "composition", "indications", "perioperative"} <= set(bundle))
+        self.assertEqual("Traspaso HTTP ficticio", bundle["episode"]["display_alias"])
+        self.assertEqual("Régimen liviano", bundle["indications"]["entries"][0]["text"])
+
+        status, actividad, _ = self.request("GET", "/api/activity", headers={"Cookie": cookie})
+        self.assertEqual(200, status)
+        self.assertIn("EPISODE_EXPORTED", [item["action"] for item in actividad["items"]])
+
     def test_i1_edit_transition_history_filter_and_conflict_contract(self) -> None:
         cookie, csrf = self.login()
         headers = {"Cookie": cookie, "X-CSRF-Token": csrf}

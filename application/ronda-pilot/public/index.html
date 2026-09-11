@@ -112,8 +112,8 @@
           <button class="nav-item" data-view="tasks" type="button">
             <span class="nav-icon" aria-hidden="true">☑</span><span>Pendientes</span>
           </button>
-          <button class="nav-item" data-view="activity" type="button">
-            <span class="nav-icon" aria-hidden="true">↻</span><span>Actividad</span>
+          <button class="nav-item" data-view="algorithms" type="button">
+            <span class="nav-icon" aria-hidden="true">⌥</span><span>Algoritmos</span>
           </button>
           <button class="nav-item" data-view="settings" type="button">
             <span class="nav-icon" aria-hidden="true">⚙</span><span>Configuración</span>
@@ -174,7 +174,7 @@
             <!-- El aviso de simulación se conserva siempre: dice con qué datos se puede
                  trabajar y, en piloto local, que se entra sin contraseña. Pasa de tarjeta
                  a una línea para no ocupar una fila entera de la pantalla. -->
-            <p class="simulation-banner" role="status">
+            <p class="simulation-banner" role="status" data-access-notice>
               <strong>Entorno de simulación</strong>
               <span>Todo paciente debe ser inventado. La ficha hospitalaria no está conectada.</span>
               <span class="simulation-banner__tag">0.9</span>
@@ -239,23 +239,40 @@
             <div id="task-center-list" class="task-center-list"></div>
           </section>
 
-          <section id="activity-view" class="view" hidden>
+          <!-- Algoritmos diagnósticos y terapéuticos. Primera versión: solo estructura y
+               una referencia de ejemplo, para acordar cómo queremos que se vean. Se irá
+               construyendo por patología quirúrgica, que es donde el manejo se parece. -->
+          <section id="algorithms-view" class="view" hidden>
             <div class="page-heading">
               <div>
-                <p class="eyebrow">Trazabilidad</p>
-                <h1>Actividad</h1>
-                <p class="muted">Cada cambio material conserva autor, fecha y entidad afectada.</p>
+                <h1>Algoritmos</h1>
+                <p class="muted">Referencia para consultar, nunca una sugerencia sobre tu paciente.</p>
+              </div>
+              <div id="algorithm-filter" class="segmented" role="group" aria-label="Tipo de algoritmo">
+                <button type="button" data-algorithm-kind="ALL" aria-pressed="true">Todos</button>
+                <button type="button" data-algorithm-kind="DIAGNOSTIC" aria-pressed="false">Diagnósticos</button>
+                <button type="button" data-algorithm-kind="THERAPEUTIC" aria-pressed="false">Terapéuticos</button>
               </div>
             </div>
-            <div id="activity-list" class="activity-list"></div>
+            <p class="simulation-banner" role="status">
+              <strong>Referencia, no indicación</strong>
+              <span>Ronda no aplica un algoritmo a tu paciente ni compara su caso con él. La decisión es del médico tratante.</span>
+            </p>
+            <div id="algorithm-list" class="algorithm-list"></div>
           </section>
 
           <section id="settings-view" class="view" hidden>
             <div class="page-heading">
               <div>
-                <p class="eyebrow">Preferencias personales</p>
                 <h1>Configuración</h1>
                 <p class="muted">Lo que se guarda aquí es tuyo y de este equipo. No cambia el catálogo para nadie más.</p>
+              </div>
+              <!-- Subpáginas en vez de una sola pantalla con todo apilado. -->
+              <div id="settings-tabs" class="segmented" role="tablist" aria-label="Secciones de configuración">
+                <button type="button" role="tab" data-settings-tab="profile" aria-pressed="true">Perfil</button>
+                <button type="button" role="tab" data-settings-tab="laboratory" aria-pressed="false">Laboratorio</button>
+                <button type="button" role="tab" data-settings-tab="activity" aria-pressed="false">Actividad</button>
+                <button type="button" role="tab" data-settings-tab="data" aria-pressed="false">Datos y copias</button>
               </div>
             </div>
             <div id="settings-content" class="settings-content"></div>
@@ -337,7 +354,7 @@
       <nav class="mobile-nav" aria-label="Navegación móvil">
         <button class="mobile-nav__item is-active" data-view="census" type="button"><span>▦</span> Mi sala</button>
         <button class="mobile-nav__item" data-view="tasks" type="button"><span>☑</span> Pendientes</button>
-        <button class="mobile-nav__item" data-view="activity" type="button"><span>↻</span> Actividad</button>
+        <button class="mobile-nav__item" data-view="algorithms" type="button"><span>⌥</span> Algoritmos</button>
         <button class="mobile-nav__item" data-view="settings" type="button"><span>&#9881;</span> Ajustes</button>
           <button class="mobile-nav__item" data-view="foundation" type="button"><span>✓</span> Estado</button>
       </nav>

@@ -990,6 +990,34 @@ p { line-height: 1.55; }
 .lab-draft-card { margin-top: 10px; }
 .lab-draft-card form { display: grid; gap: 10px; margin-top: 10px; }
 .panel-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Pendientes agrupados por paciente: la cabecera dice de quién son y la tarjeta ya no
+   repite el alias en cada fila. */
+.task-group { margin-bottom: 18px; }
+.task-group__header { display: flex; align-items: baseline; gap: 12px; padding: 0 2px 8px; border-bottom: 1px solid var(--line); }
+.task-group__header strong { font-size: .95rem; font-weight: 620; letter-spacing: -.012em; }
+.task-group__header span { color: var(--muted); font-size: .76rem; }
+.task-group__header .text-button { margin-left: auto; }
+.task-group .task-center-card { margin-top: 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; box-shadow: none; background: transparent; }
+.task-center-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.task-center-card__head h2 { margin: 0; font-size: .855rem; font-weight: 570; letter-spacing: -.008em; }
+.task-group .task-center-card p { margin: 3px 0 0; color: var(--muted); font-size: .76rem; }
+.task-group .task-center-card[data-overdue="true"] { box-shadow: none; border-left: 2px solid var(--red-700); padding-left: 11px; }
+
+/* Algoritmos: una lista de referencias que se despliegan. No son tarjetas destacadas ni
+   se parecen a nada que viva dentro de la ficha, a propósito: esto es material de
+   consulta, no una sugerencia sobre un paciente. */
+.algorithm-list { display: grid; gap: 0; }
+.algorithm-card { border-bottom: 1px solid var(--line-soft); background: var(--surface); }
+.algorithm-card:first-child { border-top: 1px solid var(--line-soft); }
+.algorithm-card > summary { display: flex; align-items: baseline; gap: 12px; padding: 13px 15px; cursor: pointer; list-style: none; }
+.algorithm-card > summary::-webkit-details-marker { display: none; }
+.algorithm-card > summary:hover { background: var(--canvas); }
+.algorithm-card > summary strong { flex: 1 1 auto; min-width: 0; font-size: .875rem; font-weight: 570; }
+.algorithm-card > summary small { flex: 0 0 auto; color: var(--muted); font-size: .74rem; }
+.algorithm-card__kind { flex: 0 0 auto; padding: 2px 9px; border-radius: 999px; background: var(--blue-50); color: var(--blue-700); font-size: .68rem; font-weight: 620; }
+.algorithm-card ol { display: grid; gap: 6px; margin: 0; padding: 0 15px 4px 34px; font-size: .82rem; line-height: 1.5; }
+.algorithm-card__source { margin: 10px 15px 14px; color: var(--muted-soft); font-size: .72rem; }
+
 /* Hoja de indicaciones: catorce filas con la etiqueta a la izquierda y el texto a la
    derecha, en el orden en que se dicta. Sin cajas, sin acordeones, sin botón de guardar:
    se escribe de arriba abajo y cada campo se guarda al salir. La etiqueta de una sección

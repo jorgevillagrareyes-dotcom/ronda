@@ -143,6 +143,8 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     if (await close.count()) await close.click();
     await page.locator('[data-view="settings"]:visible').first().click();
     await expect(page.locator('#settings-view')).toBeVisible();
+    // Configuración abre en Perfil; el laboratorio es su propia subpágina.
+    await page.locator('[data-settings-tab="laboratory"]').click();
     const row = page.locator('.settings-table tbody tr').first();
     await expect(row).toBeVisible();
     const favorite = row.locator('input[type=checkbox]');

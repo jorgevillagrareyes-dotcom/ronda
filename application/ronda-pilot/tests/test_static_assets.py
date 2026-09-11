@@ -343,7 +343,7 @@ class StaticAssetTests(unittest.TestCase):
         for marker in ('data-view="settings"', 'id="settings-view"', 'id="settings-content"', "<h1>Configuración</h1>"):
             self.assertIn(marker, self.html)
         for marker in (
-            "async function loadSettings()",
+            "async function loadSettings(",
             'if (view === "settings") loadSettings();',
             '/api/lab-settings',
             "Exámenes favoritos",
@@ -352,9 +352,29 @@ class StaticAssetTests(unittest.TestCase):
             'name="unit__',
         ):
             self.assertIn(marker, self.javascript)
+        # Subpáginas: perfil, laboratorio, actividad y datos, en vez de una sola pantalla.
+        for marker in ('id="settings-tabs"', 'data-settings-tab="profile"', 'data-settings-tab="activity"'):
+            self.assertIn(marker, self.html)
+        self.assertIn('const SETTINGS_TABS = ["profile", "laboratory", "activity", "data"]', self.javascript)
         # Guardar envía solo lo que cambió y nunca crea exámenes en el catálogo del equipo.
         self.assertIn("if (unit === before.unit && favorite === before.favorite) return [];", self.javascript)
         self.assertIn("No cambia el catálogo para nadie más", self.html)
+
+    def test_algorithms_are_reference_material_and_never_reach_the_patient_record(self) -> None:
+        """Los algoritmos son material de consulta, como tener la guía abierta al lado.
+
+        Lo que se comprueba es la separación: la vista existe en el menú, declara que es
+        referencia y no indicación, y su contenido no se inyecta en ninguna parte de la
+        ficha ni se mezcla con el plan escrito por el profesional.
+        """
+        for marker in ('data-view="algorithms"', 'id="algorithms-view"', 'id="algorithm-list"', "Referencia, no indicación"):
+            self.assertIn(marker, self.html)
+        self.assertIn("const ALGORITHMS = [", self.javascript)
+        self.assertIn('if (view === "algorithms") loadAlgorithms();', self.javascript)
+        # El módulo solo dibuja su propia vista: nunca escribe dentro del espacio del paciente.
+        cuerpo = self.javascript.split("function loadAlgorithms(", 1)[1].split("\n}\n", 1)[0]
+        for prohibido in ("patientDialogContent", "visit-summary", "plan-create-form", "api("):
+            self.assertNotIn(prohibido, cuerpo)
 
     def test_visit_reads_in_two_columns_without_reordering_its_blocks(self) -> None:
         """Bloque F: lectura rápida sin mover nada de sitio."""
@@ -494,7 +514,9 @@ class StaticAssetTests(unittest.TestCase):
 
     def test_i5_client_exposes_since_review_stale_warning_and_nonclinical_handoff(self) -> None:
         for marker in (
-            "Cambios desde mi última revisión",
+            # La lista de cambios ya no encabeza el panel: vive plegada, porque en un piloto
+            # individual es siempre lo que uno mismo acaba de hacer.
+            "cambios desde tu última revisión",
             'id="mark-episode-reviewed"',
             "Puede haber datos desactualizados",
             'id="handoff-form"',
@@ -508,10 +530,12 @@ class StaticAssetTests(unittest.TestCase):
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
             'id="print-census"',
-            "Iniciar preparación",
+            "Iniciar medición de preparación",
             "Terminar preparación",
             "Pendientes olvidados",
-            "Imprimir hoja de este paciente",
+            # Dentro del paciente quedan dos acciones; la medición del piloto se lee aparte.
+            "Imprimir ficha de este paciente",
+            'id="export-episode"',
             "no se registró la exportación",
             "Sin registrar",
         ):
