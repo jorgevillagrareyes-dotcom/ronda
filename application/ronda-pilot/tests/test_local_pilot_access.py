@@ -87,6 +87,37 @@ class LocalPilotAccessTests(unittest.TestCase):
             con.execute("UPDATE users SET active=0 WHERE id=?", (self.user["user_id"],))
         self.assertEqual(401, self.request("POST", "/api/session", {"localPilot": True})[0])
 
+    def test_env_file_none_starts_an_instance_that_inherits_no_configuration(self):
+        """La base del piloto no debe heredar el acceso directo del censo habitual.
+
+        Vaciar la variable en un .cmd no bastaba: al borrarla, load_env_file volvía a
+        definirla desde .env. `WARDOS_ENV_FILE=none` no carga ningún archivo.
+        """
+        import os
+        from wardos.config import load_env_file, resolve_env_file
+
+        env_path = Path(self.temp.name) / ".env"
+        env_path.write_text("WARDOS_LOCAL_PILOT_USER_ID=heredado-del-censo\n", encoding="utf-8")
+        previo = os.environ.pop("WARDOS_LOCAL_PILOT_USER_ID", None)
+        anterior_override = os.environ.get("WARDOS_ENV_FILE")
+        try:
+            os.environ["WARDOS_ENV_FILE"] = "none"
+            self.assertIsNone(resolve_env_file(env_path))
+            load_env_file(resolve_env_file(env_path))
+            self.assertIsNone(os.environ.get("WARDOS_LOCAL_PILOT_USER_ID"))
+
+            os.environ.pop("WARDOS_ENV_FILE")
+            self.assertEqual(env_path, resolve_env_file(env_path))
+            load_env_file(resolve_env_file(env_path))
+            self.assertEqual("heredado-del-censo", os.environ.get("WARDOS_LOCAL_PILOT_USER_ID"))
+        finally:
+            os.environ.pop("WARDOS_LOCAL_PILOT_USER_ID", None)
+            os.environ.pop("WARDOS_ENV_FILE", None)
+            if previo is not None:
+                os.environ["WARDOS_LOCAL_PILOT_USER_ID"] = previo
+            if anterior_override is not None:
+                os.environ["WARDOS_ENV_FILE"] = anterior_override
+
     def test_direct_mode_cannot_bind_public_interface(self):
         with self.assertRaises(ValueError):
             replace(self.config, host="0.0.0.0", local_pilot_user_id=self.user["user_id"])

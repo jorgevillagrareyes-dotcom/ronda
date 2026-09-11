@@ -58,6 +58,55 @@ class MigrationTests(unittest.TestCase):
             self.assertTrue({"treatment_kind", "category_code", "is_conditional", "condition_text"} <= columns)
             self.assertEqual(0, treatment_rows)
 
+    def test_expanded_lab_catalog_is_available_to_every_team_and_reversible(self) -> None:
+        """El catálogo ampliado son nombres y unidades, no recomendaciones clínicas."""
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "catalogo.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                total = connection.execute("SELECT COUNT(*) FROM analyte_catalog").fetchone()[0]
+                sin_equipo = connection.execute(
+                    "SELECT COUNT(*) FROM analyte_catalog WHERE team_id IS NULL AND active = 1"
+                ).fetchone()[0]
+                paneles = connection.execute("SELECT COUNT(*) FROM lab_panel_templates").fetchone()[0]
+                nombres = {row[0] for row in connection.execute("SELECT name FROM analyte_catalog")}
+                huerfanos = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM lab_panel_template_items i
+                    LEFT JOIN analyte_catalog a ON a.id = i.analyte_id
+                    WHERE a.id IS NULL
+                    """
+                ).fetchone()[0]
+                duplicados = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM (
+                        SELECT normalized_name FROM analyte_catalog WHERE team_id IS NULL
+                        GROUP BY normalized_name HAVING COUNT(*) > 1
+                    )
+                    """
+                ).fetchone()[0]
+            self.assertGreaterEqual(total, 90)
+            self.assertEqual(total, sin_equipo)
+            self.assertGreaterEqual(paneles, 13)
+            self.assertEqual(0, huerfanos)
+            self.assertEqual(0, duplicados)
+            for esperado in (
+                "Urocultivo", "LDH", "Creatina quinasa", "Lactato",
+                "Hemoglobina glicosilada A1c", "Estudio citológico de líquido",
+                "TTPA", "Sedimento urinario",
+            ):
+                self.assertIn(esperado, nombres)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "023_expanded_lab_catalog.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                restante = connection.execute("SELECT COUNT(*) FROM analyte_catalog").fetchone()[0]
+                integridad = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertEqual(22, restante)
+            self.assertEqual("ok", integridad)
+
     def test_every_productive_migration_except_the_initial_one_has_a_rollback(self) -> None:
         migrations = sorted(p.name for p in (PROJECT_ROOT / "migrations").glob("*.sql"))
         rollbacks = {p.name for p in (PROJECT_ROOT / "migrations" / "rollback").glob("*.down.sql")}

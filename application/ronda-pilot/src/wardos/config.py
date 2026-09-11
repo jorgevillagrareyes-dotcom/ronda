@@ -5,9 +5,23 @@ from pathlib import Path
 import os
 
 
-def load_env_file(path: Path) -> None:
+def resolve_env_file(default: Path) -> Path | None:
+    """Elige qué archivo de entorno cargar.
+
+    `WARDOS_ENV_FILE=none` no carga ninguno: es la forma de arrancar una instancia que
+    no debe heredar la configuración del censo habitual —por ejemplo la base de
+    demostración del piloto, donde el acceso directo tiene que quedar desactivado—.
+    Vaciar la variable en un `.cmd` no bastaba: al borrarla, `.env` volvía a definirla.
+    """
+    override = os.getenv("WARDOS_ENV_FILE", "").strip()
+    if override.lower() == "none":
+        return None
+    return Path(override) if override else default
+
+
+def load_env_file(path: Path | None) -> None:
     """Carga un archivo .env simple sin reemplazar variables ya definidas."""
-    if not path.exists():
+    if path is None or not path.exists():
         return
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
