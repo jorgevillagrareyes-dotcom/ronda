@@ -10,6 +10,11 @@ data/*.sqlite3-*
 data/print-preview/
 data/ventana/
 backups/
+# El ejecutable y lo que PyInstaller deja al empaquetar: se reconstruye con
+# scripts/build_executable.py y no tiene por qué vivir en la historia del proyecto.
+dist/
+build/
+*.spec
 .coverage
 playwright-report/
 test-results/

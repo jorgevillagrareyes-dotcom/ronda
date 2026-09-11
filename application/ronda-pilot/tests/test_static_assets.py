@@ -120,6 +120,31 @@ class StaticAssetTests(unittest.TestCase):
         shortcut = (PROJECT_ROOT / "ABRIR_COMO_APP.cmd").read_text(encoding="utf-8")
         self.assertIn("scripts\\app.pyw", shortcut)
 
+    def test_the_executable_bundles_the_interface_but_never_the_database(self) -> None:
+        """PyInstaller descomprime lo incluido en una carpeta temporal que se borra al cerrar.
+
+        La interfaz y las migraciones pueden viajar ahí porque no cambian. La base NO: una
+        base en esa carpeta desaparecería con los pacientes dentro. Va junto al ejecutable,
+        donde se ve, se respalda y se puede cifrar.
+        """
+        guion = (PROJECT_ROOT / "scripts" / "build_executable.py").read_text(encoding="utf-8")
+        self.assertIn("--add-data", guion)
+        self.assertIn("'public'", guion)
+        self.assertIn("'migrations'", guion)
+        self.assertNotIn("data{separador}data", guion)
+        self.assertIn("--noconsole", guion)
+
+        entrada = (PROJECT_ROOT / "scripts" / "app.pyw").read_text(encoding="utf-8")
+        # Bajo PyInstaller, `__file__` apunta dentro de la carpeta temporal: subir un nivel
+        # lleva a un sitio sin migraciones, y el ejecutable arrancaba con la base vacía.
+        self.assertIn("_MEIPASS", entrada)
+        self.assertIn("def _raiz_de_datos", entrada)
+        self.assertIn("DATOS_ROOT / \"data\" / \"ventana\"", entrada)
+
+        config = (PROJECT_ROOT / "src" / "wardos" / "config.py").read_text(encoding="utf-8")
+        self.assertIn("def bundled_root", config)
+        self.assertIn("def user_data_root", config)
+
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
         self.assertNotIn("localStorage", combined)

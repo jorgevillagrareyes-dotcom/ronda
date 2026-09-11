@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,6 +44,26 @@ def _as_bool(value: str, *, name: str) -> bool:
     raise ValueError(f"{name} debe ser true o false")
 
 
+def bundled_root() -> Path | None:
+    """Dónde viven `public/` y `migrations/` cuando Ronda corre como ejecutable.
+
+    PyInstaller descomprime los archivos incluidos en una carpeta temporal y deja su ruta
+    en `sys._MEIPASS`. Esa carpeta desaparece al cerrar, así que sirve para lo que no
+    cambia —la interfaz y las migraciones— y nunca para la base de datos.
+    """
+    empaquetado = getattr(sys, "_MEIPASS", None)
+    return Path(empaquetado) if empaquetado else None
+
+
+def user_data_root() -> Path:
+    """Dónde vive la base cuando Ronda corre como ejecutable.
+
+    Junto al .exe, no dentro: lo de dentro se borra al cerrar. Que esté al lado también
+    hace evidente qué archivo hay que respaldar y cuál hay que cifrar.
+    """
+    return Path(sys.executable).resolve().parent
+
+
 @dataclass(frozen=True, slots=True)
 class AppConfig:
     project_root: Path
@@ -60,7 +81,9 @@ class AppConfig:
 
     @classmethod
     def from_environment(cls, project_root: Path | None = None) -> "AppConfig":
-        root = (project_root or Path(__file__).resolve().parents[2]).resolve()
+        # Como ejecutable, la interfaz y las migraciones salen del paquete; la base, no.
+        root = (project_root or bundled_root() or Path(__file__).resolve().parents[2]).resolve()
+        datos = user_data_root() if bundled_root() else root
         environment = os.getenv("WARDOS_ENV", "development").strip().lower()
         if environment not in {"development", "test"}:
             raise ValueError(
@@ -68,11 +91,11 @@ class AppConfig:
             )
 
         database_value = os.getenv(
-            "WARDOS_DATABASE_PATH", str(root / "data" / "wardos.sqlite3")
+            "WARDOS_DATABASE_PATH", str(datos / "data" / "wardos.sqlite3")
         )
         database_path = Path(database_value)
         if not database_path.is_absolute():
-            database_path = (root / database_path).resolve()
+            database_path = (datos / database_path).resolve()
 
         port = int(os.getenv("WARDOS_PORT", "8042"))
         session_hours = int(os.getenv("WARDOS_SESSION_HOURS", "8"))

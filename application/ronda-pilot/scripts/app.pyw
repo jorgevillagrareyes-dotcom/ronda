@@ -23,7 +23,27 @@ import urllib.error
 import urllib.request
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+def _raiz_de_archivos() -> Path:
+    """Dónde están `public/` y `migrations/`.
+
+    Como ejecutable, PyInstaller descomprime lo incluido en una carpeta temporal y deja su
+    ruta en `sys._MEIPASS`; `__file__` apunta dentro de esa carpeta, así que subir un nivel
+    lleva a un sitio sin migraciones. Eso hacía que el ejecutable arrancara con una base
+    vacía y respondiera 500 al primer clic.
+    """
+    empaquetado = getattr(sys, "_MEIPASS", None)
+    return Path(empaquetado) if empaquetado else Path(__file__).resolve().parents[1]
+
+
+def _raiz_de_datos() -> Path:
+    """Dónde vive lo que tiene que sobrevivir al cierre: la base y el perfil de la ventana."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[1]
+
+
+PROJECT_ROOT = _raiz_de_archivos()
+DATOS_ROOT = _raiz_de_datos()
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from wardos.config import AppConfig, load_env_file, resolve_env_file  # noqa: E402
@@ -57,7 +77,7 @@ def edge() -> Path | None:
 
 
 def main() -> int:
-    load_env_file(resolve_env_file(PROJECT_ROOT / ".env"))
+    load_env_file(resolve_env_file(DATOS_ROOT / ".env"))
     config = AppConfig.from_environment(PROJECT_ROOT)
     url = f"http://{config.host}:{config.port}/"
 
@@ -90,7 +110,7 @@ def main() -> int:
 
     # Un perfil propio hace que la ventana sea de Ronda y no del navegador: icono propio
     # en la barra de tareas, y el tamaño y la posición se recuerdan entre sesiones.
-    perfil = PROJECT_ROOT / "data" / "ventana"
+    perfil = DATOS_ROOT / "data" / "ventana"
     perfil.mkdir(parents=True, exist_ok=True)
     ventana = subprocess.Popen([
         str(navegador), f"--app={url}", f"--user-data-dir={perfil}", VENTANA,
