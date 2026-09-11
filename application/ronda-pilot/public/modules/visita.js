@@ -93,32 +93,6 @@ export function renderVisitObjective(item) {
   return `Objetivo: ${escapeHtml(item.formulation)}${stateLabel}`;
 }
 
-export function renderVisitCurrentTreatment(treatments, courses) {
-  const activeTreatments = (treatments || []).filter((item) => item.status === "ACTIVE");
-  const activeCourses = (courses || []).filter((course) => course.status === "ACTIVE");
-  if (!activeTreatments.length && !activeCourses.length) return "";
-  const treatmentItems = activeTreatments.map((item) => {
-    const effectiveStatus = item.effective_status || item.status;
-    const details = [
-      item.dose, item.route ? `Vía ${item.route}` : null, item.frequency, item.indication,
-      item.is_conditional ? `Condicional: ${item.condition_text}` : null,
-      effectiveStatus === "TEMPORARILY_PAUSED" ? "SUSPENDIDO TEMPORALMENTE" : null,
-    ].filter(Boolean).map(escapeHtml).join(" · ");
-    return `<li data-effective-status="${escapeHtml(effectiveStatus)}"><strong>${escapeHtml(item.name)}</strong>${details ? `<span>${details}</span>` : ""}</li>`;
-  }).join("");
-  const antimicrobialItems = activeCourses.map((course) => {
-    const agentName = course.agentName || course.agent_name;
-    const dayCount = course.dayCount ?? course.day_count;
-    const details = [
-      `Día ${dayCount}`,
-      course.route ? `Vía ${course.route}` : null,
-      course.indication || null,
-    ].filter(Boolean).map(escapeHtml).join(" · ");
-    return `<li><strong>${escapeHtml(agentName)}</strong><span>${details}</span></li>`;
-  }).join("");
-  return `<section class="visit-current-treatment"><h4>Tratamiento actual</h4>${treatmentItems ? `<ul>${treatmentItems}</ul>` : ""}${antimicrobialItems ? `<h5>Antimicrobianos</h5><ul>${antimicrobialItems}</ul>` : ""}<small>Solo tratamientos consignados explícitamente en Ronda; no se deducen del plan.</small></section>`;
-}
-
 export function renderVisitTasks(items) {
   if (!items?.length) return '<p class="visit-none">Sin pendientes abiertos.</p>';
   const priorityOrder = { CRITICAL: 0, HIGH: 1, ROUTINE: 2, LOW: 3 };
@@ -147,7 +121,7 @@ export function renderVisitSoap(drafts) {
     return `<article><h5>${escapeHtml(label)}</h5>${text ? `<p>${escapeHtml(text)}</p>` : '<p class="missing">Sin registrar</p>'}</article>`;
   }).join("");
   const unsavedWarning = draft.editBuffer ? '<p class="visit-soap-warning">Hay cambios sin guardar en Evolucionar; aquí se muestra la última versión guardada.</p>' : "";
-  return `<details class="visit-soap-disclosure"><summary><span>SOAP más reciente</span><small>${escapeHtml(status)} · desplegar</small></summary><div class="visit-soap-content"><header><span>${escapeHtml(draft.author_name)}</span><time>Actualizado ${escapeHtml(relativeTime(draft.updated_at))} · v${escapeHtml(draft.version)}</time></header>${unsavedWarning}<div class="visit-soap-sections">${sectionCards}</div><p class="visit-soap-contract">Vista de lectura. Edita y guarda el SOAP desde Evolucionar; Ronda no lo registra en la ficha hospitalaria.</p></div></details>`;
+  return `<details class="visit-soap-disclosure"><summary><span>SOAP más reciente</span><small>${escapeHtml(status)} · desplegar</small></summary><div class="visit-soap-content"><header><span>${escapeHtml(draft.author_name)}</span><time>Actualizado ${escapeHtml(relativeTime(draft.updated_at))}</time></header>${unsavedWarning}<div class="visit-soap-sections">${sectionCards}</div><p class="visit-soap-contract">Vista de lectura. Edita y guarda el SOAP desde Evolucionar; Ronda no lo registra en la ficha hospitalaria.</p></div></details>`;
 }
 
 export function renderVisitEssentialMissing({ episode, one, two, current, action, drafts }) {

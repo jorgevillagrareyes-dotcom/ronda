@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -53,10 +54,10 @@ class IndicationSheetTests(unittest.TestCase):
 
     def test_order_is_fixed_and_starts_with_the_order_jorge_dictates(self) -> None:
         """El orden es la decisión: no se reordena desde la interfaz ni desde los datos."""
-        codigos = [code for code, _, _ in INDICATION_SECTIONS]
+        codigos = [code for code, *_rest in INDICATION_SECTIONS]
         self.assertEqual(
-            ["REST", "DIET", "OXYGEN", "FLUIDS", "ANTIBIOTICS", "ANALGESIA", "CHRONIC",
-             "THROMBOPROPHYLAXIS", "MONITORING", "STOCKINGS"],
+            ["REST", "DIET", "OXYGEN", "FLUIDS", "ANTIBIOTICS", "ANALGESIA", "ANTIEMETICS",
+             "GASTRIC_PROTECTION", "THROMBOPROPHYLAXIS", "CHRONIC"],
             codigos[:10],
         )
         self.assertEqual("OTHER", codigos[-1])
@@ -65,6 +66,68 @@ class IndicationSheetTests(unittest.TestCase):
         self.assertEqual(codigos, [section["code"] for section in hoja["sections"]])
         self.assertEqual([], hoja["entries"])
         self.assertFalse(hoja["contracts"]["copiedFromPreviousDay"])
+
+    def test_medication_sections_travel_together_under_one_group(self) -> None:
+        """Jorge, primer día de uso: los fármacos separados «por grupos de relevancia».
+
+        El grupo no reordena nada ni parte la hoja: agrupa lo que ya estaba en su sitio.
+        """
+        with self.database.connect() as connection:
+            hoja = get_indication_sheet(connection, self.principal, self.episode["id"])
+        farmacos = [section["code"] for section in hoja["sections"] if section["group"] == "FARMACOS"]
+        self.assertEqual(
+            ["ANTIBIOTICS", "ANALGESIA", "ANTIEMETICS", "GASTRIC_PROTECTION",
+             "THROMBOPROPHYLAXIS", "CHRONIC"],
+            farmacos,
+        )
+        # Solo el antibiótico cuenta días: es donde el día de tratamiento cambia la conducta.
+        cuentan = [section["code"] for section in hoja["sections"] if section["countsDays"]]
+        self.assertEqual(["ANTIBIOTICS"], cuentan)
+
+    def test_antibiotic_day_is_counted_from_its_start_date_and_never_guessed(self) -> None:
+        """Sin fecha no hay día. El día uno no se deduce de cuándo se escribió la línea."""
+        episode_id = self.episode["id"]
+        with self.database.transaction() as connection:
+            sin_fecha = save_indication_entry(connection, self.principal, episode_id, {
+                "sectionCode": "ANTIBIOTICS", "text": "Ceftriaxona 1 g EV cada 12 h",
+            }, "atb-sin-fecha")
+        self.assertIsNone(sin_fecha["dayOfTreatment"])
+
+        inicio = (datetime.now(timezone.utc).date() - timedelta(days=2)).isoformat()
+        with self.database.transaction() as connection:
+            con_fecha = save_indication_entry(connection, self.principal, episode_id, {
+                "sectionCode": "ANTIBIOTICS", "text": "Ceftriaxona 1 g EV cada 12 h",
+                "startedOn": inicio, "expectedVersion": sin_fecha["version"],
+            }, "atb-con-fecha")
+        self.assertEqual(3, con_fecha["dayOfTreatment"])
+
+        # Guardar solo el texto no puede borrar la fecha de al lado: la hoja guarda campo
+        # por campo, y el campo de texto no sabe nada del campo de fecha.
+        with self.database.transaction() as connection:
+            solo_texto = save_indication_entry(connection, self.principal, episode_id, {
+                "sectionCode": "ANTIBIOTICS", "text": "Ceftriaxona 1 g EV cada 24 h",
+                "expectedVersion": con_fecha["version"],
+            }, "atb-solo-texto")
+        self.assertEqual(3, solo_texto["dayOfTreatment"])
+
+        with self.database.connect() as connection:
+            hoja = get_indication_sheet(connection, self.principal, episode_id)
+        entrada = next(item for item in hoja["entries"] if item["section_code"] == "ANTIBIOTICS")
+        self.assertEqual(3, entrada["dayOfTreatment"])
+
+    def test_start_date_is_refused_where_it_would_mean_nothing(self) -> None:
+        """Una fecha de inicio en Reposo no significa nada, y una futura tampoco."""
+        with self.database.transaction() as connection, self.assertRaises(ValueError):
+            save_indication_entry(connection, self.principal, self.episode["id"], {
+                "sectionCode": "REST", "text": "Reposo relativo",
+                "startedOn": datetime.now(timezone.utc).date().isoformat(),
+            }, "reposo-con-fecha")
+        manana = (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat()
+        with self.database.transaction() as connection, self.assertRaises(ValueError):
+            save_indication_entry(connection, self.principal, self.episode["id"], {
+                "sectionCode": "ANTIBIOTICS", "text": "Ceftriaxona",
+                "startedOn": manana,
+            }, "atb-futuro")
 
     def test_only_written_sections_appear_and_keep_the_fixed_order(self) -> None:
         with self.database.transaction() as connection:

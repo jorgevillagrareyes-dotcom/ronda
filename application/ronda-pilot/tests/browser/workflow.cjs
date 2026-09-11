@@ -122,59 +122,75 @@ async function run() {
           await submit('[data-evolution-draft]', `/api/evolutions/${id}`);
           expect((await composition()).evolutionDrafts[0].content.sections.O.editedText).toBe(`O: revisión humana ficticia ${suffix}.`);
         });
-        await step('Dispositivo y curso antimicrobiano explícitos', async () => {
+        await step('Dispositivo explícito', async () => {
           await fill('#device-create-form [name=customLabel]', 'Dispositivo sintético de seguimiento');
           await submit('#device-create-form', '/devices');
-          await fill('#course-create-form [name=agentName]', 'Antimicrobiano ficticio');
-          await fill('#course-create-form [name=startedAt]', '2026-09-08T09:00');
-          await submit('#course-create-form', '/antimicrobials');
-          expect((await composition()).antimicrobialCourses.length).toBe(1);
+          // El nombre del dispositivo se lee entero: la tarjeta apila nombre y controles.
+          const tarjeta = page.locator('.device-card').first();
+          await reveal(tarjeta);
+          const nombre = tarjeta.locator('strong');
+          const ancho = await nombre.evaluate(el => ({ visible: el.clientWidth, real: el.scrollWidth }));
+          expect(ancho.real).toBeLessThanOrEqual(ancho.visible + 1);
         });
-        await step('Tratamiento condicional', async () => {
+        await step('La hoja de indicaciones guarda al salir del campo', async () => {
           await tab('evolve');
-          await fill('#hospital-treatment-create-form [name=name]', 'Terapia sintética de prueba');
-          await page.locator('#hospital-treatment-create-form [name=treatmentKind]').selectOption('MEDICATION');
-          await page.locator('#hospital-treatment-create-form [name=categoryCode]').selectOption('ANALGESIA');
-          await fill('#hospital-treatment-create-form [name=dose]', 'dosis sintética 1');
-          await page.locator('#hospital-treatment-create-form [name=isConditional]').check();
-          await fill('#hospital-treatment-create-form [name=conditionText]', 'Solo según condición ficticia consignada');
-          await submit('#hospital-treatment-create-form', '/hospital-treatments');
-          await expect.poll(async () => (await composition()).hospitalTreatments.length).toBe(1);
+          const guardado = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/indications'));
+          await fill('[data-indication-section=ANALGESIA]', 'Paracetamol 1 g EV cada 8 h fijo');
+          await page.locator('[data-indication-section=ANALGESIA]').blur();
+          expect((await guardado).ok()).toBeTruthy();
+          await expect(page.locator('[data-indication-row=ANALGESIA]')).toHaveClass(/is-written/);
         });
-        await step('Duplicado: edición posterior y doble clic', async () => {
-          await fill('#hospital-treatment-create-form [name=name]', 'Terapia sintética de prueba');
-          await page.locator('#hospital-treatment-create-form [name=treatmentKind]').selectOption('MEDICATION');
-          await fill('#hospital-treatment-create-form [name=dose]', 'dosis anterior ficticia');
-          await page.locator('#hospital-treatment-create-form button[type=submit]').click();
-          const acknowledge = page.locator('#hospital-treatment-create-form [data-duplicate-warning] button');
-          await expect(acknowledge).toBeVisible();
-          await fill('#hospital-treatment-create-form [name=dose]', 'dosis corregida ficticia');
-          await acknowledge.dblclick();
-          await expect.poll(async () => (await composition()).hospitalTreatments.length).toBe(2);
-          expect((await composition()).hospitalTreatments.some(x => x.dose === 'dosis corregida ficticia')).toBeTruthy();
-          await expect(page.locator('#hospital-treatment-create-form [name=name]')).toHaveValue('');
+        await step('El antibiótico cuenta días desde su fecha de inicio, y solo desde ahí', async () => {
+          const sinFecha = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/indications'));
+          await fill('[data-indication-section=ANTIBIOTICS]', 'Ceftriaxona ficticia 1 g EV cada 24 h');
+          await page.locator('[data-indication-section=ANTIBIOTICS]').blur();
+          await sinFecha;
+          // Sin fecha no hay día: Ronda no lo deduce de cuándo se escribió la línea.
+          await expect(page.locator('[data-indication-row=ANTIBIOTICS] [data-indication-day]')).toHaveText('');
+
+          const ayer = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+          const conFecha = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/indications'));
+          const campo = page.locator('[data-indication-start=ANTIBIOTICS]');
+          await reveal(campo);
+          await campo.fill(ayer);
+          await campo.blur();
+          expect((await conFecha).ok()).toBeTruthy();
+          await expect(page.locator('[data-indication-row=ANTIBIOTICS] [data-indication-day]')).toHaveText('día 2');
         });
-        await step('Borradores de tratamiento y conciliación conservados al priorizar', async () => {
-          await fill('#hospital-treatment-create-form [name=name]', 'NO GUARDADO sintético');
-          await fill('#medication-reconciliation-create-form [name=medicationName]', 'Habitual ficticio');
-          await page.locator('#patient-dialog-content [data-set-episode-priority=LOW]').click();
-          await expect(page.locator('#patient-dialog-content [data-set-episode-priority=LOW]')).toHaveAttribute('aria-pressed', 'true');
-          await expect(page.locator('#hospital-treatment-create-form [name=name]')).toHaveValue('NO GUARDADO sintético');
-          await expect(page.locator('#medication-reconciliation-create-form [name=medicationName]')).toHaveValue('Habitual ficticio');
-          await submit('#medication-reconciliation-create-form', '/medication-reconciliations');
-          await expect.poll(async () => (await composition()).medicationReconciliations.length).toBe(1);
+        await step('Los medicamentos ya no viven en un módulo aparte', async () => {
+          // Jorge, primer día de uso: «quitar tratamiento actual, las indicaciones ya
+          // tienen todos los medicamentos». Si el módulo vuelve, esta prueba lo dice.
+          for (const retirado of ['#hospital-treatment-create-form', '#medication-reconciliation-create-form', '#course-create-form']) {
+            await expect(page.locator(retirado)).toHaveCount(0);
+          }
+        });
+        await step('Una sección abierta cierra las demás, también tras refrescar la ficha', async () => {
+          const abrir = async nombre => {
+            const seccion = page.locator(`details[data-patient-section="${nombre}"]`);
+            if (await seccion.getAttribute('open') === null) await seccion.locator(':scope > summary').click();
+            return seccion;
+          };
+          await abrir('plan');
+          await abrir('pendientes');
+          await expect(page.locator('details[data-patient-section][open]')).toHaveCount(1);
+          // El identificador de cada sección sale del título, no de su posición: al
+          // reconstruir la ficha, un índice corrido abría dos secciones a la vez.
+          await page.locator('#patient-dialog-content [data-set-episode-priority=HIGH]').click();
+          await expect(page.locator('#patient-dialog-content [data-set-episode-priority=HIGH]')).toHaveAttribute('aria-pressed', 'true');
+          await expect(page.locator('details[data-patient-section][open]')).toHaveCount(1);
         });
         await step('Error de red conserva campos y permite reintentar', async () => {
-          const endpoint = `${base}/api/episodes/${episodeId}/hospital-treatments`;
-          await fill('#hospital-treatment-create-form [name=name]', 'Tratamiento ficticio con reintento');
-          await page.locator('#hospital-treatment-create-form [name=treatmentKind]').selectOption('MEDICATION');
+          const endpoint = `${base}/api/episodes/${episodeId}/imaging`;
+          await fill('#imaging-create-form [name=studyType]', 'Estudio ficticio con reintento');
           await context.route(endpoint, route => route.abort('connectionfailed'));
-          await page.locator('#hospital-treatment-create-form button[type=submit]').click();
-          await expect(page.locator('#hospital-treatment-create-form .form-error')).toBeVisible();
-          await expect(page.locator('#hospital-treatment-create-form [name=name]')).toHaveValue('Tratamiento ficticio con reintento');
+          const boton = page.locator('#imaging-create-form button[type=submit]');
+          await reveal(boton);
+          await boton.click();
+          await expect(page.locator('#imaging-create-form .form-error')).toBeVisible();
+          await expect(page.locator('#imaging-create-form [name=studyType]')).toHaveValue('Estudio ficticio con reintento');
           await context.unroute(endpoint);
-          await submit('#hospital-treatment-create-form', '/hospital-treatments');
-          expect((await composition()).hospitalTreatments.length).toBe(3);
+          await submit('#imaging-create-form', '/imaging');
+          await expect.poll(async () => (await composition()).imaging.length).toBe(2);
         });
         await step('Borrador de gestión sobrevive a un guardado de otra sección', async () => {
           // Antes solo se protegían tres formularios de tratamiento: plan y pendientes
@@ -197,20 +213,8 @@ async function run() {
           await submit('#task-create-form', '/tasks');
           await tab('visit');
           await expect(page.locator('#visit-summary')).toContainText('Revisar resultado sintético pendiente');
-          await expect(page.locator('#visit-summary')).toContainText('dosis corregida ficticia');
+          await expect(page.locator('#visit-summary')).toContainText('Ceftriaxona ficticia 1 g EV cada 24 h');
           await expect(page.locator('#visit-summary')).toContainText('Hallazgo ficticio explícito');
-        });
-        await step('Suspensión y reanudación sin pérdida de historia', async () => {
-          await tab('evolve');
-          const target = (await composition()).hospitalTreatments.find(x => x.is_conditional);
-          const suspensionForm = `[data-treatment-suspend="${target.id}"]`;
-          await fill(`${suspensionForm} [name=reason]`, 'Motivo de suspensión completamente ficticio');
-          await submit(suspensionForm, '/suspend');
-          await expect.poll(async () => (await composition()).hospitalTreatments.find(x => x.id === target.id).effective_status).toBe('TEMPORARILY_PAUSED');
-          await submit(`[data-treatment-resume="${target.id}"]`, '/resume');
-          await expect.poll(async () => (await composition()).hospitalTreatments.find(x => x.id === target.id).effective_status).toBe('ACTIVE');
-          const history = await (await page.request.get(`${base}/api/hospital-treatments/${target.id}/history`)).json();
-          expect(history.suspensionRevisions.length).toBe(2);
         });
         await step('Perioperatorio mínimo sin preparación inventada', async () => {
           await tab('perioperative');
@@ -295,8 +299,9 @@ async function run() {
           episodeId = second.item.id;
           await expect(page.locator('#episode-edit-form [name=reasonForAdmission]')).toHaveValue('');
           await tab('evolve');
-          await expect(page.locator('#hospital-treatment-create-form [name=name]')).toHaveValue('');
-          await expect(page.locator('.treatment-card--refined')).toHaveCount(0);
+          // La hoja de indicaciones del paciente nuevo empieza vacía: nada se hereda.
+          await expect(page.locator('[data-indication-section=ANTIBIOTICS]')).toHaveValue('');
+          await expect(page.locator('[data-indication-row].is-written')).toHaveCount(0);
           await expect(page.locator('[data-evolution-draft]')).toHaveCount(0);
         });
         await require('./lab-management.cjs')({ page, base, episodeId, viewport, step, fill, reveal, submit, tab });

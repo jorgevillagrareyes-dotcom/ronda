@@ -8,9 +8,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from wardos.bootstrap import bootstrap_individual_pilot
-from wardos.composition import create_hospital_treatment
 from wardos.contingency import complete_visit_preparation, get_contingency_bundle, render_round_sheet, start_visit_preparation
 from wardos.database import Database
+from wardos.indications import save_indication_entry
 from wardos.management import create_plan_entry, create_problem, create_task
 from wardos.perioperative import create_perioperative_record
 from wardos.repository import create_episode, get_episode, update_episode
@@ -112,16 +112,22 @@ class ContingencyI6Tests(unittest.TestCase):
         self.assertIn("vence 15-08-2026 06:00", document)
         self.assertNotIn("2026-08-15T06:00", document)
 
-    def test_printed_sheet_carries_treatment_procedures_and_the_human_plan(self) -> None:
-        """H4: la hoja debe ser el equivalente impreso de la visita, no una versión antigua."""
+    def test_printed_sheet_carries_indications_procedures_and_the_human_plan(self) -> None:
+        """H4: la hoja debe ser el equivalente impreso de la visita, no una versión antigua.
+
+        Desde el 11-09-2026 los medicamentos llegan al papel por la hoja de indicaciones,
+        que es donde se escriben, y el antibiótico trae su día si se registró el inicio.
+        """
+        inicio = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
         with self.database.transaction() as connection:
-            create_hospital_treatment(
+            save_indication_entry(
                 connection, self.principal, self.episode["id"],
                 {
-                    "name": "Ceftriaxona ficticia", "dose": "1 g", "route": "EV",
-                    "frequency": "cada 24 h", "treatmentKind": "MEDICATION",
+                    "sectionCode": "ANTIBIOTICS",
+                    "text": "Ceftriaxona ficticia 1 g EV cada 24 h",
+                    "startedOn": inicio,
                 },
-                "i6-treatment",
+                "i6-indication",
             )
             create_perioperative_record(
                 connection, self.principal, self.episode["id"],
@@ -143,9 +149,11 @@ class ContingencyI6Tests(unittest.TestCase):
             )
         with self.database.connect() as connection:
             document = render_round_sheet(connection, self.principal, self.episode["id"], version="0.9.0")
-        self.assertIn("5 · Indicaciones, tratamiento y procedimientos", document)
+        self.assertIn("5 · Indicaciones y procedimientos", document)
         self.assertIn("6 · Acción", document)
-        self.assertIn("Ceftriaxona ficticia", document)
+        self.assertIn("Ceftriaxona ficticia 1 g EV cada 24 h", document)
+        # El día sale de la fecha registrada, no del día en que se escribió la línea.
+        self.assertIn("día 2", document)
         self.assertIn("Colecistectomía ficticia", document)
         self.assertIn("Plan escrito por el profesional", document)
         self.assertIn("Plan profesional ficticio para la hoja impresa.", document)

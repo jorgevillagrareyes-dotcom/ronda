@@ -44,7 +44,7 @@ if (!episode || !out) throw new Error('Faltan RONDA_REVIEW_EPISODE o RONDA_REVIE
       await tab('evolve');
       await shot('laboratorio-arriba');
       // La sección de laboratorio vive plegada: se abre para poder mirarla.
-      const labSummary = page.locator('details[data-patient-section] summary', { hasText: 'Laboratorio y curvas' }).first();
+      const labSummary = page.locator('details[data-patient-section] summary', { hasText: 'Laboratorio' }).first();
       await labSummary.scrollIntoViewIfNeeded();
       await labSummary.click();
       await page.waitForTimeout(250);

@@ -23,7 +23,7 @@ export function renderProfileSettings() {
   elements.settingsContent.innerHTML = `
     <section class="workspace-panel">
       <div class="panel-heading"><div><h3>Tu perfil</h3></div></div>
-      <p class="form-help">El nombre visible es el que queda como autor en cada registro y en la hoja impresa.</p>
+      
       <form id="profile-form" class="compact-form">
         <label class="field"><span>Nombre visible</span><input name="displayName" minlength="2" maxlength="100" value="${escapeHtml(user.displayName || "")}" required /></label>
         <label class="field"><span>Correo</span><input value="${escapeHtml(user.email || "")}" disabled /><small>El correo identifica tu acceso y no se cambia desde aquí.</small></label>
@@ -84,12 +84,11 @@ export function renderSettings(analytes, panels) {
   elements.settingsContent.innerHTML = `
     <section class="workspace-panel">
       <div class="panel-heading"><div><p class="eyebrow">Acceso rápido</p><h3>Exámenes favoritos</h3></div><span class="metric-pill">${favorites.length}</span></div>
-      <p class="form-help">Los favoritos aparecen primero al registrar un resultado. Marcar uno no cambia nada para el resto del equipo.</p>
       <div class="settings-favorites">${favorites.length ? favorites.map((item) => `<span class="settings-chip">${escapeHtml(item.name)}${item.default_unit ? ` · ${escapeHtml(item.default_unit)}` : ""}</span>`).join("") : '<p class="missing">Todavía no marcaste ninguno.</p>'}</div>
     </section>
     <section class="workspace-panel">
       <div class="panel-heading"><div><p class="eyebrow">Preferencias personales</p><h3>Favoritos y unidades predeterminadas</h3></div><span class="metric-pill">${analytes.length} exámenes</span></div>
-      <p class="form-help">La unidad se muestra junto al valor al registrar y siempre puedes cambiarla en ese momento.</p>
+      
       ${analytes.length ? `<form id="settings-preferences-form">
         <div class="settings-table-wrap">
           <table class="settings-table">
@@ -99,13 +98,49 @@ export function renderSettings(analytes, panels) {
         </div>
         <p class="form-error" role="alert" hidden></p>
         <button class="button button--primary" type="submit">Guardar preferencias</button>
-      </form>` : '<p class="missing">El catálogo de exámenes de tu equipo está vacío. Agrega el primero desde el laboratorio de un paciente, en «Catálogo de exámenes», y volverá a aparecer aquí para marcarlo como favorito.</p>'}
+      </form>` : '<p class="missing">El catálogo de exámenes de tu equipo está vacío. Agrega el primero más abajo, en «Agregar un examen».</p>'}
     </section>
     <section class="workspace-panel">
       <div class="panel-heading"><div><p class="eyebrow">Captura por grupos</p><h3>Paneles frecuentes</h3></div><span class="metric-pill">${panels.length}</span></div>
-      <p class="form-help">Los paneles pertenecen al equipo y se usan desde el laboratorio del paciente.</p>
       <div class="settings-panels">${panelCards}</div>
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Catálogo</p><h3>Agregar un examen</h3></div></div>
+      <form id="settings-analyte-form" class="compact-form">
+        <label class="field"><span>Nombre</span><input name="name" maxlength="120" required /></label>
+        <label class="field"><span>Tipo de resultado</span><select name="resultType"><option value="QUANTITATIVE">Numérico</option><option value="QUALITATIVE">Cualitativo</option><option value="ORDINAL">Por categorías</option><option value="TEXT">Texto</option></select></label>
+        <label class="field"><span>Categoría</span><input name="category" maxlength="80" /></label>
+        <label class="field"><span>Unidad predeterminada</span><input name="defaultUnit" maxlength="60" /></label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--secondary" type="submit">Agregar examen</button>
+      </form>
     </section>`;
+  // El catálogo se administra donde se administran las preferencias, no dentro de la ficha
+  // de un paciente: agregar un examen es trabajo de configuración, no de la visita.
+  const analyteForm = elements.settingsContent.querySelector("#settings-analyte-form");
+  analyteForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const errorElement = analyteForm.querySelector(".form-error");
+    const button = analyteForm.querySelector('button[type="submit"]');
+    errorElement.hidden = true;
+    setBusy(button, true);
+    try {
+      const data = new FormData(analyteForm);
+      await api("/api/analytes", {
+        method: "POST",
+        body: JSON.stringify({
+          name: data.get("name"), resultType: data.get("resultType"),
+          category: data.get("category") || null, defaultUnit: data.get("defaultUnit") || null,
+        }),
+      });
+      toast("Examen agregado al catálogo del equipo.");
+      await loadSettings();
+    } catch (problem) {
+      errorElement.textContent = problem.message;
+      errorElement.hidden = false;
+      setBusy(button, false);
+    }
+  });
   const form = elements.settingsContent.querySelector("#settings-preferences-form");
   if (!form) return;
   const baseline = new Map(analytes.map((item) => [item.id, { unit: item.default_unit || "", favorite: Boolean(item.favorite) }]));

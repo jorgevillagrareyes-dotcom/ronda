@@ -878,7 +878,6 @@ p { line-height: 1.55; }
 .encounter-card[data-status="CONFIRMED"],
 .encounter-card[data-status="CORRECTED"] { border-left: 4px solid var(--success-700); }
 .encounter-card > header,
-.device-card,
 .trend-card > header,
 .lab-draft-card > header {
   display: flex;
@@ -886,6 +885,11 @@ p { line-height: 1.55; }
   justify-content: space-between;
   gap: 12px;
 }
+/* La tarjeta de un dispositivo se apila: nombre arriba, controles abajo.
+   Estaban en la misma fila, y al haber dos tarjetas por columna el nombre se quedaba con
+   unos 120 px: «Herida operatoria» salía cortada y «Drenaje Jackson-Pratt» en tres líneas.
+   El formulario necesita el ancho completo de la tarjeta, y el nombre también. */
+.device-card { display: grid; gap: 10px; }
 .encounter-card > header > div,
 .device-card > div,
 .trend-card > header,
@@ -982,7 +986,7 @@ p { line-height: 1.55; }
 .catalog-create summary,
 .lab-entry-methods > details > summary { cursor: pointer; color: var(--green-700); font-size: .82rem; font-weight: 620; }
 .device-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.device-update-form { display: grid; grid-template-columns: minmax(120px, .65fr) minmax(180px, 1fr) auto; gap: 7px; align-items: center; }
+.device-update-form { display: grid; grid-template-columns: minmax(120px, .6fr) minmax(0, 1fr) auto; gap: 7px; align-items: center; }
 .device-update-form .form-error { grid-column: 1 / -1; }
 
 /* Una curva por examen ocupaba una tarjeta de 150 px con un solo punto dibujado y la
@@ -1050,14 +1054,38 @@ p { line-height: 1.55; }
    se escribe de arriba abajo y cada campo se guarda al salir. La etiqueta de una sección
    escrita pasa a tinta plena; la vacía queda en gris, visible y sin ocupar más espacio. */
 .indication-form { display: grid; gap: 0; }
+/* Los grupos no parten la hoja: son un rótulo cada cuatro o cinco filas para que el ojo
+   aterrice en «Medicamentos» sin leer las dieciséis etiquetas. */
+.indication-group {
+  margin: 14px 0 2px;
+  color: var(--muted-soft);
+  font-size: .656rem;
+  font-weight: 620;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.indication-group:first-child { margin-top: 0; }
 .indication-row {
   display: grid;
-  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto;
   gap: 14px;
   align-items: start;
   padding: 7px 0;
   border-bottom: 1px solid var(--line-soft);
 }
+/* La fecha de inicio es lo único que permite decir «día 3», y se escribe una vez. */
+.indication-row__start { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.indication-row__start input {
+  padding: 6px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  font-size: .78rem;
+}
+.indication-row__start input:focus { outline: none; border-color: var(--blue-700); box-shadow: 0 0 0 3px rgb(10 107 168 / 14%); }
+.indication-row__start b { min-width: 48px; color: var(--blue-700); font-size: .78rem; font-weight: 620; }
 .indication-row__label { padding-top: 8px; color: var(--muted-soft); font-size: .78rem; }
 .indication-row.is-written .indication-row__label { color: var(--ink); font-weight: 570; }
 .indication-row textarea {
@@ -1086,22 +1114,13 @@ p { line-height: 1.55; }
   .indication-row__label { transition: color .18s ease; }
 }
 
-/* Puente entre la indicación y el curso antimicrobiano: aparece solo cuando hay
-   antibiótico indicado y nadie registró desde cuándo. Es ámbar porque falta un dato, no
-   rojo: no hay nada mal, hay algo por completar. */
-.indication-bridge { margin-top: 16px; padding: 12px 14px; border-left: 3px solid var(--amber-900); border-radius: 10px; background: var(--amber-50); }
-.indication-bridge p { margin: 0 0 10px; color: var(--amber-900); font-size: .8rem; line-height: 1.45; }
-.indication-bridge .compact-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
-.indication-bridge .form-error { grid-column: 1 / -1; }
-.visit-antimicrobial-gap { color: var(--amber-900); }
-.visit-antimicrobial-gap small { color: var(--muted); }
-
 /* En Modo visita y en el papel, la hoja se lee: etiqueta y texto, nada más. */
 .visit-indications { margin: 14px 0; }
 .visit-indications h4 { margin: 0 0 9px; color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }
 .visit-indications ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .visit-indications li { display: grid; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: .81rem; line-height: 1.45; }
 .visit-indications__label { color: var(--muted); }
+.visit-indications__day { color: var(--blue-700); font-weight: 620; }
 
 /* Cálculo pareado de líquido: el número grande y, debajo, los dos valores que lo
    formaron. Sin sus orígenes el número no se puede auditar. */
@@ -1547,7 +1566,6 @@ p { line-height: 1.55; }
   .trend-grid,
   .panel-entry-grid { grid-template-columns: 1fr; }
   .encounter-card > header,
-  .device-card,
   .clinical-form-section__head { align-items: stretch; flex-direction: column; }
   .clinical-form-section__head > select { width: 100%; }
   .clinical-form-group > summary { align-items: flex-start; flex-direction: column; }

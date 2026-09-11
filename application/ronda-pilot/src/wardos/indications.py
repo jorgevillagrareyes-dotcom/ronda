@@ -9,6 +9,7 @@ Ronda no interpreta, no propone y no copia la hoja del día anterior.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, datetime, timezone
 from typing import Any
 
 from .audit import append_audit_event
@@ -18,24 +19,61 @@ from .security import SessionPrincipal
 # El orden es la decisión. Cambiarlo es cambiar el producto, así que vive aquí y no en una
 # tabla editable: si mañana hay que mover una sección, se mueve con una migración y queda
 # en el historial del proyecto.
-INDICATION_SECTIONS: tuple[tuple[str, str, str], ...] = (
-    ("REST", "Reposo", "Absoluto, relativo, levantar asistido"),
-    ("DIET", "Régimen", "Cero, líquido, blando, común, por sonda"),
-    ("OXYGEN", "Requerimiento de oxígeno", "Ambiental, naricera, mascarilla, ventilación"),
-    ("FLUIDS", "Volemización", "Suero, volumen y velocidad"),
-    ("ANTIBIOTICS", "Antibióticos", "Fármaco, dosis, vía y día de tratamiento"),
-    ("ANALGESIA", "Analgesia", "Esquema fijo y de rescate"),
-    ("CHRONIC", "Tratamiento de patologías de base", "Lo habitual que se mantiene o se suspende"),
-    ("THROMBOPROPHYLAXIS", "Profilaxis tromboembólica", "Farmacológica o mecánica, o su omisión"),
-    ("MONITORING", "Control de signos", "Frecuencia y qué se controla"),
-    ("STOCKINGS", "Medias antiembólicas", "Uso, medida y horario"),
-    ("ISOLATION", "Aislamiento", "Tipo de precaución y motivo"),
-    ("WOUND_CARE", "Curaciones y drenajes", "Frecuencia, tipo y manejo del débito"),
-    ("PHYSIOTHERAPY", "Kinesioterapia", "Respiratoria, motora, frecuencia"),
-    ("OTHER", "Otros", "Preparación de pabellón, exámenes, avisos"),
+#
+# Los grupos llegaron el 11-09-2026, con el primer día de uso: Jorge pidió separar los
+# fármacos «por grupos medicamentosos de relevancia». El grupo no cambia el orden ni divide
+# la hoja en pantallas: es un encabezado cada cuatro o cinco filas, para que el ojo aterrice
+# donde va sin leer las catorce etiquetas.
+GROUP_CARE = "CUIDADOS"
+GROUP_DRUGS = "FARMACOS"
+GROUP_NURSING = "ENFERMERIA"
+GROUP_OTHER = "OTROS"
+GROUP_LABELS = {
+    GROUP_CARE: "Cuidados generales",
+    GROUP_DRUGS: "Medicamentos",
+    GROUP_NURSING: "Cuidados de enfermería",
+    GROUP_OTHER: "Otros",
+}
+
+# (código, etiqueta, ejemplo, grupo, cuenta días)
+INDICATION_SECTIONS: tuple[tuple[str, str, str, str, bool], ...] = (
+    ("REST", "Reposo", "Absoluto, relativo, levantar asistido", GROUP_CARE, False),
+    ("DIET", "Régimen", "Cero, líquido, blando, común, por sonda", GROUP_CARE, False),
+    ("OXYGEN", "Requerimiento de oxígeno", "Ambiental, naricera, mascarilla, ventilación", GROUP_CARE, False),
+    ("FLUIDS", "Volemización", "Suero, volumen y velocidad", GROUP_CARE, False),
+    ("ANTIBIOTICS", "Antibióticos", "Fármaco, dosis y vía", GROUP_DRUGS, True),
+    ("ANALGESIA", "Analgesia", "Esquema fijo y de rescate", GROUP_DRUGS, False),
+    ("ANTIEMETICS", "Antieméticos", "Fijo o condicional, con la condición escrita", GROUP_DRUGS, False),
+    ("GASTRIC_PROTECTION", "Protección gástrica", "Fármaco, dosis y vía", GROUP_DRUGS, False),
+    ("THROMBOPROPHYLAXIS", "Profilaxis tromboembólica", "Farmacológica o mecánica, o su omisión", GROUP_DRUGS, False),
+    ("CHRONIC", "Tratamiento de patologías de base", "Lo habitual que se mantiene o se suspende", GROUP_DRUGS, False),
+    ("MONITORING", "Control de signos", "Frecuencia y qué se controla", GROUP_NURSING, False),
+    ("STOCKINGS", "Medias antiembólicas", "Uso, medida y horario", GROUP_NURSING, False),
+    ("ISOLATION", "Aislamiento", "Tipo de precaución y motivo", GROUP_NURSING, False),
+    ("WOUND_CARE", "Curaciones y drenajes", "Frecuencia, tipo y manejo del débito", GROUP_NURSING, False),
+    ("PHYSIOTHERAPY", "Kinesioterapia", "Respiratoria, motora, frecuencia", GROUP_NURSING, False),
+    ("OTHER", "Otros", "Preparación de pabellón, exámenes, avisos", GROUP_OTHER, False),
 )
-SECTION_LABELS = {code: label for code, label, _ in INDICATION_SECTIONS}
-SECTION_ORDER = {code: index for index, (code, _, _) in enumerate(INDICATION_SECTIONS)}
+SECTION_LABELS = {code: label for code, label, _, _, _ in INDICATION_SECTIONS}
+SECTION_ORDER = {code: index for index, (code, *_rest) in enumerate(INDICATION_SECTIONS)}
+SECTIONS_THAT_COUNT_DAYS = frozenset(
+    code for code, _label, _hint, _group, counts in INDICATION_SECTIONS if counts
+)
+
+
+def _day_of_treatment(started_on: str | None) -> int | None:
+    """Día de tratamiento a partir de la fecha de inicio, o None si no se registró.
+
+    No se deduce del día en que alguien escribió la línea: una indicación se transcribe
+    tarde con toda normalidad, y contar desde ahí daría un número falso con aire de dato.
+    """
+    if not started_on:
+        return None
+    try:
+        start = date.fromisoformat(str(started_on)[:10])
+    except ValueError:
+        return None
+    return max(1, (datetime.now(timezone.utc).date() - start).days + 1)
 
 
 def _episode_or_raise(connection: sqlite3.Connection, principal: SessionPrincipal, episode_id: str) -> None:
@@ -55,6 +93,7 @@ def _entry_view(row: sqlite3.Row) -> dict[str, Any]:
     item = dict(row)
     item["sectionLabel"] = SECTION_LABELS.get(item["section_code"], item["section_code"])
     item["displayOrder"] = SECTION_ORDER.get(item["section_code"], len(INDICATION_SECTIONS))
+    item["dayOfTreatment"] = _day_of_treatment(item.get("started_on"))
     return item
 
 
@@ -76,8 +115,11 @@ def get_indication_sheet(
     entries = sorted((_entry_view(row) for row in rows), key=lambda item: item["displayOrder"])
     return {
         "sections": [
-            {"code": code, "label": label, "hint": hint}
-            for code, label, hint in INDICATION_SECTIONS
+            {
+                "code": code, "label": label, "hint": hint,
+                "group": group, "groupLabel": GROUP_LABELS[group], "countsDays": counts,
+            }
+            for code, label, hint, group, counts in INDICATION_SECTIONS
         ],
         "entries": entries,
         "writtenCount": len(entries),
@@ -110,6 +152,16 @@ def save_indication_entry(
     text = str(payload.get("text") or "").strip()
     if len(text) > 2000:
         raise ValueError("La indicación supera el largo permitido")
+    started_on = str(payload.get("startedOn") or "").strip() or None
+    if started_on is not None:
+        if section not in SECTIONS_THAT_COUNT_DAYS:
+            raise ValueError("Esta sección no lleva fecha de inicio")
+        try:
+            started_on = date.fromisoformat(started_on[:10]).isoformat()
+        except ValueError as problem:
+            raise ValueError("La fecha de inicio no es una fecha válida") from problem
+        if date.fromisoformat(started_on) > datetime.now(timezone.utc).date():
+            raise ValueError("La fecha de inicio no puede estar en el futuro")
     now = utc_iso()
     current = connection.execute(
         "SELECT * FROM indication_entries WHERE episode_id = ? AND team_id = ? AND section_code = ?",
@@ -147,11 +199,11 @@ def save_indication_entry(
         connection.execute(
             """
             INSERT INTO indication_entries(
-                id, episode_id, team_id, section_code, text,
+                id, episode_id, team_id, section_code, text, started_on,
                 created_by, updated_by, created_at, updated_at, version
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
             """,
-            (entry_id, episode_id, principal.team_id, section, text,
+            (entry_id, episode_id, principal.team_id, section, text, started_on,
              principal.user_id, principal.user_id, now, now),
         )
         version = 1
@@ -159,19 +211,24 @@ def save_indication_entry(
     else:
         entry_id = current["id"]
         version = current["version"] + 1
+        # `startedOn` ausente conserva la fecha que ya estaba: la hoja guarda campo por campo
+        # al salir de él, así que escribir el texto no puede borrar la fecha de al lado.
+        if "startedOn" not in payload:
+            started_on = current["started_on"]
         connection.execute(
             """
             UPDATE indication_entries
-            SET text = ?, updated_by = ?, updated_at = ?, version = ?
+            SET text = ?, started_on = ?, updated_by = ?, updated_at = ?, version = ?
             WHERE id = ? AND team_id = ?
             """,
-            (text, principal.user_id, now, version, entry_id, principal.team_id),
+            (text, started_on, principal.user_id, now, version, entry_id, principal.team_id),
         )
         action, before = "INDICATION_UPDATED", {"text": current["text"], "version": current["version"]}
 
     item = {
         "id": entry_id, "episodeId": episode_id, "sectionCode": section,
         "sectionLabel": SECTION_LABELS[section], "text": text, "version": version,
+        "startedOn": started_on, "dayOfTreatment": _day_of_treatment(started_on),
     }
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,

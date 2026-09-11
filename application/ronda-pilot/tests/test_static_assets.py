@@ -63,8 +63,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-modulos-38', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-calculos-pareados-37', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-simplificacion-39', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-modulos-38', self.service_worker)
 
     def test_the_client_is_split_into_modules_and_every_one_is_cached(self) -> None:
         """`app.js` era 3.800 líneas: cada cambio obligaba a leer mucho para no romper algo lejano.
@@ -162,7 +162,6 @@ class StaticAssetTests(unittest.TestCase):
         for marker in (
             'id="episode-edit-form"',
             'id="episode-transition-form"',
-            'id="episode-history"',
             "expectedVersion: episode.version",
             "expectedPriorityVersion",
             'error.status === 409',
@@ -200,7 +199,6 @@ class StaticAssetTests(unittest.TestCase):
             'id="consultation-create-form"',
             "Visita clínica",
             "expectedTaskVersion",
-            "task_reconciliations",
         ):
             self.assertIn(marker, self.javascript)
         self.assertNotIn("listo para revisión", self.html.lower())
@@ -211,28 +209,22 @@ class StaticAssetTests(unittest.TestCase):
             'id="encounter-create-form"',
             'data-encounter-draft',
             'data-encounter-correction',
-            'Crear encuentro vacío',
+            'Crear evaluación de hoy',
             'Confirmar y generar SOAP',
-            'No se copió en los campos actuales',
             'id="device-create-form"',
             'id="lab-individual-form"',
             'id="panel-create-form"',
             'id="lab-text-create-form"',
             'data-lab-correction',
-            'data-lab-history',
             '<option value="">Selecciona un examen</option>',
             '<span>Examen</span><select name="analyteId" required>',
             'name="value" inputmode="decimal"',
             'name="sampleDate" type="date"',
-            'Opciones avanzadas',
-            'id="lab-unit-settings-form"',
-            'Configuración · Unidades predeterminadas',
+            'Hora y rango',
             'workspace-section-disclosure',
             'Resultados anteriores (${results.length})',
-            'Al registrar confirmas que comprobaste el examen, valor, unidad y fecha.',
             'name="sampleTime" type="time"',
             'renderLabSampleFields(result.sample_datetime)',
-            'Nada se registra hasta confirmarlas',
             'No reconocidas; no se adivinó contenido',
             'Sin calificación clínica automática',
         ):
@@ -262,14 +254,11 @@ class StaticAssetTests(unittest.TestCase):
     def test_i4_client_exposes_live_visit_automatic_soap_and_safe_copy_semantics(self) -> None:
         for marker in (
             'id="visit-summary"',
-            'id="course-create-form"',
             'id="imaging-create-form"',
             "SOAP automático, trazable y editable",
-            "Al confirmar o corregir el encuentro",
             "data-evolution-draft",
             "sourceRefs",
             "Origen confirmado",
-            "no registrado oficialmente",
             "No se registró ningún evento de copia",
             "navigator.clipboard.writeText",
             "separadas del plan clínico",
@@ -462,22 +451,29 @@ class StaticAssetTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.javascript)
         current_state = self.javascript.index('renderVisitList(currentComponents, ([type, item]) =>')
-        treatment = self.javascript.index("${currentTreatment}", current_state)
-        laboratory = self.javascript.index("${renderVisitLaboratory(latestLabs)}", treatment)
-        self.assertLess(current_state, treatment)
-        self.assertLess(treatment, laboratory)
+        indications = self.javascript.index("${renderIndicationsForVisit(state.activeIndications)}", current_state)
+        laboratory = self.javascript.index("${renderVisitLaboratory(latestLabs)}", indications)
+        self.assertLess(current_state, indications)
+        self.assertLess(indications, laboratory)
 
-    def test_copy_action_requires_explicit_disclosure_and_remains_nonofficial(self) -> None:
+    def test_copying_says_it_is_not_the_official_record_without_occupying_the_screen(self) -> None:
+        """Jorge, primer día de uso: «todas estas cosas son innecesarias, se asumen».
+
+        El contrato clínico no desaparece, cambia de sitio: en vez de un párrafo fijo en la
+        ficha, el aviso sale como mensaje en el momento de copiar, que es cuando importa.
+        """
         for marker in (
-            'class="copy-action-disclosure"',
-            "Copiar para ficha hospitalaria",
-            "Copiar texto revisado",
-            "No lo registra en la ficha hospitalaria",
-            'form.querySelectorAll("[data-evolution-copy], [data-evolution-register]")',
+            "Copiado. Falta pegarlo en la ficha del hospital.",
+            "No se registró ningún evento de copia",
+            "navigator.clipboard.writeText",
         ):
             self.assertIn(marker, self.javascript)
-        disclosure = self.javascript.split('class="copy-action-disclosure"', 1)[1].split(">", 1)[0]
-        self.assertNotIn(" open", disclosure)
+        for retirado in (
+            'class="copy-action-disclosure"',
+            "Copiar para ficha hospitalaria",
+            "no registrado oficialmente",
+        ):
+            self.assertNotIn(retirado, self.javascript)
 
     def test_visit_separates_regular_medication_from_hospital_treatment(self) -> None:
         for marker in (
@@ -489,21 +485,31 @@ class StaticAssetTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.javascript)
 
-    def test_visit_current_treatment_uses_only_explicit_structured_records(self) -> None:
-        for marker in (
-            "function renderVisitCurrentTreatment(treatments, courses)",
-            'item.status === "ACTIVE"',
-            'course.status === "ACTIVE"',
-            "Tratamiento actual",
-            "Antimicrobianos",
-            "course.dayCount ?? course.day_count",
-            "renderVisitCurrentTreatment(composition.hospitalTreatments, composition.antimicrobialCourses)",
-            "course.route",
-            "course.indication",
-            "Solo tratamientos consignados explícitamente en Ronda",
-            "no se deducen del plan",
+    def test_medication_lives_only_in_the_indication_sheet(self) -> None:
+        """Jorge, primer día de uso: «quitar tratamiento actual, las indicaciones ya tienen
+        todos los medicamentos».
+
+        El módulo de tratamiento hospitalario desaparece de la interfaz entera: ficha,
+        visita y hoja impresa. La tabla y su historial siguen en la base, pero nadie vuelve
+        a escribir un medicamento dos veces.
+        """
+        for retirado in (
+            "renderVisitCurrentTreatment",
             'id="hospital-treatment-create-form"',
             "data-hospital-treatment-update",
+            "data-treatment-suspend",
+            "data-treatment-resume",
+            'id="medication-reconciliation-create-form"',
+            "data-reconciliation-update",
+            'id="course-create-form"',
+            "data-course-update",
+        ):
+            self.assertNotIn(retirado, self.javascript)
+        # Y lo que lo reemplaza: el antibiótico con su día, tomado de la propia indicación.
+        for marker in (
+            'entry.section_code === "ANTIBIOTICS"',
+            "indicacionAntibiotico.dayOfTreatment",
+            "data-indication-start",
         ):
             self.assertIn(marker, self.javascript)
 
@@ -572,10 +578,7 @@ class StaticAssetTests(unittest.TestCase):
             'document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close())',
             'error.code = "SESSION_EXPIRED"',
             "los datos que ya guardaste se conservan",
-            "SOAP guardado y comprobado sección por sección",
             'status.classList.add("is-saved")',
-            'button.textContent = "Ocultar historial"',
-            'button.setAttribute("aria-expanded", "false")',
             'DRAFT_SAVED: "Revisión guardada"',
             'COMPOSED: "Borrador generado"',
         ):
@@ -589,7 +592,6 @@ class StaticAssetTests(unittest.TestCase):
             'id="mark-episode-reviewed"',
             "Puede haber datos desactualizados",
             'id="handoff-form"',
-            "El traspaso cambia responsabilidad",
             "ningún dato clínico fue reiniciado",
             "expectedResponsibilityVersion",
         ):
@@ -781,7 +783,6 @@ class StaticAssetTests(unittest.TestCase):
             "renderPerioperativeWorkspace",
             'id="perioperative-create-form"',
             "data-perioperative-update",
-            "data-perioperative-history",
             "Evaluación anestésica informada",
             "Consentimiento informado por el profesional",
             "Lista institucional informada",
@@ -802,46 +803,34 @@ class StaticAssetTests(unittest.TestCase):
         self.assertNotIn("Autorizar cirugía", self.javascript)
         self.assertNotIn("Aprobar cirugía", self.javascript)
 
-    def test_treatment_refinement_exposes_all_five_scoped_workflows_without_inference(self) -> None:
+    def test_the_indication_sheet_groups_its_medications_and_counts_antibiotic_days(self) -> None:
+        """Jorge, primer día de uso: separar los fármacos «por grupos medicamentosos de
+        relevancia, como antiemeticos, analgesicos, antibioticos» y que el antibiótico
+        muestre «cuantos dias lleva»."""
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
-            "treatmentKindLabels",
-            "treatmentCategoryDefinitions",
-            'id="medication-reconciliation-create-form"',
-            "data-reconciliation-update",
-            "data-treatment-suspend",
-            "data-treatment-resume",
-            'name="isConditional"',
-            "POSSIBLE_TREATMENT_DUPLICATE",
-            "Registrar de todas formas",
-            "Ronda compara solo el nombre; no confirma equivalencia farmacológica",
-            "Ronda no extrae medicamentos del ingreso ni crea tratamientos automáticamente",
-            "No es una prescripción y no se deduce del plan",
-            "/medication-reconciliations",
-            "/suspend",
-            "/resume",
+            'class="indication-group"',
+            "section.groupLabel",
+            "section.countsDays",
+            'data-indication-start="',
+            "data-indication-day",
+            "startedOn: field.value || null",
         ):
             self.assertIn(marker, self.javascript)
-        for marker in (
-            ".treatment-card--refined",
-            '.treatment-card--refined[data-effective-status="TEMPORARILY_PAUSED"]',
-            ".duplicate-warning",
-            ".reconciliation-card",
-            ".conditional-treatment",
-        ):
+        for marker in (".indication-group", ".indication-row__start", ".visit-indications__day"):
             self.assertIn(marker, styles)
-        self.assertNotIn("deducir tratamiento", self.javascript.lower())
-
+        # El puente al curso antimicrobiano deja de existir: sobraba en cuanto la propia
+        # indicación pasó a llevar su fecha de inicio.
+        self.assertNotIn("indication-bridge", self.javascript)
+        self.assertNotIn(".indication-bridge", styles)
     def test_complete_admission_imaging_recovery_and_three_level_priority_are_visible(self) -> None:
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
             "Historia de la enfermedad actual",
             "Examen físico de ingreso detallado y dirigido",
             "renderAdmissionProfileForVisit",
-            "Ver ingreso clínico de esta versión",
             "Borrador guardado automáticamente",
             "data-imaging-correct",
-            "data-imaging-history",
             "data-set-episode-priority",
             'MEDIUM: "Media"',
         ):

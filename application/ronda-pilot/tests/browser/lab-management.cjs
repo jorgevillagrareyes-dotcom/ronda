@@ -46,8 +46,9 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     const history = await (await page.request.get(`${base}/api/lab-results/${resultId}/history`)).json();
     expect(history.revisions).toHaveLength(2);
     expect(JSON.stringify(history.revisions)).toContain('13.7');
-    const historyButton = page.locator(`[data-lab-history="${resultId}"]`); await reveal(historyButton); await historyButton.click();
-    await expect(page.locator(`[data-lab-history-output="${resultId}"]`)).toContainText('v2');
+    // El historial se conserva y se audita, pero dejó de tener un botón en cada resultado:
+    // era ruido en la pantalla y nadie lo abría durante la visita.
+    await expect(page.locator(`[data-lab-history="${resultId}"]`)).toHaveCount(0);
   });
   await step('Texto pegado separa líneas ambiguas y registra solo la selección', async () => {
     await fill('#lab-text-create-form [name=rawText]', 'PCR: 120 mg/L\nlínea sintética imposible de interpretar\nCreatinina = 1,2 mg/dL');
@@ -114,7 +115,7 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     await regimen.blur();
     expect((await guardado).ok()).toBeTruthy();
     // Catorce secciones ofrecidas para escribir; una sola escrita.
-    await expect(page.locator('[data-indication-section]')).toHaveCount(14);
+    await expect(page.locator('[data-indication-section]')).toHaveCount(16);
     await expect(page.locator('.indication-row.is-written')).toHaveCount(1);
     await tab('visit');
     const indicaciones = page.locator('.visit-indications');
@@ -212,12 +213,9 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     const history = await (await page.request.get(`${base}/api/tasks/${consultId}/history`)).json();
     expect(JSON.stringify(history)).toContain('CLOSED');
     expect(history.consultationRevisions).toHaveLength(8);
-    const historyButton = page.locator(`[data-consultation-history="${consultId}"]`);
-    await reveal(historyButton); await historyButton.click();
-    const historyOutput = page.locator(`[data-consultation-history-output="${consultId}"]`);
-    await expect(historyOutput).toContainText('Cerrada');
-    await expect(historyOutput).toContainText('Respuesta ficticia');
-    await historyButton.click(); await expect(historyOutput).not.toBeVisible();
+    // Las ocho revisiones siguen ahí y siguen auditadas; lo que se retiró es el botón que
+    // las mostraba en la ficha, que Jorge pidió sacar de toda la aplicación.
+    await expect(page.locator(`[data-consultation-history="${consultId}"]`)).toHaveCount(0);
   });
   await step('Alta o traslado con pendientes reconciliados sin eliminarlos', async () => {
     for (const name of ['Mantener seguimiento ficticio', 'Cancelar pendiente ficticio']) {

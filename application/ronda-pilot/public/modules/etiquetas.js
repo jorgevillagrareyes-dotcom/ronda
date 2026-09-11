@@ -110,9 +110,9 @@ export function renderSelectOptions(items, selected, labelKey = "title") {
 }
 
 export const evolutionStatusLabels = {
-  DRAFT: "Borrador editable",
-  REGISTERED_INTERNAL: "Registrado internamente en Ronda",
-  COPIED: "Copiado · no registrado oficialmente",
+  DRAFT: "Borrador",
+  REGISTERED_INTERNAL: "Guardado",
+  COPIED: "Copiado",
   CORRECTED: "Corregido",
 };
 export const imagingStatusLabels = { AVAILABLE: "Disponible", REVIEWED: "Revisada", INCORPORATED: "Incorporada a decisión" };

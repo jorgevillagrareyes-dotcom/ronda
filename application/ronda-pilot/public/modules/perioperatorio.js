@@ -1,6 +1,6 @@
 import { compositionMutation } from "./composicion.js";
-import { perioperativeReportedStatusOptions, perioperativeStatusLabels, perioperativeStatusOptions, perioperativeUrgencyLabels, perioperativeUrgencyOptions, revisionKindLabels } from "./etiquetas.js";
-import { api, cuenta, elements, escapeHtml, formatDateTime, presentOrMissing } from "./nucleo.js";
+import { perioperativeReportedStatusOptions, perioperativeStatusLabels, perioperativeStatusOptions, perioperativeUrgencyLabels, perioperativeUrgencyOptions } from "./etiquetas.js";
+import { cuenta, elements, escapeHtml, formatDateTime, presentOrMissing } from "./nucleo.js";
 
 export const perioperativeStatusTransitions = {
   PLANNED: ["READY", "POSTPONED", "COMPLETED", "CANCELLED"],
@@ -77,8 +77,8 @@ export function renderPerioperativeWorkspace(episode, perioperative) {
           <label class="field field--wide"><span>Evaluación de riesgo: herramienta y resultado</span><textarea name="riskAssessment" rows="2" maxlength="4000">${escapeHtml(item.risk_assessment || "")}</textarea></label>
           <label class="field field--wide"><span>Riesgos críticos anticipados</span><textarea name="criticalRisks" rows="2" maxlength="4000">${escapeHtml(item.critical_risks || "")}</textarea></label>
         </div></details>
-        <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--primary" type="submit">Guardar actualización perioperatoria</button><button class="text-button" data-perioperative-history="${escapeHtml(item.id)}" type="button">Ver historial</button></div>
-      </form><div data-perioperative-history-output="${escapeHtml(item.id)}" hidden></div>
+        <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="button button--primary" type="submit">Guardar actualización perioperatoria</button></div>
+      </form>
     </details>
   </article>`).join("");
   return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><h3>Procedimientos</h3></div><span class="metric-pill">${cuenta(items.length, "procedimiento", "procedimientos")}</span></div>
@@ -127,16 +127,7 @@ export function bindPerioperativeHandlers(episode) {
   });
   root.querySelectorAll("[data-perioperative-update]").forEach((form) => form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    await compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`, "PATCH", perioperativeUpdatePayload(form), "Registro perioperatorio actualizado; la versión anterior permanece en el historial.", "perioperative");
-  }));
-  root.querySelectorAll("[data-perioperative-history]").forEach((button) => button.addEventListener("click", async () => {
-    const output = root.querySelector(`[data-perioperative-history-output="${CSS.escape(button.dataset.perioperativeHistory)}"]`);
-    if (!output.hidden) { output.hidden = true; return; }
-    output.hidden = false; output.innerHTML = '<div class="loading-card">Cargando historial…</div>';
-    try {
-      const history = await api(`/api/perioperative/${encodeURIComponent(button.dataset.perioperativeHistory)}/history`);
-      output.innerHTML = `<ol class="revision-list">${history.revisions.map((revision) => `<li><strong>v${revision.version} · ${escapeHtml(revisionKindLabels[revision.change_kind] || revision.change_kind)}</strong><span>${escapeHtml(revision.change_reason)} · ${escapeHtml(revision.changed_by_name)} · ${escapeHtml(formatDateTime(revision.created_at))}</span></li>`).join("")}</ol>`;
-    } catch (error) { output.innerHTML = `<p class="form-error">${escapeHtml(error.message)}</p>`; }
+    await compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`, "PATCH", perioperativeUpdatePayload(form), "Registro perioperatorio actualizado.", "perioperative");
   }));
 }
 

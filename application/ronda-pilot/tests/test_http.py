@@ -142,7 +142,7 @@ class HttpFlowTests(unittest.TestCase):
 
         status, hoja, _ = self.request("GET", ruta, headers={"Cookie": cookie})
         self.assertEqual(200, status)
-        self.assertEqual(14, len(hoja["sections"]))
+        self.assertEqual(16, len(hoja["sections"]))
         self.assertEqual([], hoja["entries"])
 
         status, guardada, _ = self.request("PUT", ruta, {"sectionCode": "DIET", "text": "Régimen cero"}, headers)

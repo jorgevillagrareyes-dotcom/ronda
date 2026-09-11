@@ -331,11 +331,17 @@ export function bindClinicalHandlers(episode, clinical) {
     });
   });
   root.querySelectorAll("[data-encounter-correction]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await clinicalMutation(form, `/api/encounters/${encodeURIComponent(form.dataset.encounterCorrection)}/correct`, "POST", { expectedVersion:Number(form.dataset.version), correctionReason:data.get("correctionReason"), components:encounterComponentsFromForm(form) }, "Corrección guardada y SOAP actualizado en una nueva versión."); }));
-  root.querySelectorAll("[data-encounter-history]").forEach((button) => button.addEventListener("click", async () => { const target=root.querySelector(`[data-encounter-history-output="${CSS.escape(button.dataset.encounterHistory)}"]`); target.hidden=false; target.innerHTML='<div class="loading-card">Cargando versiones…</div>'; try { const history=await api(`/api/encounters/${encodeURIComponent(button.dataset.encounterHistory)}/history`); target.innerHTML=`<ol class="revision-list">${history.revisions.map((item) => `<li><strong>v${item.version} · ${escapeHtml(revisionKindLabels[item.change_kind] || item.change_kind)}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(item.actor_name)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("")}</ol>`; } catch(error) { target.innerHTML=`<p class="form-error">${escapeHtml(error.message)}</p>`; } }));
   root.querySelector("#device-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/devices`, "POST", { deviceTypeId:data.get("deviceTypeId"), customLabel:data.get("customLabel") || null, location:data.get("location") || null, installedAt:data.get("installedAt") || null, notes:data.get("notes") || null }, "Dispositivo registrado."); });
   root.querySelector("#device-type-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, "/api/device-types", "POST", { name:data.get("name") }, "Tipo de dispositivo agregado al catálogo del equipo."); });
   root.querySelectorAll("[data-device-update]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await clinicalMutation(form, `/api/devices/${encodeURIComponent(form.dataset.deviceUpdate)}`, "PATCH", { expectedVersion:Number(form.dataset.version), status:data.get("status"), changeReason:data.get("changeReason") }, "Estado del dispositivo actualizado con historial."); }));
-  root.querySelector("#analyte-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, "/api/analytes", "POST", { name:data.get("name"), resultType:data.get("resultType"), category:data.get("category") || null, defaultUnit:data.get("defaultUnit") || null }, "Examen agregado al catálogo del equipo."); });
+  // Las curvas se abren de a una. Con ocho exámenes seguidos, ocho desplegables abiertos
+  // dejan la pantalla en una escalera de gráficos por la que hay que bajar.
+  root.querySelector("[data-trend-accordion]")?.addEventListener("click", (event) => {
+    const summary = event.target.closest("summary");
+    const card = summary?.closest("details.trend-card");
+    if (!card || card.open) return;
+    card.parentElement.querySelectorAll("details.trend-card[open]").forEach((other) => { other.open = false; });
+  });
   const individualLabForm = root.querySelector("#lab-individual-form");
   const individualExamSelect = individualLabForm?.querySelector('[name="analyteId"]');
   const individualUnitInput = individualLabForm?.querySelector('[name="unit"]');
@@ -374,19 +380,7 @@ export function bindClinicalHandlers(episode, clinical) {
       humanConfirmed:true,
     }, "Resultado registrado.");
   });
-  root.querySelector("#lab-unit-settings-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const entries = (clinical.analytes || []).map((item) => ({
-      analyteId:item.id,
-      defaultUnit:data.get(`unit__${item.id}`) || null,
-      expectedVersion:Number(data.get(`unitVersion__${item.id}`) || 0),
-    }));
-    await clinicalMutation(form, "/api/analyte-unit-preferences", "PUT", {entries}, "Unidades predeterminadas guardadas para tu usuario.");
-  });
   root.querySelectorAll("[data-lab-correction]").forEach((form) => form.addEventListener("submit", async (event) => { event.preventDefault(); const data=new FormData(form); await clinicalMutation(form, `/api/lab-results/${encodeURIComponent(form.dataset.labCorrection)}`, "PATCH", { expectedVersion:Number(form.dataset.version), analyteId:data.get("analyteId"), valueNumeric:data.get("valueNumeric") || null, valueText:data.get("valueText") || null, unit:data.get("unit") || null, sampleDatetime:sampleDatetimeFromForm(data), referenceRangeFromSource:data.get("referenceRangeFromSource") || null, humanTrendAssessment:data.get("humanTrendAssessment") || null, correctionReason:data.get("correctionReason") }, "Resultado corregido; la versión anterior permanece en el historial."); }));
-  root.querySelectorAll("[data-lab-history]").forEach((button) => button.addEventListener("click", async () => { const target=root.querySelector(`[data-lab-history-output="${CSS.escape(button.dataset.labHistory)}"]`); target.hidden=false; target.innerHTML='<div class="loading-card">Cargando historial…</div>'; try { const history=await api(`/api/lab-results/${encodeURIComponent(button.dataset.labHistory)}/history`); target.innerHTML=`<ol class="revision-list">${history.revisions.map((item) => `<li><strong>v${item.version} · ${escapeHtml(revisionKindLabels[item.change_kind] || item.change_kind)}</strong><span>${escapeHtml(item.change_reason)} · ${escapeHtml(item.actor_name)} · ${escapeHtml(formatDateTime(item.created_at))}</span></li>`).join("")}</ol>`; } catch(error) { target.innerHTML=`<p class="form-error">${escapeHtml(error.message)}</p>`; } }));
   root.querySelector("#panel-create-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const form=event.currentTarget; const data=new FormData(form); await clinicalMutation(form, `/api/episodes/${encodeURIComponent(episode.id)}/lab-panel-drafts`, "POST", { panelId:data.get("panelId"), sampleDatetime:sampleDatetimeFromForm(data) }, "Borrador de panel creado; aún no existen resultados."); });
   root.querySelectorAll("[data-panel-draft]").forEach((form) => form.addEventListener("submit", async (event) => {
     event.preventDefault();
