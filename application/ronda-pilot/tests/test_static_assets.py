@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-censo-permanente-32', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-configuracion-global-31', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-foco-completo-33', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-censo-permanente-32', self.service_worker)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"
@@ -287,23 +287,26 @@ class StaticAssetTests(unittest.TestCase):
         disclosure = self.javascript.split('class="visit-soap-disclosure"', 1)[1].split(">", 1)[0]
         self.assertNotIn(" open", disclosure)
 
-    def test_wide_desktop_keeps_the_census_beside_the_patient_record(self) -> None:
-        """La dirección visual aprobada: censo permanente, cabecera flotante y respuesta al presionar."""
+    def test_desktop_uses_full_focus_with_a_floating_header_and_press_feedback(self) -> None:
+        """Decisión de Jorge, 10-09-2026: gana el foco completo del bloque A.
+
+        El censo permanente en columna llegó a implementarse y se retiró: en escritorio
+        abrir un paciente oculta el censo por completo y la ficha ocupa el ancho, con un
+        botón explícito para volver.
+        """
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
         for marker in (
-            "@media (min-width: 1280px)",
-            ".app-shell.patient-panel-open .main-shell",
-            "grid-template-columns: 322px minmax(0, 1fr);",
-            ".app-shell.patient-panel-open .main-content",
+            ".app-shell.patient-panel-open .main-content { display: none; }",
+            ".app-shell.patient-panel-open .patient-header__back { display: inline-flex; }",
             "backdrop-filter: blur(20px) saturate(180%);",
             ".patient-card:active",
             "transform: scale(.99);",
+            "@media (prefers-reduced-motion: reduce)",
         ):
             self.assertIn(marker, styles)
-        # Bajo 1280 px sigue vigente el foco completo del bloque A.
-        self.assertIn(".app-shell.patient-panel-open .main-content { display: none; }", styles)
-        # El movimiento se apaga si el sistema lo pide.
-        self.assertIn("@media (prefers-reduced-motion: reduce)", styles)
+        # El censo no vuelve como columna fija junto a la ficha.
+        self.assertNotIn("grid-template-columns: 322px minmax(0, 1fr);", styles)
+        self.assertNotIn(".app-shell.patient-panel-open .patient-header__back { display: none; }", styles)
 
     def test_settings_view_is_global_and_keeps_preferences_personal(self) -> None:
         """Bloque B: Configuración deja de ser un desplegable dentro de laboratorio."""

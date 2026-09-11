@@ -18,7 +18,7 @@
   --blue-500: #2a97d6;
   --blue-100: #d9e9f6;
   --blue-50: #eef4fa;
-  /* Alias heredados: mantienen estable la interfaz mientras la identidad pasa de verde a azul clínico. */
+  /* Alias heredados: mantienen estable la interfaz mientras la identidad pasa de verde a azul clÃ­nico. */
   --green-950: var(--blue-950);
   --green-900: var(--blue-900);
   --green-800: var(--blue-800);
@@ -76,8 +76,8 @@ body.theme-dark :focus-visible { outline-color: #70c7f4; }
 [hidden] { display: none !important; }
 
 h1, h2, h3, p { margin-top: 0; }
-/* El tracking es específico por tamaño: los títulos grandes se cierran, el cuerpo queda en cero
-   y las versalitas se abren. Un único valor para todos los tamaños es incorrecto en alguno. */
+/* El tracking es especÃ­fico por tamaÃ±o: los tÃ­tulos grandes se cierran, el cuerpo queda en cero
+   y las versalitas se abren. Un Ãºnico valor para todos los tamaÃ±os es incorrecto en alguno. */
 h1 { margin-bottom: 8px; font-size: clamp(1.85rem, 3.4vw, 2.5rem); font-weight: 620; line-height: 1.06; letter-spacing: -.023em; }
 h2 { margin-bottom: 8px; font-size: 1.36rem; font-weight: 620; line-height: 1.2; letter-spacing: -.018em; }
 h3 { margin-bottom: 4px; font-size: 1rem; font-weight: 620; letter-spacing: -.011em; }
@@ -346,8 +346,8 @@ p { line-height: 1.55; }
 .patient-workspace { background: var(--canvas); }
 .workspace-summary { display: grid; grid-template-columns: 1.2fr .8fr; gap: 18px; }
 .workspace-summary > :only-child { grid-column: 1 / -1; }
-/* Un panel es un grupo sobre blanco, no una caja con marco. La jerarquía la hace el
-   aire y una sombra mínima; los bordes se reservan para separar filas dentro del grupo. */
+/* Un panel es un grupo sobre blanco, no una caja con marco. La jerarquÃ­a la hace el
+   aire y una sombra mÃ­nima; los bordes se reservan para separar filas dentro del grupo. */
 .workspace-panel { padding: 19px; background: var(--surface); border: 0; border-radius: 13px; box-shadow: var(--shadow-sm); }
 .workspace-panel h3 { margin-bottom: 16px; font-size: .93rem; }
 .data-list { display: grid; gap: 1px; background: var(--line); }
@@ -390,8 +390,8 @@ p { line-height: 1.55; }
   .simulation-banner { align-items: flex-start; }
   .simulation-banner div { display: grid; }
   .patient-grid { grid-template-columns: 1fr; }
-  /* Una columna por elemento: al sumar Configuración, una rejilla fija de cuatro dejaba
-     el quinto botón fuera de la barra y sin posibilidad de tocarlo. */
+  /* Una columna por elemento: al sumar ConfiguraciÃ³n, una rejilla fija de cuatro dejaba
+     el quinto botÃ³n fuera de la barra y sin posibilidad de tocarlo. */
   .mobile-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; height: var(--mobile-nav-height); grid-auto-flow: column; grid-auto-columns: 1fr; padding: 7px max(6px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: rgb(255 255 255 / 96%); backdrop-filter: blur(14px); }
   .mobile-nav__item { display: grid; place-items: center; gap: 2px; padding: 4px; color: var(--muted); border: 0; background: transparent; font-size: .65rem; font-weight: 570; }
   .mobile-nav__item span { font-size: 1.1rem; }
@@ -411,7 +411,7 @@ p { line-height: 1.55; }
   .toast-region { right: 12px; bottom: calc(var(--mobile-nav-height) + 10px); width: calc(100vw - 24px); }
 }
 
-/* I2.1 — jerarquía clínica, búsqueda global, cierre reversible y contraste */
+/* I2.1 â€” jerarquÃ­a clÃ­nica, bÃºsqueda global, cierre reversible y contraste */
 .page-heading__actions,
 .task-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
 
@@ -531,7 +531,7 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
   body.round-mode .patient-card__body { padding: 4px 0; }
 }
 
-/* I2 — problemas, objetivos, plan humano y pendientes */
+/* I2 â€” problemas, objetivos, plan humano y pendientes */
 .task-counters {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -633,7 +633,7 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-/* I1 — censo, ingreso progresivo y ciclo del episodio */
+/* I1 â€” censo, ingreso progresivo y ciclo del episodio */
 .census-filters {
   display: grid;
   grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(120px, 1fr)) auto;
@@ -727,9 +727,9 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
   list-style: none;
 }
 
-/* Un dato que falta no es una alarma. La ausencia queda visible y explícita, como exige
-   la Constitución, pero en gris: el ámbar se reserva para un estado clínico en evaluación
-   y el rojo para alergia conocida, pendiente crítico o urgencia. */
+/* Un dato que falta no es una alarma. La ausencia queda visible y explÃ­cita, como exige
+   la ConstituciÃ³n, pero en gris: el Ã¡mbar se reserva para un estado clÃ­nico en evaluaciÃ³n
+   y el rojo para alergia conocida, pendiente crÃ­tico o urgencia. */
 .missing-list li {
   display: flex;
   justify-content: space-between;
@@ -813,7 +813,7 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
   .episode-edit-form .field small { grid-template-columns: 1fr; }
 }
 
-/* I3 — encuentro clínico, dispositivos, laboratorio y curvas */
+/* I3 â€” encuentro clÃ­nico, dispositivos, laboratorio y curvas */
 .button--secondary {
   color: var(--green-900);
   border-color: #9ac7e1;
@@ -978,7 +978,7 @@ body.theme-dark :is(.clinical-form-section input, .clinical-form-section select,
 body.theme-dark .management-create-form { border-color: #315b77; background: #0d2638; }
 body.theme-dark .trend-card { background: var(--green-50); }
 
-/* I4 · resumen de visita y evolución asistida */
+/* I4 Â· resumen de visita y evoluciÃ³n asistida */
 .five-block-grid--i4 { align-items: stretch; }
 .five-block-grid--i4 article { display: flex; flex-direction: column; gap: 8px; min-height: 190px; }
 .five-block-grid--i4 article > :is(p, ul, div) { margin-block: 0; }
@@ -1089,7 +1089,7 @@ body.theme-dark .trend-card { background: var(--green-50); }
 .copy-action-disclosure > p { margin: 0 11px 8px; color: var(--ink); font-size: .7rem; line-height: 1.4; }
 .copy-action-disclosure > .button { margin-left: 11px; }
 
-/* I5 · actividad personal y traspaso */
+/* I5 Â· actividad personal y traspaso */
 .stale-warning { padding: 11px 13px; color: var(--amber-900); border: 1px solid var(--amber-100); border-radius: 9px; background: var(--amber-50); font-size: .8rem; line-height: 1.45; }
 .stale-warning strong { display: block; }
 .continuity-counts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
@@ -1106,7 +1106,7 @@ body.theme-dark .trend-card { background: var(--green-50); }
 .handoff-panel p { margin: 5px 0; }
 .handoff-panel small { color: var(--muted); line-height: 1.4; }
 
-/* I6 · contingencia y métricas locales */
+/* I6 Â· contingencia y mÃ©tricas locales */
 .contingency-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .contingency-grid article { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); }
 .contingency-grid article > strong { color: var(--green-700); font-size: .72rem; text-transform: uppercase; }
@@ -1158,9 +1158,9 @@ body.theme-dark :is(.library-entry, .evidence-result, .evidence-data-grid > div)
 body.theme-dark :is(.evidence-boundary, .evidence-recommendation) { background: #3a2b19; color: #fff4e3; }
 body.theme-dark .evidence-withheld { background: #3f211d; color: #ffd9d3; }
 
-/* Tres recorridos clínicos: ingreso estable, evolución de hoy y visita en vivo. */
+/* Tres recorridos clÃ­nicos: ingreso estable, evoluciÃ³n de hoy y visita en vivo. */
 /* Bloque G: control segmentado en vez de cuatro botones sueltos. Una sola pista, el
-   segmento activo elevado, altura compacta: menos peso visual para la misma función. */
+   segmento activo elevado, altura compacta: menos peso visual para la misma funciÃ³n. */
 .patient-primary-actions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1201,14 +1201,14 @@ body.theme-dark .evidence-withheld { background: #3f211d; color: #ffd9d3; }
 .live-visit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .live-visit-grid > article { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--canvas); }
 .live-visit-grid > article > strong { display: block; margin-bottom: 8px; color: var(--green-900); }
-/* Identificación, historia y estado cruzan las dos columnas; procedimientos y el bloque
-   de plan y pendientes comparten la última fila en vez de dejar media pantalla vacía. */
+/* IdentificaciÃ³n, historia y estado cruzan las dos columnas; procedimientos y el bloque
+   de plan y pendientes comparten la Ãºltima fila en vez de dejar media pantalla vacÃ­a. */
 .live-visit-grid > .visit-identity,
 .live-visit-grid > .visit-history,
 .live-visit-grid > .visit-current-state { grid-column: 1 / -1; }
 
-/* Bloque F: la visita se lee, no se recorre. Los dos bloques altos —historia de ingreso
-   y estado actual— fluyen en dos columnas en pantalla ancha, con el título cruzando
+/* Bloque F: la visita se lee, no se recorre. Los dos bloques altos â€”historia de ingreso
+   y estado actualâ€” fluyen en dos columnas en pantalla ancha, con el tÃ­tulo cruzando
    ambas. Reduce a la mitad el desplazamiento sin mover nada de sitio ni reordenar. */
 @media (min-width: 1100px) {
   .visit-history,
@@ -1322,7 +1322,7 @@ body.theme-dark .workspace-disclosure { background: var(--surface); }
 body.theme-dark .workspace-disclosure[open] > summary { background: var(--green-50); }
 body.theme-dark :is(.visit-live-contract, .review-contract) { background: var(--green-50); }
 
-/* Ingreso clínico completo y versionado por hospitalización. */
+/* Ingreso clÃ­nico completo y versionado por hospitalizaciÃ³n. */
 .admission-form-sections { display: grid; gap: 11px; }
 .admission-form-sections .clinical-form-group__body.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .admission-absence { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 11px; border: 1px dashed #9ac7e1; border-radius: 8px; color: var(--muted); background: var(--green-50); font-size: .74rem; }
@@ -1418,7 +1418,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .lab-essential-grid > :last-child { grid-column: auto; }
 }
 
-/* Diseño adaptativo v1: censo y ficha persistente en computador; ficha independiente en teléfono. */
+/* DiseÃ±o adaptativo v1: censo y ficha persistente en computador; ficha independiente en telÃ©fono. */
 .perioperative-workspace { display: grid; gap: 12px; }
 .perioperative-list { display: grid; gap: 12px; margin-top: 14px; }
 .perioperative-card {
@@ -1449,7 +1449,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 .perioperative-core-grid span { color: var(--muted); font-size: .76rem; }
 .perioperative-core-grid strong { overflow-wrap: anywhere; font-size: .9rem; }
 /* La respuesta llega al presionar, no al soltar: en cuanto tocas algo se hunde. Sin esto
-   la interfaz se siente muerta aunque todo lo demás esté bien. */
+   la interfaz se siente muerta aunque todo lo demÃ¡s estÃ© bien. */
 .patient-card,
 .nav-item,
 .mobile-nav__item,
@@ -1480,7 +1480,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .workspace-section-disclosure > summary:active { transform: none; }
 }
 
-/* Bloque B: Configuración global. Mismos grupos sobre blanco que la ficha. */
+/* Bloque B: ConfiguraciÃ³n global. Mismos grupos sobre blanco que la ficha. */
 .settings-content { display: grid; gap: 16px; }
 .settings-table-wrap { overflow-x: auto; }
 .settings-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
@@ -1525,8 +1525,8 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   background: transparent;
 }
 
-/* La ausencia de alergias registradas sigue siendo visible y explícita: cambia el marco,
-   no el significado. El color queda en una barra lateral en vez de teñir todo el bloque. */
+/* La ausencia de alergias registradas sigue siendo visible y explÃ­cita: cambia el marco,
+   no el significado. El color queda en una barra lateral en vez de teÃ±ir todo el bloque. */
 .patient-header-card .allergy-banner {
   margin: 0;
   padding: 11px 15px 11px 12px;
@@ -1543,7 +1543,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   background: transparent;
 }
 
-/* Bloque D: contexto clínico legible sin desplegar nada, bajo la banda de alergias. */
+/* Bloque D: contexto clÃ­nico legible sin desplegar nada, bajo la banda de alergias. */
 .patient-context-strip {
   display: grid;
   grid-template-columns: minmax(140px, 220px) 1fr;
@@ -1584,7 +1584,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 .collaboration-secondary > summary { cursor: pointer; color: var(--muted); font-size: .82rem; }
 .collaboration-secondary[open] > summary { margin-bottom: 8px; }
 
-/* Hallazgos y complicaciones son texto clínico, no una celda de rejilla: se leen en bloque. */
+/* Hallazgos y complicaciones son texto clÃ­nico, no una celda de rejilla: se leen en bloque. */
 .procedure-narrative { display: grid; gap: 9px; margin-bottom: 12px; }
 .procedure-narrative > div {
   display: grid;
@@ -1653,8 +1653,8 @@ body.theme-dark .admission-absence { background: var(--green-50); }
 @media (min-width: 1100px) {
   /* Ficha de foco completo: al abrir un paciente en escritorio, el censo se
      oculta por completo (no queda un panel lateral persistente) y la ficha
-     ocupa el ancho disponible dentro de main-shell, con un botón explícito
-     para volver al censo. Sustituye el patrón lista-detalle anterior. */
+     ocupa el ancho disponible dentro de main-shell, con un botÃ³n explÃ­cito
+     para volver al censo. Sustituye el patrÃ³n lista-detalle anterior. */
   .app-shell.patient-panel-open .main-content { display: none; }
   .app-shell.patient-panel-open #patient-dialog[open] {
     position: static;
@@ -1676,7 +1676,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
     overflow: visible;
     background: var(--canvas);
   }
-  /* Material translúcido: el contenido pasa por debajo y el paciente nunca se pierde
+  /* Material translÃºcido: el contenido pasa por debajo y el paciente nunca se pierde
      de vista. El borde inferior se sustituye por un desvanecido, que es lo que hace
      que se lea como una capa flotante y no como una barra pegada. */
   .app-shell.patient-panel-open #patient-dialog .dialog__header {
@@ -1712,59 +1712,13 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .app-shell.patient-panel-open .patient-header__back { display: inline-flex; }
 }
 
-/* En pantalla ancha el censo vuelve como columna permanente y la ficha ocupa el resto:
-   cambiar de paciente es un clic, sin volver atrás. Reemplaza al foco completo del
-   bloque A, que dejaba media pantalla vacía en monitores grandes. Bajo 1280 px el
-   comportamiento anterior se mantiene, y en teléfono la ficha sigue siendo modal. */
-@media (min-width: 1280px) {
-  .app-shell.patient-panel-open .main-shell {
-    display: grid;
-    height: 100vh;
-    grid-template-columns: 322px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .app-shell.patient-panel-open .topbar { grid-column: 1 / -1; }
-  .app-shell.patient-panel-open .main-content {
-    display: block;
-    min-height: 0;
-    padding: 14px 12px 24px;
-    overflow-y: auto;
-    border-right: 1px solid var(--line);
-    background: var(--surface);
-  }
-  /* Con la ficha abierta el censo es una lista para elegir, no una pantalla de trabajo. */
-  .app-shell.patient-panel-open #census-view > .page-heading,
-  .app-shell.patient-panel-open #census-view > .simulation-banner,
-  .app-shell.patient-panel-open #census-view > .census-filters { display: none; }
-  .app-shell.patient-panel-open .patient-grid { grid-template-columns: 1fr; gap: 3px; }
-  .app-shell.patient-panel-open .patient-card {
-    min-height: 0;
-    padding: 11px 12px;
-    border: 0;
-    border-radius: 10px;
-    box-shadow: none;
-  }
-  .app-shell.patient-panel-open .patient-card:hover { background: var(--canvas); }
-  .app-shell.patient-panel-open .patient-card.is-selected { background: var(--blue-50); }
-  .app-shell.patient-panel-open .patient-card__body { padding: 6px 0 0; }
-  .app-shell.patient-panel-open .patient-card .priority-quick-control,
-  .app-shell.patient-panel-open .patient-card__footer { display: none; }
-  .app-shell.patient-panel-open #patient-dialog[open] {
-    min-height: 0;
-    overflow-y: auto;
-    background: var(--canvas);
-  }
-  .app-shell.patient-panel-open #patient-dialog .dialog__body { padding-bottom: 40px; }
-  /* Con el censo al lado, volver atrás deja de ser necesario. */
-  .app-shell.patient-panel-open .patient-header__back { display: none; }
-}
 
 @media (max-width: 720px) {
   #census-view #print-census,
   #census-view #round-mode-toggle { display: none; }
   .patient-primary-actions { top: 0; }
-  /* Cuatro segmentos no caben en una fila de 375 px sin partir «Ingreso clínico» en dos
-     líneas; dos filas de dos mantienen la etiqueta entera y la altura pareja. */
+  /* Cuatro segmentos no caben en una fila de 375 px sin partir Â«Ingreso clÃ­nicoÂ» en dos
+     lÃ­neas; dos filas de dos mantienen la etiqueta entera y la altura pareja. */
   .patient-primary-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .patient-primary-actions .button { padding: 8px 6px; font-size: .78rem; }
   .episode-state-strip .priority-quick-control { align-self: flex-start; }
@@ -1790,7 +1744,7 @@ body.theme-dark .admission-absence { background: var(--green-50); }
   .button:active, .patient-card:hover { transform: none !important; }
 }
 
-/* Transparencia reducida: las barras flotantes pasan a fondo sólido sin desenfoque. */
+/* Transparencia reducida: las barras flotantes pasan a fondo sÃ³lido sin desenfoque. */
 @media (prefers-reduced-transparency: reduce) {
   .topbar { background: var(--canvas) !important; backdrop-filter: none !important; }
   .mobile-nav { background: var(--surface) !important; backdrop-filter: none !important; }
