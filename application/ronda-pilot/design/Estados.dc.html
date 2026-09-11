@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin: 0; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    a { color: #0a6ba8; } a:hover { color: #12456d; }
+    * { box-sizing: border-box; }
+  </style>
+</helmet>
+
+<div style="width: 1280px; height: 820px; padding: 36px 46px; background: #ffffff; color: #10161f; font-size: 14px; line-height: 1.5;">
+
+  <div style="padding-bottom: 18px; border-bottom: 1px solid rgb(16 22 31 / 10%);">
+    <p style="margin: 0 0 5px; color: #0a6ba8; font-size: 10.5px; font-weight: 620; letter-spacing: .08em; text-transform: uppercase;">Sistema de diseño · estados</p>
+    <h1 style="margin: 0; font-size: 30px; font-weight: 640; line-height: 1.05; letter-spacing: -.025em;">Cada control, en sus cinco estados</h1>
+    <p style="margin: 7px 0 0; max-width: 660px; color: #3d4a5c; font-size: 15px; line-height: 1.55;">Lo que faltaba especificar y por eso se implementó a ojo. Reposo, cursor encima, presionado, con foco de teclado y deshabilitado. La respuesta llega al <strong>presionar</strong>, no al soltar.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 150px repeat(5, minmax(0, 1fr)); gap: 14px 18px; align-items: center; margin-top: 28px;">
+
+    <div></div>
+    <div style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Reposo</div>
+    <div style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Encima</div>
+    <div style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Presionado</div>
+    <div style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Foco</div>
+    <div style="color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Deshabilitado</div>
+
+    <div style="font-size: 13.5px; font-weight: 570;">Primario</div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border-radius: 10px; background: #0b2b47; color: #fff; font-size: 14px; font-weight: 570;">Registrar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border-radius: 10px; background: #12456d; color: #fff; font-size: 14px; font-weight: 570;">Registrar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border-radius: 10px; background: #071e33; color: #fff; font-size: 14px; font-weight: 570; transform: scale(.985);">Registrar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border-radius: 10px; background: #0b2b47; color: #fff; font-size: 14px; font-weight: 570; outline: 2px solid #0a6ba8; outline-offset: 2px;">Registrar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border-radius: 10px; background: #eef2f5; color: #8492a3; font-size: 14px; font-weight: 570;">Registrar</span></div>
+
+    <div style="font-size: 13.5px; font-weight: 570;">Secundario</div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border: 1px solid rgb(16 22 31 / 10%); border-radius: 10px; background: #fff; font-size: 14px; font-weight: 560;">Guardar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border: 1px solid rgb(16 22 31 / 18%); border-radius: 10px; background: #f5f7f9; font-size: 14px; font-weight: 560;">Guardar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border: 1px solid rgb(16 22 31 / 18%); border-radius: 10px; background: #eef2f5; font-size: 14px; font-weight: 560; transform: scale(.985);">Guardar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border: 1px solid rgb(16 22 31 / 10%); border-radius: 10px; background: #fff; font-size: 14px; font-weight: 560; outline: 2px solid #0a6ba8; outline-offset: 2px;">Guardar</span></div>
+    <div><span style="display: inline-flex; min-height: 40px; align-items: center; padding: 9px 17px; border: 1px solid rgb(16 22 31 / 7%); border-radius: 10px; background: #fff; color: #a9b4c2; font-size: 14px; font-weight: 560;">Guardar</span></div>
+
+    <div style="font-size: 13.5px; font-weight: 570;">Campo</div>
+    <div><span style="display: block; min-height: 40px; padding: 10px 12px; border: 1px solid rgb(16 22 31 / 10%); border-radius: 10px; color: #8492a3; font-size: 14px;">4,1</span></div>
+    <div><span style="display: block; min-height: 40px; padding: 10px 12px; border: 1px solid rgb(16 22 31 / 18%); border-radius: 10px; color: #8492a3; font-size: 14px;">4,1</span></div>
+    <div><span style="display: block; min-height: 40px; padding: 10px 12px; border: 1px solid #0a6ba8; border-radius: 10px; font-size: 14px;">4,1</span></div>
+    <div><span style="display: block; min-height: 40px; padding: 10px 12px; border: 1px solid #0a6ba8; border-radius: 10px; box-shadow: 0 0 0 3px rgb(10 107 168 / 14%); font-size: 14px;">4,1</span></div>
+    <div><span style="display: block; min-height: 40px; padding: 10px 12px; border: 1px solid rgb(16 22 31 / 7%); border-radius: 10px; background: #f5f7f9; color: #a9b4c2; font-size: 14px;">4,1</span></div>
+
+    <div style="font-size: 13.5px; font-weight: 570;">Fila de lista</div>
+    <div><span style="display: block; padding: 11px 13px; border-radius: 10px; background: #fff; box-shadow: 0 1px 2px rgb(16 22 31 / 4%); font-size: 13.5px;">PIL-R1-A</span></div>
+    <div><span style="display: block; padding: 11px 13px; border-radius: 10px; background: #f5f7f9; font-size: 13.5px;">PIL-R1-A</span></div>
+    <div><span style="display: block; padding: 11px 13px; border-radius: 10px; background: #eef2f5; font-size: 13.5px; transform: scale(.99);">PIL-R1-A</span></div>
+    <div><span style="display: block; padding: 11px 13px; border-radius: 10px; background: #fff; outline: 2px solid #0a6ba8; outline-offset: 2px; font-size: 13.5px;">PIL-R1-A</span></div>
+    <div><span style="display: block; padding: 11px 13px; border-radius: 10px; background: #f5f7f9; color: #a9b4c2; font-size: 13.5px;">PIL-R1-A</span></div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 36px; padding-top: 24px; border-top: 1px solid rgb(16 22 31 / 10%);">
+    <div>
+      <p style="margin: 0 0 10px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Movimiento</p>
+      <p style="margin: 0; color: #3d4a5c; font-size: 13.5px; line-height: 1.55;">Presionado: <strong>scale(.99)</strong> en 110 ms con <code style="font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;">cubic-bezier(.2,.8,.3,1)</code>. Desplegar una sección: 320 ms con <code style="font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;">cubic-bezier(.32,.72,0,1)</code>. Todo se apaga con <code style="font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;">prefers-reduced-motion</code>.</p>
+    </div>
+    <div>
+      <p style="margin: 0 0 10px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Altura de toque</p>
+      <p style="margin: 0; color: #3d4a5c; font-size: 13.5px; line-height: 1.55;">Mínimo <strong>44 px</strong> en teléfono para cualquier control. En escritorio los botones bajan a 40 px y las filas de lista a 36 px, nunca menos.</p>
+    </div>
+    <div>
+      <p style="margin: 0 0 10px; color: #8492a3; font-size: 10.5px; font-weight: 620; letter-spacing: .07em; text-transform: uppercase;">Foco visible</p>
+      <p style="margin: 0; color: #3d4a5c; font-size: 13.5px; line-height: 1.55;">Contorno de <strong>2 px</strong> en el acento con 2 px de separación, en todos los controles. Nunca se retira: el teclado es una vía de uso, no una excepción.</p>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>
