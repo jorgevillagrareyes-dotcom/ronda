@@ -1,15 +1,15 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.repository import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
+from wardos.management import create_task
+from wardos.repository import (
     ConflictError,
     create_episode,
     get_episode,
@@ -20,8 +20,7 @@ from wardos.repository import (  # noqa: E402
     update_episode,
     update_priority,
 )
-from wardos.security import SessionPrincipal  # noqa: E402
-from wardos.management import create_task  # noqa: E402
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -169,19 +168,18 @@ class EpisodeIsolationTests(unittest.TestCase):
 
     def test_admission_numbers_receive_only_broad_technical_validation(self) -> None:
         episode = self.create_for_a("Validación ficticia")
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(ValueError, "saturación.*rango"):
-                update_episode(
-                    connection,
-                    self.user_a,
-                    episode["id"],
-                    {
-                        "expectedVersion": episode["version"],
-                        "admissionOxygenSaturationPct": 120,
-                        "changeReason": "Probar validación técnica",
-                    },
-                    "request-invalid-admission-value",
-                )
+        with self.database.transaction() as connection, self.assertRaisesRegex(ValueError, "saturación.*rango"):
+            update_episode(
+                connection,
+                self.user_a,
+                episode["id"],
+                {
+                    "expectedVersion": episode["version"],
+                    "admissionOxygenSaturationPct": 120,
+                    "changeReason": "Probar validación técnica",
+                },
+                "request-invalid-admission-value",
+            )
 
     def test_creation_and_priority_are_audited_in_same_scope(self) -> None:
         self.create_for_a("Caso auditable")
@@ -192,34 +190,32 @@ class EpisodeIsolationTests(unittest.TestCase):
         self.assertEqual([], other_events)
 
     def test_real_patient_confirmation_is_mandatory(self) -> None:
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(ValueError, "completamente ficticio"):
-                create_episode(
-                    connection,
-                    self.user_a,
-                    {
-                        "displayAlias": "No permitido",
-                        "carePathway": "ELECTIVE",
-                        "fictionalConfirmed": False,
-                    },
-                    "request-denied",
-                )
+        with self.database.transaction() as connection, self.assertRaisesRegex(ValueError, "completamente ficticio"):
+            create_episode(
+                connection,
+                self.user_a,
+                {
+                    "displayAlias": "No permitido",
+                    "carePathway": "ELECTIVE",
+                    "fictionalConfirmed": False,
+                },
+                "request-denied",
+            )
 
     def test_invalid_transition_is_rejected_by_domain(self) -> None:
         episode = self.create_for_a("Transición inválida")
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(ValueError, "No se permite"):
-                transition_episode(
-                    connection,
-                    self.user_a,
-                    episode["id"],
-                    {
-                        "expectedVersion": episode["version"],
-                        "targetStatus": "DISCHARGED",
-                        "reason": "No corresponde desde borrador",
-                    },
-                    "request-invalid-transition",
-                )
+        with self.database.transaction() as connection, self.assertRaisesRegex(ValueError, "No se permite"):
+            transition_episode(
+                connection,
+                self.user_a,
+                episode["id"],
+                {
+                    "expectedVersion": episode["version"],
+                    "targetStatus": "DISCHARGED",
+                    "reason": "No corresponde desde borrador",
+                },
+                "request-invalid-transition",
+            )
         with self.database.connect() as connection:
             current = get_episode(connection, self.user_a, episode["id"])
         self.assertEqual("DRAFT", current["status"])
@@ -240,19 +236,18 @@ class EpisodeIsolationTests(unittest.TestCase):
                 "request-first-edit",
             )
         self.assertEqual(2, updated["version"])
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(ConflictError, "versión"):
-                update_episode(
-                    connection,
-                    self.user_a,
-                    episode["id"],
-                    {
-                        "expectedVersion": 1,
-                        "displayAlias": "Sobrescritura prohibida",
-                        "changeReason": "Intento con copia antigua",
-                    },
-                    "request-stale-edit",
-                )
+        with self.database.transaction() as connection, self.assertRaisesRegex(ConflictError, "versión"):
+            update_episode(
+                connection,
+                self.user_a,
+                episode["id"],
+                {
+                    "expectedVersion": 1,
+                    "displayAlias": "Sobrescritura prohibida",
+                    "changeReason": "Intento con copia antigua",
+                },
+                "request-stale-edit",
+            )
         with self.database.connect() as connection:
             current = get_episode(connection, self.user_a, episode["id"])
         self.assertEqual("Versión vigente", current["display_alias"])
@@ -260,22 +255,20 @@ class EpisodeIsolationTests(unittest.TestCase):
 
     def test_other_team_cannot_mutate_episode_or_read_history(self) -> None:
         episode = self.create_for_a("Ámbito protegido")
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(LookupError, "no encontrado"):
-                update_episode(
-                    connection,
-                    self.user_b,
-                    episode["id"],
-                    {
-                        "expectedVersion": 1,
-                        "location": "Ubicación ajena",
-                        "changeReason": "Mutación fuera de ámbito",
-                    },
-                    "request-cross-team-update",
-                )
-        with self.database.connect() as connection:
-            with self.assertRaisesRegex(LookupError, "no encontrado"):
-                get_episode_history(connection, self.user_b, episode["id"])
+        with self.database.transaction() as connection, self.assertRaisesRegex(LookupError, "no encontrado"):
+            update_episode(
+                connection,
+                self.user_b,
+                episode["id"],
+                {
+                    "expectedVersion": 1,
+                    "location": "Ubicación ajena",
+                    "changeReason": "Mutación fuera de ámbito",
+                },
+                "request-cross-team-update",
+            )
+        with self.database.connect() as connection, self.assertRaisesRegex(LookupError, "no encontrado"):
+            get_episode_history(connection, self.user_b, episode["id"])
 
     def test_transfer_preserves_open_work_and_complete_history(self) -> None:
         episode = self.create_for_a("Traslado con pendiente")
@@ -380,19 +373,18 @@ class EpisodeIsolationTests(unittest.TestCase):
                 connection, self.user_a, query="colecistitis", priority="HIGH"
             )
         self.assertEqual([target["id"]], [item["id"] for item in filtered])
-        with self.database.transaction() as connection:
-            with self.assertRaises(ConflictError):
-                update_priority(
-                    connection,
-                    self.user_a,
-                    target["id"],
-                    {
-                        "expectedPriorityVersion": 0,
-                        "priority": "LOW",
-                        "reason": None,
-                    },
-                    "request-stale-priority",
-                )
+        with self.database.transaction() as connection, self.assertRaises(ConflictError):
+            update_priority(
+                connection,
+                self.user_a,
+                target["id"],
+                {
+                    "expectedPriorityVersion": 0,
+                    "priority": "LOW",
+                    "reason": None,
+                },
+                "request-stale-priority",
+            )
 
     def test_round_priority_uses_three_levels_one_step_and_explicit_sorting(self) -> None:
         low = self.create_for_a("A caso baja")

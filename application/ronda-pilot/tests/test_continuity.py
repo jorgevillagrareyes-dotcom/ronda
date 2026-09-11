@@ -1,20 +1,19 @@
-from pathlib import Path
 import json
 import secrets
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import DEFAULT_CAPABILITIES, bootstrap_individual_pilot  # noqa: E402
-from wardos.continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.management import create_task  # noqa: E402
-from wardos.repository import ConflictError, create_episode, utc_iso  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.bootstrap import DEFAULT_CAPABILITIES, bootstrap_individual_pilot
+from wardos.continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed
+from wardos.database import Database
+from wardos.management import create_task
+from wardos.repository import ConflictError, create_episode, utc_iso
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -138,13 +137,12 @@ class ContinuityI5Tests(unittest.TestCase):
                 {"expectedResponsibilityVersion": 1, "toUserId": self.user_b_id, "summary": "Primer traspaso ficticio válido."},
                 "continuity-handoff-1",
             )
-        with self.assertRaises(ConflictError):
-            with self.database.transaction() as connection:
-                handoff_episode(
-                    connection, self.user_a, self.episode["id"],
-                    {"expectedResponsibilityVersion": 1, "toUserId": self.user_a.user_id, "summary": "Intento con versión obsoleta."},
-                    "continuity-handoff-stale",
-                )
+        with self.assertRaises(ConflictError), self.database.transaction() as connection:
+            handoff_episode(
+                connection, self.user_a, self.episode["id"],
+                {"expectedResponsibilityVersion": 1, "toUserId": self.user_a.user_id, "summary": "Intento con versión obsoleta."},
+                "continuity-handoff-stale",
+            )
         with self.database.connect() as connection:
             episode = connection.execute(
                 "SELECT responsible_user_id, responsibility_version FROM hospital_episodes WHERE id = ?",

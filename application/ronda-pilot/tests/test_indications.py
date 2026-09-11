@@ -1,22 +1,21 @@
-from pathlib import Path
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.indications import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
+from wardos.indications import (
     INDICATION_SECTIONS,
     get_indication_sheet,
     list_indication_revisions,
     save_indication_entry,
 )
-from wardos.repository import ConflictError, create_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.repository import ConflictError, create_episode
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database) -> SessionPrincipal:
@@ -102,12 +101,11 @@ class IndicationSheetTests(unittest.TestCase):
         self.assertEqual(1, len(historial))
         self.assertEqual("Suero fisiológico 1.000 mL cada 12 h", historial[0]["text"])
         # Guardar con una versión vieja no pisa el cambio de otra sesión.
-        with self.database.transaction() as connection:
-            with self.assertRaises(ConflictError):
-                save_indication_entry(connection, self.principal, self.episode["id"], {
-                    "sectionCode": "FLUIDS", "text": "Ringer lactato",
-                    "expectedVersion": 1,
-                }, "ind-fluids-stale")
+        with self.database.transaction() as connection, self.assertRaises(ConflictError):
+            save_indication_entry(connection, self.principal, self.episode["id"], {
+                "sectionCode": "FLUIDS", "text": "Ringer lactato",
+                "expectedVersion": 1,
+            }, "ind-fluids-stale")
 
     def test_emptying_a_section_removes_it_and_leaves_the_previous_text_in_history(self) -> None:
         """Vaciar es una acción explícita; el texto anterior no desaparece del historial."""
@@ -147,25 +145,22 @@ class IndicationSheetTests(unittest.TestCase):
             save_indication_entry(connection, self.principal, self.episode["id"], {
                 "sectionCode": "DIET", "text": "Régimen cero",
             }, "ind-aislamiento")
-        with self.database.connect() as connection:
-            with self.assertRaises(LookupError):
-                get_indication_sheet(connection, ajeno, self.episode["id"])
-        with self.database.transaction() as connection:
-            with self.assertRaises(LookupError):
-                save_indication_entry(connection, ajeno, self.episode["id"], {
-                    "sectionCode": "DIET", "text": "Régimen libre",
-                }, "ind-aislamiento-escritura")
+        with self.database.connect() as connection, self.assertRaises(LookupError):
+            get_indication_sheet(connection, ajeno, self.episode["id"])
+        with self.database.transaction() as connection, self.assertRaises(LookupError):
+            save_indication_entry(connection, ajeno, self.episode["id"], {
+                "sectionCode": "DIET", "text": "Régimen libre",
+            }, "ind-aislamiento-escritura")
         # Lo del equipo dueño quedó intacto.
         with self.database.connect() as connection:
             hoja = get_indication_sheet(connection, self.principal, self.episode["id"])
         self.assertEqual("Régimen cero", hoja["entries"][0]["text"])
 
     def test_unknown_section_is_refused(self) -> None:
-        with self.database.transaction() as connection:
-            with self.assertRaises(ValueError):
-                save_indication_entry(connection, self.principal, self.episode["id"], {
-                    "sectionCode": "INVENTADA", "text": "Cualquier cosa",
-                }, "ind-invalid")
+        with self.database.transaction() as connection, self.assertRaises(ValueError):
+            save_indication_entry(connection, self.principal, self.episode["id"], {
+                "sectionCode": "INVENTADA", "text": "Cualquier cosa",
+            }, "ind-invalid")
 
     def test_the_sheet_belongs_to_one_episode_and_never_leaks_to_another(self) -> None:
         with self.database.transaction() as connection:

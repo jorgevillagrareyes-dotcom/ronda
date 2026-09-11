@@ -1,14 +1,13 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.composition import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.composition import (
     PossibleTreatmentDuplicateError,
     create_hospital_treatment,
     create_medication_reconciliation,
@@ -21,9 +20,9 @@ from wardos.composition import (  # noqa: E402
     update_hospital_treatment,
     update_medication_reconciliation,
 )
-from wardos.database import Database  # noqa: E402
-from wardos.repository import ConflictError, create_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.database import Database
+from wardos.repository import ConflictError, create_episode
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -130,12 +129,11 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
 
     def test_correcting_both_dates_validates_new_start_before_database_write(self) -> None:
         treatment = self.treatment(startedAt="2026-08-10T09:00:00-04:00")
-        with self.assertRaisesRegex(ValueError, "término no puede preceder"):
-            with self.database.transaction() as connection:
-                update_hospital_treatment(connection, self.user_a, treatment["id"], {
-                    "expectedVersion": 1, "status": "COMPLETED",
-                    "startedAt": "2026-08-20T09:00:00-04:00", "endedAt": "2026-08-15T09:00:00-04:00",
-                }, "invalid-date-correction")
+        with self.assertRaisesRegex(ValueError, "término no puede preceder"), self.database.transaction() as connection:
+            update_hospital_treatment(connection, self.user_a, treatment["id"], {
+                "expectedVersion": 1, "status": "COMPLETED",
+                "startedAt": "2026-08-20T09:00:00-04:00", "endedAt": "2026-08-15T09:00:00-04:00",
+            }, "invalid-date-correction")
         with self.database.connect() as connection:
             history = get_hospital_treatment_history(connection, self.user_a, treatment["id"])
         self.assertEqual(1, len(history["revisions"]))
@@ -153,9 +151,8 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
             lambda c: update_medication_reconciliation(c, self.user_b, item["id"], {"expectedVersion": 1, "decision": "CONTINUED"}, "isolation"),
         ]
         for operation in operations:
-            with self.subTest(operation=operation), self.assertRaises(LookupError):
-                with self.database.transaction() as connection:
-                    operation(connection)
+            with self.subTest(operation=operation), self.assertRaises(LookupError), self.database.transaction() as connection:
+                operation(connection)
 
     def test_reconciliation_is_itemized_versioned_and_never_creates_treatment(self) -> None:
         with self.database.transaction() as connection:
@@ -171,15 +168,14 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
                 "reconciliation-create",
             )
         self.assertEqual("PENDING_REVIEW", item["decision"])
-        with self.assertRaises(ValueError):
-            with self.database.transaction() as connection:
-                update_medication_reconciliation(
-                    connection,
-                    self.user_a,
-                    item["id"],
-                    {"expectedVersion": 1, "decision": "STOPPED"},
-                    "reconciliation-stop-without-reason",
-                )
+        with self.assertRaises(ValueError), self.database.transaction() as connection:
+            update_medication_reconciliation(
+                connection,
+                self.user_a,
+                item["id"],
+                {"expectedVersion": 1, "decision": "STOPPED"},
+                "reconciliation-stop-without-reason",
+            )
         with self.database.transaction() as connection:
             updated = update_medication_reconciliation(
                 connection,
@@ -223,13 +219,12 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
         self.assertEqual("ACTIVE", paused["status"])
         self.assertEqual("TEMPORARILY_PAUSED", paused["effective_status"])
         self.assertEqual(2, paused["version"])
-        with self.assertRaises(ValueError):
-            with self.database.transaction() as connection:
-                update_hospital_treatment(
-                    connection, self.user_a, treatment["id"],
-                    {"expectedVersion": 2, "status": "COMPLETED"},
-                    "complete-paused-treatment",
-                )
+        with self.assertRaises(ValueError), self.database.transaction() as connection:
+            update_hospital_treatment(
+                connection, self.user_a, treatment["id"],
+                {"expectedVersion": 2, "status": "COMPLETED"},
+                "complete-paused-treatment",
+            )
         with self.database.transaction() as connection:
             resumed = resume_hospital_treatment(
                 connection,
@@ -244,13 +239,12 @@ class TreatmentRefinementDomainTests(unittest.TestCase):
             )
         self.assertEqual("ACTIVE", resumed["effective_status"])
         self.assertEqual(3, resumed["version"])
-        with self.assertRaises(ConflictError):
-            with self.database.transaction() as connection:
-                suspend_hospital_treatment(
-                    connection, self.user_a, treatment["id"],
-                    {"expectedVersion": 1, "reason": "Escritura obsoleta ficticia"},
-                    "treatment-stale-pause",
-                )
+        with self.assertRaises(ConflictError), self.database.transaction() as connection:
+            suspend_hospital_treatment(
+                connection, self.user_a, treatment["id"],
+                {"expectedVersion": 1, "reason": "Escritura obsoleta ficticia"},
+                "treatment-stale-pause",
+            )
         with self.database.connect() as connection:
             history = get_hospital_treatment_history(connection, self.user_a, treatment["id"])
         self.assertEqual([3, 2, 1], [revision["version"] for revision in history["revisions"]])

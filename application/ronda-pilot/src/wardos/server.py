@@ -1,24 +1,22 @@
 from __future__ import annotations
 
+import json
+import logging
+import mimetypes
+import secrets
+import sqlite3
+import time
 from collections import defaultdict, deque
+from contextlib import suppress
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
-import logging
-import mimetypes
-from pathlib import Path
-import secrets
-import sqlite3
-import time
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .audit import append_audit_event
 from .bootstrap import bootstrap_individual_pilot_in_connection
-from .config import AppConfig
-from .database import Database
 from .clinical import (
     confirm_encounter,
     confirm_panel_draft,
@@ -35,10 +33,10 @@ from .clinical import (
     get_clinical_bundle,
     get_encounter_history,
     get_lab_result_history,
-    save_encounter_draft,
     list_analytes,
     list_panel_templates,
     save_analyte_unit_preferences,
+    save_encounter_draft,
     save_panel_draft,
     transition_lab_result,
     update_device,
@@ -51,8 +49,8 @@ from .composition import (
     correct_imaging_record,
     create_antimicrobial_course,
     create_hospital_treatment,
-    create_medication_reconciliation,
     create_imaging_record,
+    create_medication_reconciliation,
     discard_evolution_edit_buffer,
     discard_imaging_capture_draft,
     get_composition_bundle,
@@ -60,19 +58,19 @@ from .composition import (
     get_hospital_treatment_history,
     get_imaging_history,
     get_medication_reconciliation_history,
-    register_evolution_internal,
     refresh_unedited_evolution_drafts,
+    register_evolution_internal,
+    resume_hospital_treatment,
     save_evolution_draft,
     save_evolution_edit_buffer,
     save_imaging_capture_draft,
-    resume_hospital_treatment,
     suspend_hospital_treatment,
     transition_imaging_record,
     update_antimicrobial_course,
     update_hospital_treatment,
     update_medication_reconciliation,
 )
-from .continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed
+from .config import AppConfig
 from .contingency import (
     complete_visit_preparation,
     get_contingency_bundle,
@@ -80,18 +78,13 @@ from .contingency import (
     render_round_sheet,
     start_visit_preparation,
 )
+from .continuity import get_continuity_bundle, handoff_episode, mark_episode_reviewed
+from .database import Database
 from .evidence import evaluate_episode, get_evidence_bundle, set_library_enabled
-from .repository import (
-    ConflictError,
-    create_episode,
-    get_episode,
-    get_episode_history,
-    list_activity,
-    list_episodes,
-    transition_episode,
-    update_episode,
-    update_priority,
-    utc_iso,
+from .indications import (
+    get_indication_sheet,
+    list_indication_revisions,
+    save_indication_entry,
 )
 from .management import (
     add_task_dependency,
@@ -112,26 +105,35 @@ from .management import (
     update_problem,
     update_task,
 )
-from .indications import (
-    get_indication_sheet,
-    list_indication_revisions,
-    save_indication_entry,
-)
 from .perioperative import (
     create_perioperative_record,
     get_perioperative_bundle,
     get_perioperative_history,
     update_perioperative_record,
 )
+from .repository import (
+    ConflictError,
+    create_episode,
+    get_episode,
+    get_episode_history,
+    list_activity,
+    list_episodes,
+    transition_episode,
+    update_episode,
+    update_priority,
+    utc_iso,
+)
 from .security import (
     SESSION_COOKIE,
+    clear_failed_logins,
     create_session,
     hash_password,
+    login_lockout_remaining,
+    register_failed_login,
     resolve_session,
     token_digest,
     verify_password,
 )
-
 
 LOGGER = logging.getLogger("wardos")
 MAX_JSON_BYTES = 128 * 1024
@@ -179,42 +181,44 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
     server_version = "Ronda-0.9"
     sys_version = ""
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         self.request_id = secrets.token_hex(8)
         try:
             self._route_get()
         except Exception as error:
             self._handle_unexpected(error)
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         self.request_id = secrets.token_hex(8)
         try:
             self._route_mutation("POST")
         except Exception as error:
             self._handle_unexpected(error)
 
-    def do_PATCH(self) -> None:  # noqa: N802
+    def do_PATCH(self) -> None:
         self.request_id = secrets.token_hex(8)
         try:
             self._route_mutation("PATCH")
         except Exception as error:
             self._handle_unexpected(error)
 
-    def do_PUT(self) -> None:  # noqa: N802
+    def do_PUT(self) -> None:
         self.request_id = secrets.token_hex(8)
         try:
             self._route_mutation("PUT")
         except Exception as error:
             self._handle_unexpected(error)
 
-    def do_DELETE(self) -> None:  # noqa: N802
+    def do_DELETE(self) -> None:
         self.request_id = secrets.token_hex(8)
         try:
             self._route_mutation("DELETE")
         except Exception as error:
             self._handle_unexpected(error)
 
-    def log_message(self, format: str, *args: Any) -> None:
+    # El nombre del parámetro lo fija BaseHTTPRequestHandler; se conserva para no romper
+    # la firma, con noqa porque tapa un builtin de Python.
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         LOGGER.info(
             "%s %s %s",
             getattr(self, "request_id", "no-request-id"),
@@ -1269,15 +1273,32 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     "SELECT id, password_hash, active FROM users WHERE email = ? COLLATE NOCASE",
                     (email,),
                 ).fetchone()
+        # Bloqueo por intentos fallidos. Se comprueba antes de verificar la contraseña, y
+        # el mensaje no distingue si el correo existe: decirlo sería un oráculo de usuarios.
+        if not local_pilot:
+            with self.app.database.connect() as connection:
+                restante = login_lockout_remaining(connection, email)
+            if restante:
+                self._json_error(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    f"Demasiados intentos fallidos. Vuelve a intentar en {restante} min.",
+                )
+                return
+
         valid = local_pilot or verify_password(
             password, user["password_hash"] if user else self.app.dummy_password_hash
         )
         if not user or not user["active"] or not valid:
+            if not local_pilot:
+                with self.app.database.transaction() as connection:
+                    register_failed_login(connection, email)
             self._json_error(HTTPStatus.UNAUTHORIZED, "Correo o contraseña incorrectos")
             return
 
         with self.app.database.transaction() as connection:
-            token, csrf_token, expires_at = create_session(
+            if not local_pilot:
+                clear_failed_logins(connection, email)
+            token, csrf_token, _expires_at = create_session(
                 connection,
                 user_id=user["id"],
                 hours=self.app.config.session_hours,
@@ -1358,10 +1379,15 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
         return payload
 
     def _principal(self, optional: bool = False):
-        with self.app.database.connect() as connection:
-            principal = resolve_session(connection, self._raw_session_token())
+        # Cada petición del usuario cuenta como actividad y corre el reloj de inactividad.
+        # Se escribe, así que va en transacción: una lectura no puede marcar la sesión.
+        with self.app.database.transaction() as connection:
+            principal = resolve_session(connection, self._raw_session_token(), touch=True)
         if not principal and not optional:
-            self._json_error(HTTPStatus.UNAUTHORIZED, "Sesión no válida o expirada")
+            self._json_error(
+                HTTPStatus.UNAUTHORIZED,
+                "Sesión no válida, expirada o cerrada por inactividad",
+            )
             raise RequestHandled
         return principal
 
@@ -1538,13 +1564,13 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
             )
             return
         LOGGER.exception("%s unhandled error", self.request_id)
-        try:
+        # Si el cliente ya cerró, no hay a quién responderle: el error ya quedó en el
+        # registro y no se convierte en una segunda excepción.
+        with suppress(BrokenPipeError, ConnectionResetError):
             self._json_error(
                 HTTPStatus.INTERNAL_SERVER_ERROR,
                 "Ocurrió un error inesperado. No se guardaron cambios parciales.",
             )
-        except (BrokenPipeError, ConnectionResetError):
-            pass
 
     def _conflict_message(self, base_message: str) -> str:
         parts = [part for part in self.parsed_path.path.split("/") if part]

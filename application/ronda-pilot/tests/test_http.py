@@ -1,19 +1,18 @@
+import json
+import sys
+import tempfile
+import threading
+import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-import json
-import tempfile
-import threading
-import sys
-import unittest
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.config import AppConfig  # noqa: E402
-from wardos.server import RondaApplication  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.config import AppConfig
+from wardos.server import RondaApplication
 
 
 class HttpFlowTests(unittest.TestCase):
@@ -182,6 +181,47 @@ class HttpFlowTests(unittest.TestCase):
         status, actividad, _ = self.request("GET", "/api/activity", headers={"Cookie": cookie})
         self.assertEqual(200, status)
         self.assertIn("EPISODE_EXPORTED", [item["action"] for item in actividad["items"]])
+
+    def test_repeated_wrong_passwords_lock_the_account_for_a_while(self) -> None:
+        """Sin límite, probar contraseñas contra la base local era gratis.
+
+        El mensaje del bloqueo no dice si el correo existe: eso sería un oráculo de
+        usuarios. Y entrar bien borra la cuenta, porque el bloqueo castiga fallos seguidos.
+        """
+        for _ in range(4):
+            status, _, _ = self.request(
+                "POST", "/api/session",
+                {"email": "pilot@example.test", "password": "contraseña-equivocada"},
+            )
+            self.assertEqual(401, status)
+        # El quinto fallo bloquea.
+        status, _, _ = self.request(
+            "POST", "/api/session",
+            {"email": "pilot@example.test", "password": "contraseña-equivocada"},
+        )
+        self.assertEqual(401, status)
+        status, bloqueo, _ = self.request(
+            "POST", "/api/session",
+            {"email": "pilot@example.test", "password": "pilot-test-password"},
+        )
+        self.assertEqual(429, status)
+        self.assertIn("Demasiados intentos", bloqueo["error"]["message"])
+        self.assertNotIn("no existe", bloqueo["error"]["message"].lower())
+
+    def test_login_success_clears_previous_failures(self) -> None:
+        for _ in range(3):
+            self.request("POST", "/api/session", {"email": "pilot@example.test", "password": "mala"})
+        status, _, _ = self.request(
+            "POST", "/api/session", {"email": "pilot@example.test", "password": "pilot-test-password"},
+        )
+        self.assertEqual(200, status)
+        # Tres fallos más no bloquean, porque la cuenta se reinició al entrar bien.
+        for _ in range(3):
+            self.request("POST", "/api/session", {"email": "pilot@example.test", "password": "mala"})
+        status, _, _ = self.request(
+            "POST", "/api/session", {"email": "pilot@example.test", "password": "pilot-test-password"},
+        )
+        self.assertEqual(200, status)
 
     def test_i1_edit_transition_history_filter_and_conflict_contract(self) -> None:
         cookie, csrf = self.login()

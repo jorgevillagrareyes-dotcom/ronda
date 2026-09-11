@@ -4,19 +4,18 @@ No lee ni modifica ``data/wardos.sqlite3``. Falla ante cualquier herencia,
 transición inválida o pérdida de trazabilidad detectada por el guion.
 """
 
-from pathlib import Path
 import json
 import sys
 import tempfile
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.management import create_problem, create_task, get_management_bundle, transition_task  # noqa: E402
-from wardos.repository import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
+from wardos.management import create_problem, create_task, get_management_bundle, transition_task
+from wardos.repository import (
     create_episode,
     get_episode,
     get_episode_history,
@@ -25,7 +24,7 @@ from wardos.repository import (  # noqa: E402
     update_episode,
     update_priority,
 )
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.security import SessionPrincipal
 
 
 def principal(database: Database) -> SessionPrincipal:

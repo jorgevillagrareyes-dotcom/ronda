@@ -1,12 +1,12 @@
 """Run real-browser checks against an ephemeral, synthetic-only Ronda instance."""
-from pathlib import Path
-from dataclasses import replace
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+from dataclasses import replace
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))

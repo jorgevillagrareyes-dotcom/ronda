@@ -1,22 +1,21 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.perioperative import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
+from wardos.perioperative import (
     create_perioperative_record,
     get_perioperative_bundle,
     get_perioperative_history,
     update_perioperative_record,
 )
-from wardos.repository import ConflictError, create_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.repository import ConflictError, create_episode
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -128,15 +127,14 @@ class PerioperativeDomainTests(unittest.TestCase):
                 {"plannedProcedure": "Resección ficticia planificada"},
                 "perioperative-create-completion",
             )
-        with self.assertRaises(ValueError):
-            with self.database.transaction() as connection:
-                update_perioperative_record(
-                    connection,
-                    self.user_a,
-                    record["id"],
-                    {"expectedVersion": 1, "status": "COMPLETED"},
-                    "perioperative-invalid-completion",
-                )
+        with self.assertRaises(ValueError), self.database.transaction() as connection:
+            update_perioperative_record(
+                connection,
+                self.user_a,
+                record["id"],
+                {"expectedVersion": 1, "status": "COMPLETED"},
+                "perioperative-invalid-completion",
+            )
         with self.database.transaction() as connection:
             completed = update_perioperative_record(
                 connection,
@@ -161,15 +159,14 @@ class PerioperativeDomainTests(unittest.TestCase):
             )
         self.assertEqual("POSTOPERATIVE", completed["phase"])
         self.assertEqual(2, completed["version"])
-        with self.assertRaises(ConflictError):
-            with self.database.transaction() as connection:
-                update_perioperative_record(
-                    connection,
-                    self.user_a,
-                    record["id"],
-                    {"expectedVersion": 1, "nextMilestone": "Escritura obsoleta"},
-                    "perioperative-stale",
-                )
+        with self.assertRaises(ConflictError), self.database.transaction() as connection:
+            update_perioperative_record(
+                connection,
+                self.user_a,
+                record["id"],
+                {"expectedVersion": 1, "nextMilestone": "Escritura obsoleta"},
+                "perioperative-stale",
+            )
 
     def test_cancellation_requires_reason_and_records_do_not_cross_episodes_or_teams(self) -> None:
         with self.database.transaction() as connection:
@@ -180,15 +177,14 @@ class PerioperativeDomainTests(unittest.TestCase):
                 {"plannedProcedure": "Procedimiento ficticio cancelable"},
                 "perioperative-create-cancel",
             )
-        with self.assertRaises(ValueError):
-            with self.database.transaction() as connection:
-                update_perioperative_record(
-                    connection,
-                    self.user_a,
-                    record["id"],
-                    {"expectedVersion": 1, "status": "CANCELLED"},
-                    "perioperative-cancel-without-reason",
-                )
+        with self.assertRaises(ValueError), self.database.transaction() as connection:
+            update_perioperative_record(
+                connection,
+                self.user_a,
+                record["id"],
+                {"expectedVersion": 1, "status": "CANCELLED"},
+                "perioperative-cancel-without-reason",
+            )
         with self.database.transaction() as connection:
             cancelled = update_perioperative_record(
                 connection,

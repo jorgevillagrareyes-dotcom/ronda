@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import secrets
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any
 
 from .audit import append_audit_event
-from .repository import ConflictError
+from .repository import ConflictError, ensure_present
 from .security import SessionPrincipal
 
 
@@ -382,7 +382,7 @@ def evaluate_episode(
         "SELECT * FROM clinical_suggestion_evaluations WHERE id = ?",
         (evaluation_id,),
     ).fetchone()
-    assert row is not None
+    ensure_present(row, "row")
     evaluation = _evaluation_view(row)
     append_audit_event(
         connection,

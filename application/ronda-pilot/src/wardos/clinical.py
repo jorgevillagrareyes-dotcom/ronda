@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-from datetime import datetime
 import json
 import math
 import re
 import sqlite3
 import unicodedata
+from datetime import datetime
 from typing import Any
 
 from .audit import append_audit_event
-from .repository import ConflictError, _new_id, get_episode, utc_iso
+from .repository import ConflictError, _new_id, ensure_present, get_episode, utc_iso
 from .security import SessionPrincipal
-
 
 ENCOUNTER_TYPES = frozenset(
     {"ADMISSION", "DAILY", "EVENT", "PREOPERATIVE", "POSTOPERATIVE", "OTHER"}
@@ -358,7 +357,7 @@ def create_encounter(
         ),
     )
     encounter = _encounter_row(connection, principal, encounter_id)
-    assert encounter is not None
+    ensure_present(encounter, "encounter")
     _encounter_revision(
         connection,
         principal,
@@ -419,7 +418,7 @@ def save_encounter_draft(
     if cursor.rowcount != 1:
         raise ConflictError("El encuentro fue modificado por otra sesión")
     updated = _encounter_row(connection, principal, encounter_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _encounter_revision(
         connection,
         principal,
@@ -475,7 +474,7 @@ def confirm_encounter(
     if cursor.rowcount != 1:
         raise ConflictError("El encuentro fue modificado por otra sesión")
     updated = _encounter_row(connection, principal, encounter_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _encounter_revision(
         connection,
         principal,
@@ -539,7 +538,7 @@ def correct_encounter(
     if cursor.rowcount != 1:
         raise ConflictError("El encuentro fue modificado por otra sesión")
     updated = _encounter_row(connection, principal, encounter_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _encounter_revision(
         connection,
         principal,
@@ -592,12 +591,20 @@ def get_encounter_history(
     }
 
 
+CATALOG_TABLES = frozenset({"analyte_catalog", "device_type_catalog"})
+
+
 def _catalog_item(
     connection: sqlite3.Connection,
     table: str,
     principal: SessionPrincipal,
     item_id: str,
 ) -> dict[str, Any] | None:
+    # El nombre de tabla es lo único que se interpola en todo el proyecto, y no puede
+    # venir de una petición: la lista blanca lo deja demostrado en el sitio, no en un
+    # comentario. Si mañana alguien llama esto con un nombre calculado, falla aquí.
+    if table not in CATALOG_TABLES:
+        raise ValueError(f"Tabla de catálogo no permitida: {table}")
     row = connection.execute(
         f"SELECT * FROM {table} WHERE id = ? AND active = 1 AND (team_id IS NULL OR team_id = ?)",
         (item_id, principal.team_id),
@@ -717,7 +724,7 @@ def create_device(
         ),
     )
     device = _device_row(connection, principal, device_id)
-    assert device is not None
+    ensure_present(device, "device")
     _device_revision(connection, principal, device, "Dispositivo registrado por el usuario", now)
     append_audit_event(
         connection,
@@ -770,7 +777,7 @@ def update_device(
     if cursor.rowcount != 1:
         raise ConflictError("El dispositivo fue modificado por otra sesión")
     updated = _device_row(connection, principal, device_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _device_revision(connection, principal, updated, reason, now)
     append_audit_event(
         connection,
@@ -1111,7 +1118,7 @@ def _create_lab_result(
         ),
     )
     lab = _lab_row(connection, principal, lab_id)
-    assert lab is not None
+    ensure_present(lab, "lab")
     reason = "Resultado registrado y confirmado por el usuario"
     _lab_revision(connection, principal, lab, kind="CREATED", reason=reason, previous_version=None, now=now)
     connection.execute(
@@ -1216,7 +1223,7 @@ def correct_lab_result(
     if cursor.rowcount != 1:
         raise ConflictError("El resultado fue modificado por otra sesión")
     updated = _lab_row(connection, principal, lab_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _lab_revision(connection, principal, updated, kind="CORRECTED", reason=reason, previous_version=expected, now=now)
     append_audit_event(
         connection,
@@ -1262,7 +1269,7 @@ def transition_lab_result(
     if cursor.rowcount != 1:
         raise ConflictError("El resultado fue modificado por otra sesión")
     updated = _lab_row(connection, principal, lab_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _lab_revision(connection, principal, updated, kind="TRANSITIONED", reason=reason, previous_version=expected, now=now)
     connection.execute(
         """
@@ -1409,7 +1416,7 @@ def create_panel_draft(
         (draft_id, episode_id, principal.team_id, panel_id, _iso_datetime(payload.get("sampleDatetime"), "La fecha de muestra"), json.dumps(entries, ensure_ascii=False, separators=(",", ":")), principal.user_id, principal.user_id, now, now),
     )
     draft = _panel_draft_row(connection, principal, draft_id)
-    assert draft is not None
+    ensure_present(draft, "draft")
     _panel_revision(connection, principal, draft, "Borrador de panel creado por el usuario", now)
     append_audit_event(
         connection,
@@ -1483,7 +1490,7 @@ def save_panel_draft(
     if cursor.rowcount != 1:
         raise ConflictError("El panel fue modificado por otra sesión")
     updated = _panel_draft_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _panel_revision(connection, principal, updated, "Borrador de panel guardado", now)
     append_audit_event(
         connection,
@@ -1558,7 +1565,7 @@ def confirm_panel_draft(
     if cursor.rowcount != 1:
         raise ConflictError("El panel fue modificado por otra sesión")
     updated = _panel_draft_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _panel_revision(connection, principal, updated, "Panel confirmado por el usuario", now)
     append_audit_event(
         connection,
@@ -1698,7 +1705,7 @@ def create_text_extraction_draft(
         (draft_id, episode_id, principal.team_id, raw_text, json.dumps(proposed, ensure_ascii=False, separators=(",", ":")), json.dumps(unrecognized, ensure_ascii=False, separators=(",", ":")), principal.user_id, principal.user_id, now, now),
     )
     draft = _text_draft_row(connection, principal, draft_id)
-    assert draft is not None
+    ensure_present(draft, "draft")
     _text_revision(connection, principal, draft, "Extracción propuesta; sin resultados creados", now)
     append_audit_event(
         connection,
@@ -1774,7 +1781,7 @@ def confirm_text_extraction_draft(
     if cursor.rowcount != 1:
         raise ConflictError("La extracción fue modificada por otra sesión")
     updated = _text_draft_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _text_revision(connection, principal, updated, "Líneas confirmadas por el usuario", now)
     append_audit_event(
         connection,

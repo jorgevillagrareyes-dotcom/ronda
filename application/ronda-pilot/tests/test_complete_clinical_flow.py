@@ -1,20 +1,19 @@
-from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPConnection
-from pathlib import Path
 import json
+import sys
 import tempfile
 import threading
-import sys
 import unittest
-
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from http.client import HTTPConnection
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.config import AppConfig  # noqa: E402
-from wardos.server import RondaApplication, RondaHTTPServer  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.config import AppConfig
+from wardos.server import RondaApplication, RondaHTTPServer
 
 
 class CompleteClinicalFlowHttpTests(unittest.TestCase):

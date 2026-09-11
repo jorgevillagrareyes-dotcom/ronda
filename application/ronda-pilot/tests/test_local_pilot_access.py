@@ -1,11 +1,11 @@
-from dataclasses import replace
-from http.client import HTTPConnection
-from pathlib import Path
 import json
 import sys
 import tempfile
 import threading
 import unittest
+from dataclasses import replace
+from http.client import HTTPConnection
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -27,7 +27,10 @@ class LocalPilotAccessTests(unittest.TestCase):
         self.thread.start()
 
     def tearDown(self):
-        self.server.shutdown(); self.server.server_close(); self.thread.join(); self.temp.cleanup()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.temp.cleanup()
 
     def request(self, method, path, payload=None, headers=None):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -94,6 +97,7 @@ class LocalPilotAccessTests(unittest.TestCase):
         definirla desde .env. `WARDOS_ENV_FILE=none` no carga ningún archivo.
         """
         import os
+
         from wardos.config import load_env_file, resolve_env_file
 
         env_path = Path(self.temp.name) / ".env"
@@ -119,5 +123,7 @@ class LocalPilotAccessTests(unittest.TestCase):
                 os.environ["WARDOS_ENV_FILE"] = anterior_override
 
     def test_direct_mode_cannot_bind_public_interface(self):
+        # La dirección pública está escrita a propósito: la prueba existe para comprobar
+        # que se rechaza, no para usarla.
         with self.assertRaises(ValueError):
-            replace(self.config, host="0.0.0.0", local_pilot_user_id=self.user["user_id"])
+            replace(self.config, host="0.0.0.0", local_pilot_user_id=self.user["user_id"])  # noqa: S104

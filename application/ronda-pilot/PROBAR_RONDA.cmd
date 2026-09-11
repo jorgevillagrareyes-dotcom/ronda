@@ -43,26 +43,44 @@ if not exist "node_modules" (
   echo.
 )
 
-echo [1/5] Compilando el codigo Python...
+echo [1/7] Compilando el codigo Python...
 py -3.12 -m compileall -q src scripts tests
 if errorlevel 1 goto fallo
 
-echo [2/5] Pruebas internas...
+rem Revision estatica: ruff encuentra errores reales antes de ejecutar nada, y bandit
+rem revisa seguridad con otro criterio. Si faltan, este paso lo dice y sigue.
+echo [2/7] Revision estatica y cobertura...
+py -3.12 scripts\check_quality.py
+if errorlevel 1 (
+  if errorlevel 2 (
+    echo    Herramientas de desarrollo no instaladas. Se continua sin esta revision.
+  ) else (
+    goto fallo
+  )
+)
+
+echo [3/7] Pruebas internas...
 py -3.12 -m unittest discover -s tests -q
 if errorlevel 1 goto fallo
 
-echo [3/5] Recorrido de navegador en escritorio y telefono...
+echo [4/7] Recorrido de navegador en escritorio y telefono...
 py -3.12 scripts\browser_checks.py
 if errorlevel 1 goto fallo
 
-echo [4/5] Acceso directo local...
+echo [5/7] Acceso directo local...
 py -3.12 scripts\browser_checks.py --local-access
+if errorlevel 1 goto fallo
+
+rem Un dia completo de trabajo sobre una base vacia, todo por la interfaz. Encontro
+rem defectos que ninguna prueba veia.
+echo [6/7] Recorrido clinico completo...
+py -3.12 scripts\clinical_walkthrough.py
 if errorlevel 1 goto fallo
 
 rem La hoja impresa se comprueba en un navegador real: durante semanas salio sin
 rem ningun formato y ninguna prueba de texto podia verlo. Deja PNG y PDF en
 rem data\print-preview\ para mirar el resultado.
-echo [5/5] Hoja impresa...
+echo [7/7] Hoja impresa...
 py -3.12 scripts\print_preview.py
 if errorlevel 1 goto fallo
 

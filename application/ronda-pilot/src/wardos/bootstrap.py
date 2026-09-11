@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import secrets
 import sqlite3
+from datetime import datetime, timezone
 
 from .database import Database
 from .security import hash_password
-
 
 DEFAULT_CAPABILITIES = [
     "episode:read",

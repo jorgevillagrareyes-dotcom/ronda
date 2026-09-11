@@ -15,7 +15,6 @@ from .audit import append_audit_event
 from .repository import ConflictError, _new_id, utc_iso
 from .security import SessionPrincipal
 
-
 # El orden es la decisión. Cambiarlo es cambiar el producto, así que vive aquí y no en una
 # tabla editable: si mañana hay que mover una sección, se mueve con una migración y queda
 # en el historial del proyecto.

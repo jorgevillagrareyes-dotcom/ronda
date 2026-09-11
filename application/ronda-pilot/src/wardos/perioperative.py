@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from datetime import date, datetime
 import json
 import sqlite3
+from datetime import date, datetime
 from typing import Any
 
 from .audit import append_audit_event
-from .repository import ConflictError, _new_id, get_episode, utc_iso
+from .repository import ConflictError, _new_id, ensure_present, get_episode, utc_iso
 from .security import SessionPrincipal
-
 
 URGENCIES = frozenset({"NOT_RECORDED", "ELECTIVE", "EXPEDITED", "URGENT", "IMMEDIATE"})
 STATUSES = frozenset({"PLANNED", "READY", "POSTPONED", "COMPLETED", "CANCELLED", "CLOSED"})
@@ -199,7 +198,7 @@ def create_perioperative_record(
         ),
     )
     record = _record_row(connection, principal, record_id)
-    assert record is not None
+    ensure_present(record, "record")
     reason = "Registro perioperatorio creado por el usuario"
     _revision(connection, principal, record, kind="CREATED", reason=reason, previous_version=None, now=now)
     append_audit_event(
@@ -270,9 +269,10 @@ def update_perioperative_record(
     if target_status != current["status"] and target_status not in STATUS_TRANSITIONS[current["status"]]:
         raise ValueError(f"No se puede pasar de {current['status']} a {target_status}")
     values["status"] = target_status
-    if target_status in {"COMPLETED", "CLOSED"}:
-        if not values.get("actual_procedure") or not values.get("performed_at"):
-            raise ValueError("Para registrar la operación debes indicar procedimiento realizado y fecha/hora")
+    if target_status in {"COMPLETED", "CLOSED"} and (
+        not values.get("actual_procedure") or not values.get("performed_at")
+    ):
+        raise ValueError("Para registrar la operación debes indicar procedimiento realizado y fecha/hora")
     if target_status == "CANCELLED" and not values.get("cancellation_reason"):
         raise ValueError("Debes registrar el motivo de cancelación")
     if values.get("ended_at") and values.get("performed_at") and values["ended_at"] < values["performed_at"]:
@@ -296,13 +296,12 @@ def update_perioperative_record(
         SET {assignments}, updated_by = ?, updated_at = ?, version = version + 1
         WHERE id = ? AND team_id = ? AND version = ?
         """,
-        tuple(values[column] for column in columns)
-        + (principal.user_id, now, record_id, principal.team_id, expected),
+        (*(values[column] for column in columns), principal.user_id, now, record_id, principal.team_id, expected),
     )
     if cursor.rowcount != 1:
         raise ConflictError("El registro perioperatorio fue modificado en otra sesión")
     updated = _record_row(connection, principal, record_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     kind = "TRANSITIONED" if target_status != current["status"] else "UPDATED"
     _revision(connection, principal, updated, kind=kind, reason=reason, previous_version=expected, now=now)
     append_audit_event(

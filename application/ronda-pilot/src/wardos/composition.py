@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
 import hashlib
 import json
 import re
 import sqlite3
-from typing import Any
 import unicodedata
+from datetime import datetime, timezone
+from typing import Any
 
 from .audit import append_audit_event
 from .clinical import get_clinical_bundle
 from .perioperative import get_perioperative_bundle
-from .repository import ConflictError, _new_id, get_episode, utc_iso
+from .repository import ConflictError, _new_id, ensure_present, get_episode, utc_iso
 from .security import SessionPrincipal
-
 
 EVOLUTION_FORMATS = frozenset({"BRIEF", "VISIT", "COMPLETE"})
 EVOLUTION_STATUSES = frozenset({"DRAFT", "REGISTERED_INTERNAL", "COPIED", "CORRECTED"})
@@ -321,7 +320,7 @@ def create_hospital_treatment(
         ),
     )
     treatment = _treatment_row(connection, principal, treatment_id)
-    assert treatment is not None
+    ensure_present(treatment, "treatment")
     _treatment_revision(connection, principal, treatment, "Tratamiento hospitalario registrado por el usuario", now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -404,7 +403,7 @@ def update_hospital_treatment(
     if cursor.rowcount != 1:
         raise ConflictError("El tratamiento fue modificado en otra sesión")
     updated = _treatment_row(connection, principal, treatment_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _treatment_revision(connection, principal, updated, reason, now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -507,7 +506,8 @@ def suspend_hospital_treatment(
         raise ConflictError("El tratamiento fue modificado en otra sesión")
     suspension = _suspension_row(connection, principal, suspension_id)
     updated = _treatment_row(connection, principal, treatment_id)
-    assert suspension is not None and updated is not None
+    ensure_present(suspension, "suspension")
+    ensure_present(updated, "updated")
     _suspension_revision(connection, principal, suspension, "Suspensión temporal registrada por el usuario", now)
     _treatment_revision(connection, principal, updated, "Tratamiento suspendido temporalmente por el usuario", now)
     append_audit_event(
@@ -563,7 +563,8 @@ def resume_hospital_treatment(
         raise ConflictError("El tratamiento fue modificado en otra sesión")
     suspension = _suspension_row(connection, principal, active["id"])
     updated = _treatment_row(connection, principal, treatment_id)
-    assert suspension is not None and updated is not None
+    ensure_present(suspension, "suspension")
+    ensure_present(updated, "updated")
     _suspension_revision(connection, principal, suspension, "Tratamiento reanudado por el usuario", now)
     _treatment_revision(connection, principal, updated, "Tratamiento reanudado por el usuario", now)
     append_audit_event(
@@ -728,7 +729,7 @@ def create_medication_reconciliation(
         ),
     )
     item = _reconciliation_row(connection, principal, reconciliation_id)
-    assert item is not None
+    ensure_present(item, "item")
     _reconciliation_revision(connection, principal, item, "Conciliación registrada por el usuario", now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -774,7 +775,7 @@ def update_medication_reconciliation(
     if cursor.rowcount != 1:
         raise ConflictError("La conciliación fue modificada en otra sesión")
     updated = _reconciliation_row(connection, principal, reconciliation_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _reconciliation_revision(connection, principal, updated, reason, now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -859,7 +860,7 @@ def create_antimicrobial_course(
         ),
     )
     course = _course_row(connection, principal, course_id)
-    assert course is not None
+    ensure_present(course, "course")
     _course_revision(connection, principal, course, "Curso antimicrobiano registrado por el usuario", now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -904,7 +905,7 @@ def update_antimicrobial_course(
     if cursor.rowcount != 1:
         raise ConflictError("El curso antimicrobiano fue modificado en otra sesión")
     updated = _course_row(connection, principal, course_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _course_revision(connection, principal, updated, reason, now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -1032,7 +1033,7 @@ def save_imaging_capture_draft(
             ),
         )
     saved = _imaging_draft_row(connection, principal, episode_id)
-    assert saved is not None
+    ensure_present(saved, "saved")
     return saved
 
 
@@ -1094,7 +1095,7 @@ def create_imaging_record(
         (episode_id, principal.team_id, principal.user_id),
     )
     imaging = _imaging_row(connection, principal, imaging_id)
-    assert imaging is not None
+    ensure_present(imaging, "imaging")
     reason = "Estudio o procedimiento confirmado por el usuario"
     _imaging_revision(connection, principal, imaging, kind="CREATED", reason=reason, previous_version=None, now=now)
     connection.execute(
@@ -1174,7 +1175,7 @@ def correct_imaging_record(
     if cursor.rowcount != 1:
         raise ConflictError("El registro de imagen fue modificado en otra sesión")
     updated = _imaging_row(connection, principal, imaging_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _imaging_revision(connection, principal, updated, kind="CORRECTED", reason=reason, previous_version=expected, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -1238,7 +1239,7 @@ def transition_imaging_record(
     if cursor.rowcount != 1:
         raise ConflictError("El registro de imagen fue modificado en otra sesión")
     updated = _imaging_row(connection, principal, imaging_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _imaging_revision(connection, principal, updated, kind="TRANSITIONED", reason=reason, previous_version=expected, now=now)
     connection.execute(
         """
@@ -1867,7 +1868,7 @@ def compose_evolution_draft(
         ),
     )
     draft = _evolution_row(connection, principal, draft_id)
-    assert draft is not None
+    ensure_present(draft, "draft")
     _evolution_revision(connection, principal, draft, kind="COMPOSED", reason="Borrador compuesto desde datos confirmados", previous_version=None, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -1936,7 +1937,7 @@ def refresh_unedited_evolution_drafts(
         if cursor.rowcount != 1:
             raise ConflictError("El borrador SOAP cambió mientras se actualizaban sus fuentes")
         updated = _evolution_row(connection, principal, current["id"])
-        assert updated is not None
+        ensure_present(updated, "updated")
         _evolution_revision(
             connection,
             principal,
@@ -2061,7 +2062,7 @@ def save_evolution_edit_buffer(
             ),
         )
     saved = _evolution_edit_buffer_row(connection, principal, draft_id)
-    assert saved is not None
+    ensure_present(saved, "saved")
     return saved
 
 
@@ -2118,7 +2119,7 @@ def save_evolution_draft(
     if cursor.rowcount != 1:
         raise ConflictError("El borrador fue modificado en otra sesión")
     updated = _evolution_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     # Solo se elimina la copia de recuperación después de confirmar que la
     # escritura versionada terminó correctamente.
     connection.execute(
@@ -2169,7 +2170,7 @@ def register_evolution_internal(
     if cursor.rowcount != 1:
         raise ConflictError("La evolución fue modificada en otra sesión")
     updated = _evolution_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     reason = "Evolución registrada internamente por el usuario; no equivale a ficha hospitalaria"
     _evolution_revision(connection, principal, updated, kind="REGISTERED_INTERNAL", reason=reason, previous_version=expected, now=now)
     append_audit_event(
@@ -2221,7 +2222,7 @@ def copy_evolution(
     if cursor.rowcount != 1:
         raise ConflictError("La evolución fue modificada en otra sesión")
     updated = _evolution_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     connection.execute(
         """
         INSERT INTO evolution_copy_events(
@@ -2272,7 +2273,7 @@ def correct_evolution(
     if cursor.rowcount != 1:
         raise ConflictError("La evolución fue modificada en otra sesión")
     updated = _evolution_row(connection, principal, draft_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     connection.execute(
         """
         DELETE FROM evolution_edit_buffers

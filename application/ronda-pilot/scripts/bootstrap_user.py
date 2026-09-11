@@ -1,15 +1,14 @@
+import sys
 from argparse import ArgumentParser
 from getpass import getpass
 from pathlib import Path
-import sys
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.config import AppConfig, load_env_file  # noqa: E402
-from wardos.database import Database  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.config import AppConfig, load_env_file
+from wardos.database import Database
 
 
 def main() -> None:

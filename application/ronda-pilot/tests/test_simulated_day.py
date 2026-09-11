@@ -1,19 +1,18 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.clinical import confirm_encounter, create_encounter, create_lab_result, save_encounter_draft  # noqa: E402
-from wardos.composition import compose_evolution_draft  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.management import create_plan_entry, create_problem, create_task, transition_problem, transition_task  # noqa: E402
-from wardos.repository import create_episode, get_episode, transition_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.clinical import confirm_encounter, create_encounter, create_lab_result, save_encounter_draft
+from wardos.composition import compose_evolution_draft
+from wardos.database import Database
+from wardos.management import create_plan_entry, create_problem, create_task, transition_problem, transition_task
+from wardos.repository import create_episode, get_episode, transition_episode
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database) -> SessionPrincipal:

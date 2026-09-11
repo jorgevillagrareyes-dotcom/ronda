@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import secrets
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any
 
 from .audit import append_audit_event
-from .repository import ConflictError
+from .repository import ConflictError, ensure_present
 from .security import SessionPrincipal
-
 
 IGNORED_ACTIVITY_ACTIONS = frozenset({
     "SESSION_STARTED", "SESSION_ENDED", "EPISODE_REVIEW_MARKED",
@@ -137,7 +136,7 @@ def get_continuity_bundle(
     ).fetchall()]
     for handoff in handoffs:
         handoff["openTasksSnapshot"] = json.loads(handoff.pop("open_tasks_snapshot_json"))
-    counts = {key: 0 for key in ("LAB", "TASK", "ENCOUNTER", "EVOLUTION", "IMAGING", "EPISODE")}
+    counts = dict.fromkeys(("LAB", "TASK", "ENCOUNTER", "EVOLUTION", "IMAGING", "EPISODE"), 0)
     for event in events:
         counts[event["category"]] += 1
     return {
@@ -206,7 +205,7 @@ def mark_episode_reviewed(
             (_new_id(), episode_id, principal.team_id, principal.user_id, reviewed_at, event_id, now, now),
         )
     updated = _review(connection, principal, episode_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
         action="EPISODE_REVIEW_MARKED", entity_type="EpisodeUserReview", entity_id=updated["id"],

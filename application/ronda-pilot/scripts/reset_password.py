@@ -1,8 +1,8 @@
 """Local operator recovery only. Never expose this operation through HTTP."""
-from getpass import getpass, GetPassWarning
-from pathlib import Path
 import sys
 import warnings
+from getpass import GetPassWarning, getpass
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -63,7 +63,7 @@ def main():
     try:
         reset_local_password(database, email, password)
     except ValueError as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from error
     print("Contraseña cambiada. Vuelve a Ronda e ingresa con la contraseña nueva.")
     print("Tus pacientes y registros se conservaron.")
 
@@ -71,7 +71,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (KeyboardInterrupt, EOFError):
-        raise SystemExit("Recuperación interrumpida.")
-    except GetPassWarning:
-        raise SystemExit("No se pudo ocultar la contraseña. Operación cancelada; utiliza una consola local.")
+    except (KeyboardInterrupt, EOFError) as interrupcion:
+        raise SystemExit("Recuperación interrumpida.") from interrupcion
+    except GetPassWarning as aviso:
+        raise SystemExit(
+            "No se pudo ocultar la contraseña. Operación cancelada; utiliza una consola local."
+        ) from aviso

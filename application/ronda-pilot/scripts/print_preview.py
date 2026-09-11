@@ -11,8 +11,6 @@ La base vive en un directorio temporal y se borra al terminar. No toca ninguna b
 """
 from __future__ import annotations
 
-from dataclasses import replace
-from pathlib import Path
 import argparse
 import os
 import shutil
@@ -20,22 +18,30 @@ import subprocess
 import sys
 import tempfile
 import threading
-
+from dataclasses import replace
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.clinical import confirm_encounter, create_encounter, create_lab_result, save_encounter_draft  # noqa: E402
-from wardos.composition import create_antimicrobial_course, create_hospital_treatment, create_imaging_record  # noqa: E402
-from wardos.config import AppConfig  # noqa: E402
-from wardos.indications import save_indication_entry  # noqa: E402
-from wardos.management import create_objective, create_plan_entry, create_problem, create_task, transition_objective, transition_problem, transition_task  # noqa: E402
-from wardos.perioperative import create_perioperative_record  # noqa: E402
-from wardos.repository import create_episode, transition_episode, update_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
-from wardos.server import RondaApplication, RondaHTTPServer  # noqa: E402
-
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.clinical import confirm_encounter, create_encounter, create_lab_result, save_encounter_draft
+from wardos.composition import create_antimicrobial_course, create_hospital_treatment, create_imaging_record
+from wardos.config import AppConfig
+from wardos.indications import save_indication_entry
+from wardos.management import (
+    create_objective,
+    create_plan_entry,
+    create_problem,
+    create_task,
+    transition_objective,
+    transition_problem,
+    transition_task,
+)
+from wardos.perioperative import create_perioperative_record
+from wardos.repository import create_episode, transition_episode, update_episode
+from wardos.security import SessionPrincipal
+from wardos.server import RondaApplication, RondaHTTPServer
 
 DAY = "2026-08-14"
 LABORATORY = [

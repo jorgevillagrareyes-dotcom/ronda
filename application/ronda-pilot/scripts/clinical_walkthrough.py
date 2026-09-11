@@ -10,8 +10,6 @@ el paciente se crea, se llena y se evoluciona desde la aplicación, como en el p
 """
 from __future__ import annotations
 
-from dataclasses import replace
-from pathlib import Path
 import argparse
 import json
 import os
@@ -20,14 +18,15 @@ import subprocess
 import sys
 import tempfile
 import threading
-
+from dataclasses import replace
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.config import AppConfig  # noqa: E402
-from wardos.server import RondaApplication, RondaHTTPServer  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.config import AppConfig
+from wardos.server import RondaApplication, RondaHTTPServer
 
 
 def main() -> int:

@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
 import json
 import sqlite3
+from datetime import date, datetime, timezone
 from typing import Any
 
 from .audit import append_audit_event
-from .repository import ConflictError, get_episode, utc_iso, _new_id
+from .repository import ConflictError, _new_id, ensure_present, get_episode, utc_iso
 from .security import SessionPrincipal
-
 
 PROBLEM_TYPES = frozenset({"PRIMARY", "COMORBIDITY", "COMPLICATION", "OTHER"})
 PROBLEM_STATUSES = frozenset({"ACTIVE", "EVALUATING", "RESOLVED", "INACTIVE_ERROR"})
@@ -245,7 +244,7 @@ def create_problem(
         ),
     )
     problem = _problem_row(connection, principal, problem_id, episode_id)
-    assert problem is not None
+    ensure_present(problem, "problem")
     _problem_revision(connection, principal, problem, kind="CREATED", reason="Problema creado por el usuario", now=now)
     append_audit_event(
         connection,
@@ -294,7 +293,7 @@ def update_problem(
     if cursor.rowcount != 1:
         raise ConflictError("El problema fue modificado por otra sesión")
     updated = _problem_row(connection, principal, problem_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _problem_revision(connection, principal, updated, kind="UPDATED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -337,7 +336,7 @@ def transition_problem(
     if cursor.rowcount != 1:
         raise ConflictError("El problema fue modificado por otra sesión")
     updated = _problem_row(connection, principal, problem_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _problem_revision(connection, principal, updated, kind="TRANSITIONED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -429,7 +428,7 @@ def create_objective(
         (objective_id, episode_id, principal.team_id, problem_id, formulation, criteria, principal.user_id, principal.user_id, now, now, now),
     )
     objective = _objective_row(connection, principal, objective_id)
-    assert objective is not None
+    ensure_present(objective, "objective")
     _objective_revision(connection, principal, objective, kind="CREATED", reason="Objetivo propuesto por el usuario", now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -472,7 +471,7 @@ def update_objective(
     if cursor.rowcount != 1:
         raise ConflictError("El objetivo fue modificado por otra sesión")
     updated = _objective_row(connection, principal, objective_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _objective_revision(connection, principal, updated, kind="UPDATED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -515,7 +514,7 @@ def transition_objective(
     if cursor.rowcount != 1:
         raise ConflictError("El objetivo fue modificado por otra sesión")
     updated = _objective_row(connection, principal, objective_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _objective_revision(connection, principal, updated, kind="TRANSITIONED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -590,7 +589,7 @@ def create_plan_entry(connection: sqlite3.Connection, principal: SessionPrincipa
         (plan_id, episode_id, principal.team_id, problem_id, text, action_type, condition, principal.user_id, principal.user_id, now, now),
     )
     plan = _plan_row(connection, principal, plan_id)
-    assert plan is not None
+    ensure_present(plan, "plan")
     _plan_revision(connection, principal, plan, kind="CREATED", reason="Plan escrito por el usuario", now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -630,7 +629,7 @@ def update_plan_entry(connection: sqlite3.Connection, principal: SessionPrincipa
     if cursor.rowcount != 1:
         raise ConflictError("El plan fue modificado por otra sesión")
     updated = _plan_row(connection, principal, plan_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _plan_revision(connection, principal, updated, kind="UPDATED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -751,7 +750,7 @@ def create_task(
         (task_id, episode_id, principal.team_id, problem_id, plan_id, title, description, task_type, owner, priority, priority_reason, due_at, source, principal.user_id, principal.user_id, now, now),
     )
     task = _task_row(connection, principal, task_id)
-    assert task is not None
+    ensure_present(task, "task")
     _task_revision(connection, principal, task, kind="CREATED", reason="Tarea creada por el usuario", now=now)
     connection.execute(
         """
@@ -825,7 +824,7 @@ def update_task(connection: sqlite3.Connection, principal: SessionPrincipal, tas
     if cursor.rowcount != 1:
         raise ConflictError("La tarea fue modificada por otra sesión")
     updated = _task_row(connection, principal, task_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _task_revision(connection, principal, updated, kind="UPDATED", reason=reason, now=now)
     append_audit_event(
         connection, actor_user_id=principal.user_id, team_id=principal.team_id,
@@ -890,7 +889,7 @@ def transition_task(
     if cursor.rowcount != 1:
         raise ConflictError("La tarea fue modificada por otra sesión")
     updated = _task_row(connection, principal, task_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     kind_reason = "Reapertura: " + reason if target == "PENDING" and current["status"] in {"COMPLETED", "CANCELLED", "NOT_DONE"} else reason
     _task_revision(connection, principal, updated, kind="TRANSITIONED", reason=kind_reason, now=now)
     connection.execute(
@@ -1409,7 +1408,7 @@ def reconcile_open_tasks(
     )
     if not tasks:
         return 0, "NO_OPEN_WORK", None
-    assert summary is not None
+    ensure_present(summary, "summary")
     for task in tasks:
         item = by_id[task["id"]]
         action = str(item.get("action", "")).upper()
@@ -1444,7 +1443,7 @@ def reconcile_open_tasks(
         if cursor.rowcount != 1:
             raise ConflictError("Una tarea cambió durante la reconciliación; recarga el episodio")
         updated = _task_row(connection, principal, task["id"])
-        assert updated is not None
+        ensure_present(updated, "updated")
         _task_revision(connection, principal, updated, kind="RECONCILED", reason=note, now=now)
         if new_status != task["status"]:
             connection.execute(

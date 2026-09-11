@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
 import re
-
+from datetime import datetime, timezone
+from pathlib import Path
 
 VERSION = re.compile(r"\*\*Versión:\*\*\s*([0-9]+(?:\.[0-9]+)*)", re.IGNORECASE)
 REVISION = re.compile(

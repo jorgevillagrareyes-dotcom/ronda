@@ -10,8 +10,6 @@ La base vive en un directorio temporal y se borra al terminar. No toca ninguna b
 """
 from __future__ import annotations
 
-from dataclasses import replace
-from pathlib import Path
 import argparse
 import os
 import shutil
@@ -19,19 +17,19 @@ import subprocess
 import sys
 import tempfile
 import threading
-
+from dataclasses import replace
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from print_preview import principal_for, seed_case  # noqa: E402
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.config import AppConfig  # noqa: E402
-from wardos.management import create_problem, create_task, transition_task  # noqa: E402
-from wardos.repository import create_episode, transition_episode, update_priority  # noqa: E402
-from wardos.server import RondaApplication, RondaHTTPServer  # noqa: E402
-
+from print_preview import principal_for, seed_case
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.config import AppConfig
+from wardos.management import create_problem, create_task, transition_task
+from wardos.repository import create_episode, transition_episode, update_priority
+from wardos.server import RondaApplication, RondaHTTPServer
 
 # Un censo de uno no sirve para juzgar una lista. Cinco casos con distinta prioridad,
 # distinto largo de diagnóstico y distinto número de pendientes: eso es lo que se mira.

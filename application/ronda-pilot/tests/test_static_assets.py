@@ -1,7 +1,6 @@
+import unittest
 from html.parser import HTMLParser
 from pathlib import Path
-import unittest
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 

@@ -1,15 +1,14 @@
+import sys
+import tempfile
+import unittest
 from datetime import datetime
 from pathlib import Path
-import tempfile
-import sys
-import unittest
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.clinical import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.clinical import (
     confirm_encounter,
     confirm_panel_draft,
     confirm_text_extraction_draft,
@@ -25,9 +24,9 @@ from wardos.clinical import (  # noqa: E402
     save_encounter_draft,
     save_panel_draft,
 )
-from wardos.database import Database  # noqa: E402
-from wardos.repository import ConflictError, create_episode  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.database import Database
+from wardos.repository import ConflictError, create_episode
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -485,11 +484,10 @@ class ClinicalI3Tests(unittest.TestCase):
         self.assertEqual(13.7, confirmed["results"][0]["value_numeric"])
         self.assertEqual("2026-09-09", confirmed["results"][0]["sample_datetime"])
         self.assertEqual(3, confirmed["draft"]["version"])
-        with self.database.transaction() as connection:
-            with self.assertRaises(ConflictError):
-                confirm_panel_draft(connection, self.user_a, draft["id"], {
-                    "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
-                }, "panel-retry-stale")
+        with self.database.transaction() as connection, self.assertRaises(ConflictError):
+            confirm_panel_draft(connection, self.user_a, draft["id"], {
+                "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+            }, "panel-retry-stale")
         with self.database.connect() as connection:
             self.assertEqual(1, len(get_clinical_bundle(connection, self.user_a, self.episode["id"])["results"]))
 
@@ -500,11 +498,10 @@ class ClinicalI3Tests(unittest.TestCase):
         entries = draft["entries"]
         entries[0]["valueNumeric"] = 13.7
         entries[1]["valueNumeric"] = "no es un número"
-        with self.assertRaises(ValueError):
-            with self.database.transaction() as connection:
-                confirm_panel_draft(connection, self.user_a, draft["id"], {
-                    "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
-                }, "panel-invalid")
+        with self.assertRaises(ValueError), self.database.transaction() as connection:
+            confirm_panel_draft(connection, self.user_a, draft["id"], {
+                "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+            }, "panel-invalid")
         with self.database.connect() as connection:
             bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
         self.assertEqual([], bundle["results"])

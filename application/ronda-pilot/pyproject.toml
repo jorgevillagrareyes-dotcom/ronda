@@ -1,9 +1,79 @@
-[project]
-name = "ronda-pilot"
-version = "0.9.0"
-description = "Piloto individual de Ronda para gestión clínica hospitalaria con datos ficticios"
-requires-python = ">=3.12,<3.13"
-dependencies = []
+# Ronda no tiene dependencias en tiempo de ejecución: solo Python 3.12 y SQLite (ADR-005).
+# Este archivo no declara ninguna: configura las herramientas de desarrollo, que se
+# instalan aparte y nunca viajan con la aplicación.
+#
+# `ruff check` sí es obligatorio. `ruff format` NO se usa: reformatear los 47 archivos
+# produciría un diff que tapa la historia de cada decisión sin arreglar nada, y el estilo
+# a mano del proyecto ya es consistente. Se vigila lo que puede estar mal, no lo que está
+# escrito distinto.
 
-[tool.wardos]
-data_policy = "synthetic-only"
+[tool.ruff]
+# El SQL y las plantillas se escriben en líneas largas a propósito: partir una consulta
+# para caber en 88 columnas la hace más difícil de leer, no más fácil.
+line-length = 140
+target-version = "py312"
+src = ["src", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",    # estilo
+    "F",         # errores reales: nombres sin definir, importaciones muertas
+    "I",         # orden de importaciones
+    "B",         # trampas conocidas (mutables por omisión, bucles con cierre tardío)
+    "S",         # seguridad (reemplaza a bandit en la revisión de cada cambio)
+    "A",         # nombres que tapan builtins
+    "C4",        # comprensiones innecesarias
+    "SIM",       # simplificaciones que no cambian el significado
+    "RUF",       # reglas propias de ruff
+]
+ignore = [
+    # El largo de línea no se vigila con una regla. El proyecto escribe SQL y plantillas
+    # en líneas largas a propósito —partir una consulta para caber en 88 columnas la hace
+    # más difícil de leer—, y una regla que se incumple 129 veces no ordena nada: enseña a
+    # ignorar la salida del linter, que es justo lo contrario de para qué está.
+    "E501",
+    # El proyecto escribe SQL con parámetros; las consultas con f-string interpolan
+    # constantes validadas contra listas fijas y eso está probado y documentado.
+    "S608",
+    # Los mensajes de excepción se escriben en el sitio a propósito: son para quien lee
+    # el error en pantalla, no identificadores internos.
+    "EM101", "EM102", "TRY003",
+    # La aplicación está escrita en español y usa tipografía española: el signo menos real
+    # en «suero − líquido», el punto medio como separador, las comillas angulares. No son
+    # caracteres confundidos por descuido, son los correctos.
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Las pruebas usan assert —es su trabajo—, contraseñas ficticias literales, y ajustan
+# sys.path antes de importar el paquete.
+"tests/*" = ["S101", "S105", "S106", "E402"]
+# Los scripts levantan servidores efímeros, ejecutan node deliberadamente, usan
+# contraseñas ficticias literales y ajustan sys.path antes de importar.
+"scripts/*" = ["S603", "S404", "S104", "S101", "S106", "E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["wardos"]
+
+[tool.bandit]
+# B608 marca toda consulta con f-string. Las doce del proyecto están revisadas una a una
+# —11 interpolan listas de marcadores `?` o nombres de columna constantes, y la duodécima,
+# la única que interpola un nombre de tabla, está restringida por lista blanca con su
+# propia prueba—. Dejarlas sonando en cada ejecución enseña a ignorar la herramienta.
+skips = ["B608"]
+exclude_dirs = ["tests", "scripts"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/wardos"]
+omit = ["*/__pycache__/*"]
+
+[tool.coverage.report]
+# Sin umbral obligatorio todavía: primero medir, después exigir.
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

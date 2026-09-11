@@ -1,15 +1,14 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.management import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
+from wardos.management import (
     CONSULTATION_TRANSITIONS,
     OBJECTIVE_TRANSITIONS,
     PROBLEM_TRANSITIONS,
@@ -32,13 +31,13 @@ from wardos.management import (  # noqa: E402
     update_task,
     validate_open_task_reconciliation,
 )
-from wardos.repository import (  # noqa: E402
+from wardos.repository import (
     ConflictError,
     create_episode,
     get_episode,
     transition_episode,
 )
-from wardos.security import SessionPrincipal  # noqa: E402
+from wardos.security import SessionPrincipal
 
 
 def principal_for(database: Database, email: str) -> SessionPrincipal:
@@ -402,23 +401,22 @@ class ManagementDomainTests(unittest.TestCase):
                 {"expectedVersion": 1, "targetStatus": "ACTIVE", "reason": "Ingreso ficticio revisado"},
                 "activate-episode",
             )
-        with self.database.transaction() as connection:
-            with self.assertRaisesRegex(ValueError, "exactamente todas"):
-                transition_episode(
-                    connection,
-                    self.user_a,
-                    self.episode["id"],
-                    {
-                        "expectedVersion": active["version"],
-                        "targetStatus": "DISCHARGED",
-                        "reason": "Alta ficticia incompleta",
-                        "workReconciliation": {
-                            "summary": "Falta una tarea a propósito",
-                            "items": [{"taskId": first["id"], "action": "RETAINED_WITH_OWNER", "note": "Mantener responsable ficticio"}],
-                        },
+        with self.database.transaction() as connection, self.assertRaisesRegex(ValueError, "exactamente todas"):
+            transition_episode(
+                connection,
+                self.user_a,
+                self.episode["id"],
+                {
+                    "expectedVersion": active["version"],
+                    "targetStatus": "DISCHARGED",
+                    "reason": "Alta ficticia incompleta",
+                    "workReconciliation": {
+                        "summary": "Falta una tarea a propósito",
+                        "items": [{"taskId": first["id"], "action": "RETAINED_WITH_OWNER", "note": "Mantener responsable ficticio"}],
                     },
-                    "incomplete-reconciliation",
-                )
+                },
+                "incomplete-reconciliation",
+            )
         with self.database.connect() as connection:
             still_active = get_episode(connection, self.user_a, self.episode["id"])
         self.assertEqual("ACTIVE", still_active["status"])
@@ -458,12 +456,11 @@ class ManagementDomainTests(unittest.TestCase):
     def test_reconciliation_rejects_duplicate_task_entries(self) -> None:
         task = self.create_task()
         entry = {"taskId": task["id"], "action": "RETAINED_WITH_OWNER", "note": "Nota sintética"}
-        with self.database.connect() as connection:
-            with self.assertRaisesRegex(ValueError, "repetidas"):
-                validate_open_task_reconciliation(connection, self.user_a, self.episode["id"], {
-                    "summary": "Una tarea no puede tener dos destinos",
-                    "items": [entry, {**entry, "action": "CANCELLED_WITH_REASON"}],
-                })
+        with self.database.connect() as connection, self.assertRaisesRegex(ValueError, "repetidas"):
+            validate_open_task_reconciliation(connection, self.user_a, self.episode["id"], {
+                "summary": "Una tarea no puede tener dos destinos",
+                "items": [entry, {**entry, "action": "CANCELLED_WITH_REASON"}],
+            })
 
     def test_critical_reconciliation_requires_explicit_confirmation(self) -> None:
         task = self.create_task(priority="CRITICAL")

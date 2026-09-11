@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
 import json
 import math
 import secrets
 import sqlite3
+from datetime import date, datetime, timezone
 from typing import Any
 
 from .audit import append_audit_event
 from .security import SessionPrincipal
-
 
 PRIORITY_ORDER = {
     "HIGH": 0,
@@ -103,6 +102,26 @@ ADMISSION_PROFILE_COLUMNS = tuple(
 
 class ConflictError(Exception):
     """La versión esperada ya no coincide con el agregado persistido."""
+
+
+class TransactionInvariantError(RuntimeError):
+    """Una fila que se acaba de escribir no está al volver a leerla."""
+
+
+def ensure_present(value: Any, what: str) -> Any:
+    """Comprueba una invariante de la transacción, no una entrada del usuario.
+
+    Se usa donde una fila se acaba de escribir y se relee para devolverla: si no está, la
+    transacción se rompió y hay que fallar en el sitio, con el nombre de lo que faltaba.
+
+    Antes esto era `assert`. Python descarta los `assert` al ejecutar con `-O`, así que en
+    esa configuración el valor nulo seguía viaje y el error aparecía mucho más lejos, sin
+    relación visible con su causa. En una aplicación clínica eso es inaceptable: si algo
+    se rompió, el registro que devuelve tiene que ser imposible de confundir con uno bueno.
+    """
+    if value is None:
+        raise TransactionInvariantError(f"{what} no está disponible dentro de su propia transacción")
+    return value
 
 
 def utc_iso() -> str:
@@ -659,7 +678,7 @@ def create_episode(
         ),
     )
     episode = get_episode(connection, principal, episode_id)
-    assert episode is not None
+    ensure_present(episode, "episode")
     _write_intake_items(
         connection,
         principal,
@@ -668,7 +687,7 @@ def create_episode(
         now=now,
     )
     episode = get_episode(connection, principal, episode_id)
-    assert episode is not None
+    ensure_present(episode, "episode")
     _insert_revision(
         connection,
         principal,
@@ -802,7 +821,7 @@ def update_episode(
     if cursor.rowcount != 1:
         raise ConflictError("El episodio fue modificado por otra sesión; recarga antes de guardar")
     updated = get_episode(connection, principal, episode_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _write_intake_items(
         connection,
         principal,
@@ -811,7 +830,7 @@ def update_episode(
         now=now,
     )
     updated = get_episode(connection, principal, episode_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     _insert_revision(
         connection,
         principal,
@@ -932,7 +951,7 @@ def transition_episode(
     if cursor.rowcount != 1:
         raise ConflictError("El episodio fue modificado por otra sesión; recarga antes de continuar")
     updated = get_episode(connection, principal, episode_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     transition_id = _new_id()
     connection.execute(
         """
@@ -1123,7 +1142,7 @@ def update_priority(
         after=after,
     )
     updated = get_episode(connection, principal, episode_id)
-    assert updated is not None
+    ensure_present(updated, "updated")
     return updated
 
 

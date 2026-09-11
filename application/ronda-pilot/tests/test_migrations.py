@@ -1,14 +1,13 @@
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.database import Database  # noqa: E402
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.database import Database
 
 
 class MigrationTests(unittest.TestCase):
@@ -193,6 +192,33 @@ class MigrationTests(unittest.TestCase):
                 ).fetchall()}
                 integridad = connection.execute("PRAGMA integrity_check").fetchone()[0]
             self.assertNotIn("indication_entries", restantes)
+            self.assertEqual("ok", integridad)
+
+    def test_idle_and_lockout_migration_is_reversible_and_keeps_open_sessions(self) -> None:
+        """Las sesiones abiertas antes de la migración no se expulsan por un campo nuevo."""
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "inactividad.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                columnas = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
+                tablas = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )}
+                sin_marca = connection.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE last_seen_at IS NULL"
+                ).fetchone()[0]
+            self.assertIn("last_seen_at", columnas)
+            self.assertIn("login_attempts", tablas)
+            self.assertEqual(0, sin_marca)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "027_session_idle_and_login_attempts.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                restantes = {row[1] for row in connection.execute("PRAGMA table_info(sessions)")}
+                integridad = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("last_seen_at", restantes)
             self.assertEqual("ok", integridad)
 
     def test_every_productive_migration_except_the_initial_one_has_a_rollback(self) -> None:

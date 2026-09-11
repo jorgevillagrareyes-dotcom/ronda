@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 PAIRS = {
     "light ink/surface": ("#142033", "#ffffff", 4.5),
     "light muted/surface": ("#5b6f85", "#ffffff", 4.5),

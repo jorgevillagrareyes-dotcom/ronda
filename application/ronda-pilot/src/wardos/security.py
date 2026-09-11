@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
 import secrets
 import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Final
-
 
 SCRYPT_N: Final = 2**14
 SCRYPT_R: Final = 8
@@ -112,11 +111,34 @@ def create_session(
     return raw_token, csrf_token, expires_at
 
 
+# Minutos de inactividad tras los que la sesión deja de resolver. Un equipo de sala queda
+# desatendido entre paciente y paciente: quien pase después no debe encontrar una ficha
+# abierta. No borra nada; el usuario vuelve a entrar y todo sigue ahí.
+IDLE_TIMEOUT_MINUTES = 30
+# Intentos fallidos seguidos antes de bloquear, y cuánto dura el bloqueo. Es una
+# aplicación local: el objetivo es encarecer la prueba de contraseñas, no dejar al dueño
+# fuera de su propia base.
+MAX_FAILED_LOGINS = 5
+LOCKOUT_MINUTES = 15
+
+
 def resolve_session(
-    connection: sqlite3.Connection, raw_token: str | None
+    connection: sqlite3.Connection,
+    raw_token: str | None,
+    *,
+    touch: bool = False,
+    idle_minutes: int = IDLE_TIMEOUT_MINUTES,
 ) -> SessionPrincipal | None:
+    """Resuelve la sesión y, si `touch`, marca la actividad.
+
+    `touch` es explícito a propósito: solo las peticiones reales del usuario cuentan como
+    actividad. Si cualquier lectura interna renovara el reloj, el bloqueo por inactividad
+    no se activaría nunca.
+    """
     if not raw_token:
         return None
+    ahora = utc_now()
+    limite_inactividad = to_iso(ahora - timedelta(minutes=idle_minutes))
     row = connection.execute(
         """
         SELECT
@@ -132,13 +154,19 @@ def resolve_session(
         JOIN team_memberships tm ON tm.user_id = u.id AND tm.active = 1
         JOIN care_teams ct ON ct.id = tm.team_id AND ct.active = 1
         WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
+          AND COALESCE(s.last_seen_at, s.created_at) > ?
         ORDER BY tm.created_at ASC
         LIMIT 1
         """,
-        (token_digest(raw_token), to_iso(utc_now())),
+        (token_digest(raw_token), to_iso(ahora), limite_inactividad),
     ).fetchone()
     if not row:
         return None
+    if touch:
+        connection.execute(
+            "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?",
+            (to_iso(ahora), token_digest(raw_token)),
+        )
     values = dict(row)
     try:
         capabilities = frozenset(json.loads(values.pop("capabilities_json")))
@@ -147,3 +175,47 @@ def resolve_session(
     if not all(isinstance(item, str) for item in capabilities):
         return None
     return SessionPrincipal(**values, capabilities=capabilities)
+
+
+def login_lockout_remaining(connection: sqlite3.Connection, email: str) -> int:
+    """Minutos que faltan para poder volver a intentar, o 0 si no hay bloqueo."""
+    fila = connection.execute(
+        "SELECT locked_until FROM login_attempts WHERE email = ?", (email.strip().lower(),)
+    ).fetchone()
+    if not fila or not fila["locked_until"]:
+        return 0
+    restante = (datetime.fromisoformat(fila["locked_until"]) - utc_now()).total_seconds()
+    return max(0, int(restante // 60) + (1 if restante % 60 else 0))
+
+
+def register_failed_login(
+    connection: sqlite3.Connection,
+    email: str,
+    *,
+    maximum: int = MAX_FAILED_LOGINS,
+    lockout_minutes: int = LOCKOUT_MINUTES,
+) -> int:
+    """Cuenta un intento fallido y bloquea al llegar al máximo. Devuelve los fallidos."""
+    clave = email.strip().lower()
+    ahora = utc_now()
+    fila = connection.execute(
+        "SELECT failed_count, first_failure_at FROM login_attempts WHERE email = ?", (clave,)
+    ).fetchone()
+    fallidos = (fila["failed_count"] if fila else 0) + 1
+    bloqueo = to_iso(ahora + timedelta(minutes=lockout_minutes)) if fallidos >= maximum else None
+    connection.execute(
+        """
+        INSERT INTO login_attempts(email, failed_count, first_failure_at, locked_until)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET
+            failed_count = excluded.failed_count,
+            locked_until = excluded.locked_until
+        """,
+        (clave, fallidos, (fila["first_failure_at"] if fila else None) or to_iso(ahora), bloqueo),
+    )
+    return fallidos
+
+
+def clear_failed_logins(connection: sqlite3.Connection, email: str) -> None:
+    """Entrar bien borra la cuenta de intentos: el bloqueo castiga fallos seguidos."""
+    connection.execute("DELETE FROM login_attempts WHERE email = ?", (email.strip().lower(),))

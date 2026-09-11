@@ -7,18 +7,17 @@ temporal y se elimina al finalizar; solo se conserva el informe agregado.
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from statistics import median
 import sys
 import tempfile
+from pathlib import Path
+from statistics import median
 from time import perf_counter
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
-from wardos.clinical import (  # noqa: E402
+from wardos.bootstrap import bootstrap_individual_pilot
+from wardos.clinical import (
     confirm_encounter,
     confirm_panel_draft,
     confirm_text_extraction_draft,
@@ -30,9 +29,9 @@ from wardos.clinical import (  # noqa: E402
     save_encounter_draft,
     save_panel_draft,
 )
-from wardos.composition import compose_evolution_draft, get_composition_bundle  # noqa: E402
-from wardos.database import Database  # noqa: E402
-from wardos.management import (  # noqa: E402
+from wardos.composition import compose_evolution_draft, get_composition_bundle
+from wardos.database import Database
+from wardos.management import (
     create_objective,
     create_plan_entry,
     create_problem,
@@ -41,9 +40,8 @@ from wardos.management import (  # noqa: E402
     transition_problem,
     transition_task,
 )
-from wardos.repository import create_episode, transition_episode, update_priority  # noqa: E402
-from wardos.security import SessionPrincipal  # noqa: E402
-
+from wardos.repository import create_episode, transition_episode, update_priority
+from wardos.security import SessionPrincipal
 
 CASES = (
     {"alias": "Urgencia apendicular A", "age": 27, "pathway": "URGENT", "reason": "Apendicitis aguda ficticia", "days": 2, "priority": "HIGH", "kind": "POSTOPERATIVE"},

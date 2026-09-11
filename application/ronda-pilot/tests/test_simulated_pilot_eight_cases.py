@@ -1,12 +1,11 @@
-from pathlib import Path
 import sys
 import unittest
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
-from simulated_pilot_eight_cases import run_simulation  # noqa: E402
+from simulated_pilot_eight_cases import run_simulation
 
 
 class SimulatedEightCasePilotTests(unittest.TestCase):

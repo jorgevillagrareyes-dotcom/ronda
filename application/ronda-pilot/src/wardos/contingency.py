@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from html import escape
 import json
 import secrets
 import sqlite3
+from datetime import datetime, timezone
+from html import escape
 from typing import Any
 
 from .audit import append_audit_event
