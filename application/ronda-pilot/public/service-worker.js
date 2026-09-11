@@ -1,5 +1,15 @@
-﻿const CACHE_NAME = "ronda-pilot-v0.9.0-calculos-pareados-37";
-const STATIC_ASSETS = ["/", "/styles.css", "/print.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
+﻿const CACHE_NAME = "ronda-pilot-v0.9.0-modulos-38";
+// El cliente dejó de ser un archivo: `app.js` arranca y los módulos tienen el contenido.
+// Si no se guardan todos, sin conexión la aplicación carga y se queda a medias, que es
+// peor que no cargar.
+const STATIC_ASSETS = [
+  "/", "/styles.css", "/print.css", "/icon.svg", "/manifest.webmanifest",
+  "/app.js",
+  "/modules/nucleo.js", "/modules/etiquetas.js", "/modules/sesion.js",
+  "/modules/censo.js", "/modules/paciente.js", "/modules/indicaciones.js",
+  "/modules/laboratorio.js", "/modules/gestion.js", "/modules/composicion.js",
+  "/modules/perioperatorio.js", "/modules/visita.js", "/modules/vistas.js",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)));

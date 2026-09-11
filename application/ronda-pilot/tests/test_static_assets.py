@@ -37,7 +37,12 @@ class FormInspector(HTMLParser):
 class StaticAssetTests(unittest.TestCase):
     def setUp(self) -> None:
         self.html = (PROJECT_ROOT / "public" / "index.html").read_text(encoding="utf-8")
-        self.javascript = (PROJECT_ROOT / "public" / "app.js").read_text(encoding="utf-8")
+        # El cliente dejó de ser un archivo: `app.js` arranca y los módulos de
+        # `public/modules/` tienen el contenido. Lo que estas pruebas comprueban son
+        # contratos del cliente, así que miran todo el cliente.
+        publico = PROJECT_ROOT / "public"
+        fuentes = [publico / "app.js", *sorted((publico / "modules").glob("*.js"))]
+        self.javascript = "\n".join(ruta.read_text(encoding="utf-8") for ruta in fuentes)
         self.service_worker = (PROJECT_ROOT / "public" / "service-worker.js").read_text(
             encoding="utf-8"
         )
@@ -58,8 +63,29 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-calculos-pareados-37', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-perfiles-liquido-36', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-modulos-38', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-calculos-pareados-37', self.service_worker)
+
+    def test_the_client_is_split_into_modules_and_every_one_is_cached(self) -> None:
+        """`app.js` era 3.800 líneas: cada cambio obligaba a leer mucho para no romper algo lejano.
+
+        Ahora arranca la aplicación y nada más. Lo que esta prueba impide es que el
+        monolito vuelva por acumulación, y que un módulo nuevo se quede fuera del caché:
+        sin conexión, eso deja la aplicación cargada y a medias, que es peor que no cargar.
+        """
+        publico = PROJECT_ROOT / "public"
+        entrada = (publico / "app.js").read_text(encoding="utf-8")
+        self.assertLess(len(entrada.splitlines()), 120, "app.js solo arranca; el contenido vive en módulos")
+        self.assertIn('<script type="module" src="/app.js"></script>', self.html)
+
+        modulos = sorted(ruta.name for ruta in (publico / "modules").glob("*.js"))
+        self.assertGreaterEqual(len(modulos), 8)
+        for nombre in modulos:
+            self.assertIn(f'"/modules/{nombre}"', self.service_worker, f"{nombre} no está en el caché")
+        # Ningún módulo debe crecer hasta volver a ser un monolito.
+        for nombre in modulos:
+            lineas = len((publico / "modules" / nombre).read_text(encoding="utf-8").splitlines())
+            self.assertLess(lineas, 1200, f"{nombre} tiene {lineas} líneas: conviene dividirlo")
 
     def test_fluid_profile_marks_the_paired_blood_sample_without_hardcoding_analytes(self) -> None:
         """La marca sale de la categoría del catálogo, no de una lista escrita a mano.

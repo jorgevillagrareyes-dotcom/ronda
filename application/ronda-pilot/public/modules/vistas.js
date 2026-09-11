@@ -1,0 +1,236 @@
+import { ALGORITHMS, SETTINGS_TABS } from "./etiquetas.js";
+import { api, elements, escapeHtml, formatDateTime, setBusy, state, toast } from "./nucleo.js";
+
+export async function loadSettings(tab = state.activeSettingsTab || "profile") {
+  state.activeSettingsTab = SETTINGS_TABS.includes(tab) ? tab : "profile";
+  document.querySelectorAll("[data-settings-tab]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.settingsTab === state.activeSettingsTab));
+  });
+  elements.settingsContent.innerHTML = '<div class="loading-card">Cargando…</div>';
+  try {
+    if (state.activeSettingsTab === "profile") return renderProfileSettings();
+    if (state.activeSettingsTab === "activity") return loadActivity();
+    if (state.activeSettingsTab === "data") return renderDataSettings();
+    const data = await api("/api/lab-settings");
+    renderSettings(data.analytes || [], data.panelTemplates || []);
+  } catch (error) {
+    elements.settingsContent.innerHTML = `<div class="loading-card">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+export function renderProfileSettings() {
+  const user = state.session?.user || {};
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Tu perfil</h3></div></div>
+      <p class="form-help">El nombre visible es el que queda como autor en cada registro y en la hoja impresa.</p>
+      <form id="profile-form" class="compact-form">
+        <label class="field"><span>Nombre visible</span><input name="displayName" minlength="2" maxlength="100" value="${escapeHtml(user.displayName || "")}" required /></label>
+        <label class="field"><span>Correo</span><input value="${escapeHtml(user.email || "")}" disabled /><small>El correo identifica tu acceso y no se cambia desde aquí.</small></label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--primary" type="submit">Guardar nombre</button>
+      </form>
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Equipo</h3></div></div>
+      <div class="data-list">
+        <div class="data-row"><span>Equipo</span><span>${escapeHtml(state.session?.team?.name || "Sin registrar")}</span></div>
+        <div class="data-row"><span>Acceso</span><span>${state.session?.localPilotAccess ? "Piloto local sin contraseña" : "Correo y contraseña"}</span></div>
+      </div>
+    </section>`;
+  const form = elements.settingsContent.querySelector("#profile-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const error = form.querySelector(".form-error");
+    const button = form.querySelector('button[type="submit"]');
+    setBusy(button, true);
+    try {
+      const saved = await api("/api/profile", { method: "PATCH", body: JSON.stringify({ displayName: form.elements.displayName.value.trim() }) });
+      state.session.user.displayName = saved.item.displayName;
+      elements.userName.textContent = saved.item.displayName;
+      toast("Nombre actualizado.");
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    } finally { setBusy(button, false); }
+  });
+}
+
+export function renderDataSettings() {
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Datos y copias</h3></div></div>
+      <p class="form-help">La base del piloto vive en un archivo de este computador. La copia se hace desde el escritorio con <strong>RESPALDAR_RONDA.cmd</strong>; esta pantalla solo declara dónde está.</p>
+      <div class="data-list">
+        <div class="data-row"><span>Política de datos</span><span>Solo pacientes ficticios</span></div>
+        <div class="data-row"><span>Dónde se guarda</span><span>Archivo SQLite local, sin conexión a ninguna ficha hospitalaria</span></div>
+        <div class="data-row"><span>Traspaso</span><span>Exportar un paciente se hace desde su ficha, en «Más opciones»</span></div>
+      </div>
+    </section>`;
+}
+
+export function renderSettings(analytes, panels) {
+  const favorites = analytes.filter((item) => item.favorite);
+  const rows = analytes.map((item) => `<tr>
+    <td><label class="settings-favorite"><input type="checkbox" name="favorite__${escapeHtml(item.id)}" ${item.favorite ? "checked" : ""} /><span>${escapeHtml(item.name)}</span></label></td>
+    <td class="settings-category">${item.category ? escapeHtml(item.category) : '<span class="missing">Sin categoría</span>'}</td>
+    <td><input class="settings-unit" name="unit__${escapeHtml(item.id)}" maxlength="60" value="${escapeHtml(item.default_unit || "")}" placeholder="Sin unidad" aria-label="Unidad predeterminada de ${escapeHtml(item.name)}" /></td>
+    <input type="hidden" name="version__${escapeHtml(item.id)}" value="${item.preference_version}" />
+  </tr>`).join("");
+  const panelCards = panels.length ? panels.map((panel) => `<article class="settings-panel">
+    <strong>${escapeHtml(panel.name)}</strong>
+    <p>${(panel.items || []).map((item) => escapeHtml(item.name)).join(" · ") || '<span class="missing">Sin exámenes</span>'}</p>
+  </article>`).join("") : '<p class="missing">No hay paneles definidos para este equipo.</p>';
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Acceso rápido</p><h3>Exámenes favoritos</h3></div><span class="metric-pill">${favorites.length}</span></div>
+      <p class="form-help">Los favoritos aparecen primero al registrar un resultado. Marcar uno no cambia nada para el resto del equipo.</p>
+      <div class="settings-favorites">${favorites.length ? favorites.map((item) => `<span class="settings-chip">${escapeHtml(item.name)}${item.default_unit ? ` · ${escapeHtml(item.default_unit)}` : ""}</span>`).join("") : '<p class="missing">Todavía no marcaste ninguno.</p>'}</div>
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Preferencias personales</p><h3>Favoritos y unidades predeterminadas</h3></div><span class="metric-pill">${analytes.length} exámenes</span></div>
+      <p class="form-help">La unidad se muestra junto al valor al registrar y siempre puedes cambiarla en ese momento.</p>
+      ${analytes.length ? `<form id="settings-preferences-form">
+        <div class="settings-table-wrap">
+          <table class="settings-table">
+            <thead><tr><th>Examen</th><th>Categoría</th><th>Unidad predeterminada</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--primary" type="submit">Guardar preferencias</button>
+      </form>` : '<p class="missing">El catálogo de exámenes de tu equipo está vacío. Agrega el primero desde el laboratorio de un paciente, en «Catálogo de exámenes», y volverá a aparecer aquí para marcarlo como favorito.</p>'}
+    </section>
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><p class="eyebrow">Captura por grupos</p><h3>Paneles frecuentes</h3></div><span class="metric-pill">${panels.length}</span></div>
+      <p class="form-help">Los paneles pertenecen al equipo y se usan desde el laboratorio del paciente.</p>
+      <div class="settings-panels">${panelCards}</div>
+    </section>`;
+  const form = elements.settingsContent.querySelector("#settings-preferences-form");
+  if (!form) return;
+  const baseline = new Map(analytes.map((item) => [item.id, { unit: item.default_unit || "", favorite: Boolean(item.favorite) }]));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const errorElement = form.querySelector(".form-error");
+    const button = form.querySelector('button[type="submit"]');
+    errorElement.hidden = true;
+    // Solo viajan los exámenes que realmente cambiaste: guardar no debe subir la versión
+    // de doscientas preferencias que quedaron iguales.
+    const entries = analytes.flatMap((item) => {
+      const unit = form.elements[`unit__${item.id}`].value.trim();
+      const favorite = form.elements[`favorite__${item.id}`].checked;
+      const before = baseline.get(item.id);
+      if (unit === before.unit && favorite === before.favorite) return [];
+      return [{ analyteId: item.id, defaultUnit: unit || null, favorite, expectedVersion: Number(form.elements[`version__${item.id}`].value) }];
+    });
+    if (!entries.length) { toast("No hay cambios que guardar."); return; }
+    setBusy(button, true);
+    try {
+      await api("/api/analyte-unit-preferences", { method: "PUT", body: JSON.stringify({ entries }) });
+      toast("Preferencias guardadas para tu usuario.");
+      await loadSettings();
+    } catch (error) {
+      errorElement.textContent = error.message;
+      errorElement.hidden = false;
+    } finally { setBusy(button, false); }
+  });
+}
+
+export function loadAlgorithms(kind = state.activeAlgorithmKind || "ALL") {
+  state.activeAlgorithmKind = kind;
+  document.querySelectorAll("[data-algorithm-kind]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.algorithmKind === kind));
+  });
+  const items = ALGORITHMS.filter((item) => kind === "ALL" || item.kind === kind);
+  const list = document.querySelector("#algorithm-list");
+  if (!list) return;
+  list.innerHTML = items.length ? items.map((item) => `<details class="algorithm-card">
+    <summary>
+      <span class="algorithm-card__kind">${item.kind === "DIAGNOSTIC" ? "Diagnóstico" : "Terapéutico"}</span>
+      <strong>${escapeHtml(item.title)}</strong>
+      <small>${escapeHtml(item.area)}</small>
+    </summary>
+    <ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+    <p class="algorithm-card__source">${escapeHtml(item.source)}</p>
+  </details>`).join("") : '<p class="missing">Todavía no hay algoritmos de este tipo.</p>';
+}
+
+// La actividad dejó de ser una vista del menú: vive dentro de Configuración, porque se
+// consulta cuando hay una duda sobre un cambio, no todos los días.
+export async function loadActivity() {
+  elements.settingsContent.innerHTML = `
+    <section class="workspace-panel">
+      <div class="panel-heading"><div><h3>Actividad</h3><p class="form-help">Cada cambio material conserva autor, fecha y entidad afectada.</p></div></div>
+      <div id="activity-list" class="activity-list"><div class="loading-card">Cargando actividad…</div></div>
+    </section>`;
+  elements.activityList = elements.settingsContent.querySelector("#activity-list");
+  try {
+    const response = await api("/api/activity");
+    renderActivity(response.items);
+  } catch (error) {
+    elements.activityList.innerHTML = `<div class="loading-card">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+export function renderActivity(items) {
+  if (!items.length) {
+    elements.activityList.innerHTML = '<div class="loading-card">Aún no hay cambios registrados.</div>';
+    return;
+  }
+  const actionLabels = {
+    SESSION_STARTED: "Inicio de sesión",
+    SESSION_ENDED: "Cierre de sesión",
+    EPISODE_CREATED: "Paciente ficticio creado",
+    EPISODE_UPDATED: "Ingreso del episodio actualizado",
+    EPISODE_STATUS_CHANGED: "Estado del episodio modificado",
+    ROUND_PRIORITY_CHANGED: "Prioridad de visita modificada",
+    CLINICAL_PROBLEM_CREATED: "Problema clínico agregado",
+    CLINICAL_PROBLEM_UPDATED: "Problema clínico corregido",
+    CLINICAL_PROBLEM_STATUS_CHANGED: "Estado de problema modificado",
+    DAILY_OBJECTIVE_CREATED: "Objetivo diario propuesto",
+    DAILY_OBJECTIVE_UPDATED: "Objetivo diario corregido",
+    DAILY_OBJECTIVE_STATE_CHANGED: "Objetivo diario evaluado",
+    HUMAN_PLAN_CREATED: "Plan registrado",
+    HUMAN_PLAN_UPDATED: "Plan corregido",
+    HOSPITAL_TREATMENT_CREATED: "Tratamiento hospitalario registrado",
+    HOSPITAL_TREATMENT_UPDATED: "Estado de tratamiento actualizado",
+    HOSPITAL_TREATMENT_PAUSED: "Tratamiento suspendido temporalmente",
+    HOSPITAL_TREATMENT_RESUMED: "Tratamiento reanudado",
+    MEDICATION_RECONCILIATION_CREATED: "Conciliación de medicamento registrada",
+    MEDICATION_RECONCILIATION_UPDATED: "Conciliación de medicamento actualizada",
+    PERIOPERATIVE_RECORD_CREATED: "Proceso perioperatorio creado",
+    PERIOPERATIVE_RECORD_UPDATED: "Proceso perioperatorio actualizado",
+    CLINICAL_TASK_CREATED: "Tarea clínica creada",
+    CLINICAL_TASK_UPDATED: "Tarea clínica actualizada",
+    CLINICAL_TASK_STATUS_CHANGED: "Estado de tarea modificado",
+    CLINICAL_TASK_DEPENDENCY_CREATED: "Dependencia de tarea creada",
+    CLINICAL_TASK_RECONCILED: "Tarea reconciliada en transición",
+    CONSULTATION_TASK_CREATED: "Interconsulta en papel creada",
+    CONSULTATION_STATUS_CHANGED: "Interconsulta en papel actualizada",
+    CLINICAL_ENCOUNTER_CREATED: "Encuentro clínico vacío creado",
+    CLINICAL_ENCOUNTER_DRAFT_SAVED: "Borrador clínico guardado",
+    CLINICAL_ENCOUNTER_CONFIRMED: "Encuentro clínico confirmado",
+    CLINICAL_ENCOUNTER_CORRECTED: "Encuentro clínico corregido",
+    CLINICAL_DEVICE_CREATED: "Dispositivo clínico registrado",
+    CLINICAL_DEVICE_UPDATED: "Dispositivo clínico actualizado",
+    DEVICE_TYPE_CREATED: "Tipo de dispositivo agregado",
+    ANALYTE_CATALOG_CREATED: "Analito agregado",
+    LAB_RESULT_CREATED: "Resultado de laboratorio registrado",
+    LAB_RESULT_CORRECTED: "Resultado de laboratorio corregido",
+    LAB_RESULT_STATUS_CHANGED: "Estado de laboratorio actualizado",
+    LAB_PANEL_DRAFT_CREATED: "Borrador de panel creado",
+    LAB_PANEL_DRAFT_SAVED: "Borrador de panel guardado",
+    LAB_PANEL_CONFIRMED: "Panel de laboratorio confirmado",
+    LAB_TEXT_EXTRACTION_PROPOSED: "Extracción de laboratorio propuesta",
+    LAB_TEXT_EXTRACTION_CONFIRMED: "Extracción de laboratorio confirmada",
+  };
+  elements.activityList.innerHTML = items.map((item) => {
+    const patient = item.after?.displayAlias ? ` · ${escapeHtml(item.after.displayAlias)}` : "";
+    return `<article class="activity-item">
+      <span class="activity-item__icon" aria-hidden="true">${item.action === "EPISODE_CREATED" ? "+" : "↻"}</span>
+      <div><p><strong>${escapeHtml(actionLabels[item.action] || item.action)}</strong>${patient}</p><p class="activity-item__meta">${escapeHtml(item.actor_name || "Sistema")} · ${escapeHtml(item.entity_type)}</p></div>
+      <time datetime="${escapeHtml(item.occurred_at)}">${escapeHtml(formatDateTime(item.occurred_at))}</time>
+    </article>`;
+  }).join("");
+}
+
