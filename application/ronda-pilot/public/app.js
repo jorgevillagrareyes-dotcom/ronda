@@ -365,6 +365,29 @@ function priorityQuickControl(episode, location = "census") {
 // Cada sección se guarda sola al salir del campo, y solo si cambió. Un botón «guardar
 // indicaciones» obligaría a recordar apretarlo al final de catorce campos.
 function bindIndicationSheet(root, episode) {
+  const puente = root.querySelector("#antimicrobial-bridge-form");
+  puente?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const error = puente.querySelector(".form-error");
+    const boton = puente.querySelector('button[type="submit"]');
+    error.hidden = true;
+    setBusy(boton, true);
+    try {
+      await api(`/api/episodes/${encodeURIComponent(episode.id)}/antimicrobials`, {
+        method: "POST",
+        body: JSON.stringify({
+          agentName: puente.elements.agentName.value.trim(),
+          startedAt: new Date(puente.elements.startedAt.value).toISOString(),
+        }),
+      });
+      toast("Curso antimicrobiano registrado. Modo visita ya cuenta los días.");
+      await refreshEpisode(episode.id, "composition");
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    } finally { setBusy(boton, false); }
+  });
+
   const form = root.querySelector("#indication-form");
   if (!form) return;
   const error = form.querySelector(".form-error");
@@ -932,9 +955,26 @@ function renderIndicationSheet(indications) {
       <textarea name="indication__${escapeHtml(section.code)}" rows="1" maxlength="2000" placeholder="${escapeHtml(section.hint)}" data-indication-section="${escapeHtml(section.code)}" data-version="${entry?.version || 0}">${escapeHtml(entry?.text || "")}</textarea>
     </label>`;
   }).join("");
+  // Puente entre la indicación y el curso antimicrobiano. Ronda no crea el curso sola:
+  // contar días necesita una fecha de inicio, y esa fecha no se puede deducir de un texto.
+  // Lo que sí puede es dejar de pedir que se escriba dos veces el nombre del fármaco.
+  const antibiotico = written.get("ANTIBIOTICS")?.text;
+  const cursos = (state.activeComposition?.antimicrobialCourses || []).filter((item) => item.status === "ACTIVE");
+  const puente = antibiotico && !cursos.length
+    ? `<div class="indication-bridge">
+        <p><strong>Antibiótico indicado sin curso registrado.</strong> Ronda no puede contar los días hasta saber cuándo empezó. Esa fecha no se deduce del texto.</p>
+        <form id="antimicrobial-bridge-form" class="compact-form">
+          <label class="field"><span>Fármaco</span><input name="agentName" maxlength="160" value="${escapeHtml(antibiotico.slice(0, 160))}" required /></label>
+          <label class="field"><span>Inicio confirmado</span><input name="startedAt" type="datetime-local" required /></label>
+          <p class="form-error" role="alert" hidden></p>
+          <button class="button button--secondary" type="submit">Registrar curso y contar días</button>
+        </form>
+      </div>`
+    : "";
   return `<section class="workspace-panel indication-panel"><div class="panel-heading"><div><p class="eyebrow">Indicaciones</p><h3>Hoja de indicaciones del día</h3></div><span class="metric-pill">${cuenta(indications.writtenCount || 0, "sección escrita", "secciones escritas")}</span></div>
     <p class="form-help">Se guarda sección por sección al salir del campo. Lo que dejes vacío no se indica y no aparece en la visita ni en la hoja impresa. Ronda no copia la hoja del día anterior.</p>
     <form id="indication-form" class="indication-form" data-no-draft-capture>${rows}<p class="form-error" hidden></p></form>
+    ${puente}
   </section>`;
 }
 
@@ -1051,8 +1091,8 @@ function renderClinicalWorkspace(episode, clinical) {
   return `<section class="workspace-panel clinical-workspace"><div class="panel-heading"><div><p class="eyebrow">I3 · Evaluación diaria</p><h3>Encuentros clínicos</h3></div><span class="metric-pill">${encounters.length}</span></div><p class="form-help">El período se declara explícitamente. Un encuentro nuevo empieza vacío; el examen previo solo puede verse como referencia separada.</p><form id="encounter-create-form" class="management-create-form"><div class="form-grid"><label class="field"><span>Tipo</span><select name="encounterType">${Object.entries(encounterTypeLabels).map(([value,label]) => `<option value="${value}" ${value === "DAILY" ? "selected" : ""}>${label}</option>`).join("")}</select></label><label class="field"><span>Inicio del período</span><input name="periodStart" type="datetime-local" required /></label><label class="field"><span>Fin del período</span><input name="periodEnd" type="datetime-local" required /></label></div><p class="form-error" hidden></p><button class="button button--primary" type="submit">Crear encuentro vacío</button></form><div class="encounter-list">${encounterCards}</div></section>
     <section class="workspace-panel clinical-workspace"><div class="panel-heading"><div><p class="eyebrow">Dispositivos activos</p><h3>Heridas, drenajes, sondas, ostomías y accesos</h3></div><span class="metric-pill">${devices.length}</span></div><form id="device-create-form" class="management-create-form"><div class="form-grid"><label class="field"><span>Tipo</span><select name="deviceTypeId">${(clinical.deviceTypes || []).map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label><label class="field"><span>Etiqueta opcional</span><input name="customLabel" maxlength="160" /></label><label class="field"><span>Ubicación</span><input name="location" maxlength="200" /></label><label class="field"><span>Fecha de instalación</span><input name="installedAt" type="datetime-local" /></label><label class="field field--wide"><span>Notas</span><input name="notes" maxlength="1000" /></label></div><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Registrar dispositivo</button></form><details class="catalog-create"><summary>Agregar otro tipo al catálogo</summary><form id="device-type-create-form" class="compact-form"><label class="field"><span>Nombre del tipo</span><input name="name" minlength="2" maxlength="100" required /></label><p class="form-error" hidden></p><button class="button button--ghost" type="submit">Agregar tipo</button></form></details><div class="device-list">${deviceCards}</div></section>
     <section class="workspace-panel clinical-workspace lab-workspace"><div class="panel-heading"><div><p class="eyebrow">I3 · Resultados manuales</p><h3>Laboratorio y curvas</h3></div><span class="metric-pill">${results.length} resultados</span></div>${renderFluidCalculations(clinical.fluidCalculations)}<div class="trend-grid">${trendCards}</div><div class="lab-entry-methods">
-      <details open><summary>1 · Ingreso individual</summary><form id="lab-individual-form" class="management-create-form"><div class="lab-essential-grid"><label class="field"><span>Examen</span><select name="analyteId" required>${analyteOptions}</select></label><div class="value-unit-row"><label class="field"><span>Valor</span><input name="value" inputmode="decimal" maxlength="4000" required /></label><label class="field unit-field"><span>Unidad</span><input name="unit" maxlength="60" placeholder="Automática" /></label></div><label class="field"><span>Fecha de muestra</span><input name="sampleDate" type="date" value="${todayInputValue()}" required /></label></div><details class="advanced-options"><summary>Opciones avanzadas</summary><div class="form-grid"><label class="field"><span>Hora de muestra <em>Opcional</em></span><input name="sampleTime" type="time" /></label><label class="field"><span>Rango informado por la fuente <em>Opcional</em></span><input name="referenceRangeFromSource" maxlength="200" /></label></div></details><p class="form-help">Al registrar confirmas que comprobaste el examen, valor, unidad y fecha.</p><p class="form-error" hidden></p><button class="button button--primary" type="submit">Registrar resultado</button></form></details>
-      <details><summary>2 · Ingreso por panel</summary><form id="panel-create-form" class="compact-form"><label class="field"><span>Panel</span><select name="panelId">${(clinical.panelTemplates || []).map((panel) => `<option value="${escapeHtml(panel.id)}">${escapeHtml(panel.name)}</option>`).join("")}</select></label>${renderLabSampleFields(null, true)}<p class="form-error" hidden></p><button class="button button--secondary" type="submit">Crear borrador de panel</button></form>${panelDraftCards || '<p class="missing">No hay paneles en borrador.</p>'}</details>
+      <details open><summary>1 · Ingreso por panel</summary><form id="panel-create-form" class="compact-form"><label class="field"><span>Panel</span><select name="panelId">${(clinical.panelTemplates || []).map((panel) => `<option value="${escapeHtml(panel.id)}">${escapeHtml(panel.name)}</option>`).join("")}</select></label>${renderLabSampleFields(null, true)}<p class="form-error" hidden></p><button class="button button--secondary" type="submit">Crear borrador de panel</button></form>${panelDraftCards || '<p class="missing">No hay paneles en borrador.</p>'}</details>
+      <details><summary>2 · Un examen a la vez</summary><form id="lab-individual-form" class="management-create-form"><div class="lab-essential-grid"><label class="field"><span>Examen</span><select name="analyteId" required>${analyteOptions}</select></label><div class="value-unit-row"><label class="field"><span>Valor</span><input name="value" inputmode="decimal" maxlength="4000" required /></label><label class="field unit-field"><span>Unidad</span><input name="unit" maxlength="60" placeholder="Automática" /></label></div><label class="field"><span>Fecha de muestra</span><input name="sampleDate" type="date" value="${todayInputValue()}" required /></label></div><details class="advanced-options"><summary>Opciones avanzadas</summary><div class="form-grid"><label class="field"><span>Hora de muestra <em>Opcional</em></span><input name="sampleTime" type="time" /></label><label class="field"><span>Rango informado por la fuente <em>Opcional</em></span><input name="referenceRangeFromSource" maxlength="200" /></label></div></details><p class="form-help">Al registrar confirmas que comprobaste el examen, valor, unidad y fecha.</p><p class="form-error" hidden></p><button class="button button--primary" type="submit">Registrar resultado</button></form></details>
       <details><summary>3 · Texto pegado con confirmación</summary><form id="lab-text-create-form" class="compact-form"><label class="field"><span>Texto original</span><textarea name="rawText" rows="5" maxlength="20000" required placeholder="Formato estricto, por ejemplo: PCR: 120 mg/L"></textarea></label><p class="form-help">La extracción solo propone líneas. Nada se registra hasta confirmarlas.</p><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Proponer extracción</button></form>${textDraftCards || '<p class="missing">No hay extracciones pendientes.</p>'}</details>
       <details><summary>Configuración · Unidades predeterminadas</summary><p class="form-help">Estas preferencias son personales en el piloto. Aparecerán junto al campo Valor y siempre podrán editarse al registrar.</p><form id="lab-unit-settings-form" class="unit-settings-form"><div class="unit-preference-list">${unitPreferenceFields}</div><p class="form-error" hidden></p><button class="button button--secondary" type="submit">Guardar unidades predeterminadas</button></form></details>
       <details><summary>Catálogo de exámenes</summary><form id="analyte-create-form" class="compact-form"><label class="field"><span>Nombre</span><input name="name" maxlength="120" required /></label><label class="field"><span>Tipo de resultado</span><select name="resultType"><option value="QUANTITATIVE">Numérico</option><option value="QUALITATIVE">Cualitativo</option><option value="ORDINAL">Por categorías</option><option value="TEXT">Texto</option></select></label><label class="field"><span>Categoría</span><input name="category" maxlength="80" /></label><label class="field"><span>Unidad predeterminada</span><input name="defaultUnit" maxlength="60" /></label><p class="form-error" hidden></p><button class="button button--ghost" type="submit">Agregar examen</button></form></details>
@@ -1702,9 +1742,17 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
   const three = summary.historyAndTrajectory;
   const current = summary.currentState || summary.resultsAndTrends;
   const action = summary.action;
+  // El antibiótico vive en dos sitios: la indicación, que es lo que se dicta, y el curso
+  // antimicrobiano, que es lo único que permite contar días desde una fecha registrada.
+  // Cuando hay indicación y no hay curso, decirlo es más honesto que «Sin registrar»: el
+  // dato existe, lo que falta es la fecha de inicio, que no se puede inferir.
+  const indicacionAntibiotico = (state.activeIndications?.entries || [])
+    .find((entry) => entry.section_code === "ANTIBIOTICS")?.text;
   const antimicrobial = one.antimicrobialCourses?.length
     ? one.antimicrobialCourses.map((course) => `${escapeHtml(course.agentName)} · día ${escapeHtml(course.dayCount)} (${escapeHtml(antimicrobialStatusLabels[course.status] || course.status)})`).join("<br>")
-    : '<span class="missing">Días de antimicrobiano: Sin registrar</span>';
+    : indicacionAntibiotico
+      ? `<span class="visit-antimicrobial-gap">Indicado: ${escapeHtml(indicacionAntibiotico)}<br><small>Días sin contar: falta registrar el curso con su fecha de inicio.</small></span>`
+      : '<span class="missing">Días de antimicrobiano: Sin registrar</span>';
   const contextItems = [...(two.hospitalizationProblems || []), ...(two.basePathologies || [])];
   const latestLabs = (current.laboratory || []).slice(0, 12);
   const admissionComponents = Object.entries(three.admissionEncounter?.components || {});
@@ -3675,6 +3723,36 @@ elements.globalPatientSearch?.addEventListener("submit", (event) => {
   activateView("census");
 });
 elements.printCensus?.addEventListener("click", () => openPrintable("/api/round-sheet", "/api/round-sheet-exported"));
+
+// Importar un paciente exportado por otra instalación. El archivo se lee en el navegador
+// y se envía al servidor local; no sale del computador.
+const importarBoton = document.querySelector("#import-episode");
+const importarArchivo = document.querySelector("#import-episode-file");
+importarBoton?.addEventListener("click", () => importarArchivo.click());
+importarArchivo?.addEventListener("change", async () => {
+  const archivo = importarArchivo.files?.[0];
+  if (!archivo) return;
+  setBusy(importarBoton, true);
+  try {
+    const contenido = JSON.parse(await archivo.text());
+    const resultado = await api("/api/episodes/import", { method: "POST", body: JSON.stringify(contenido) });
+    const traido = Object.entries(resultado.imported)
+      .filter(([, total]) => total > 0)
+      .map(([que, total]) => `${total} ${que}`)
+      .join(" · ");
+    await loadCensus();
+    // El resumen dice qué entró; lo que no viaja se explica al abrir el paciente.
+    toast(`${resultado.episode.display_alias} importado. ${traido || "Sin datos adicionales"}.`, false, {
+      label: "Abrir paciente",
+      handler: () => openEpisode(resultado.episode.id),
+    });
+  } catch (error) {
+    toast(error.message || "No fue posible leer el archivo", true);
+  } finally {
+    importarArchivo.value = "";
+    setBusy(importarBoton, false);
+  }
+});
 document.addEventListener("keydown", (event) => {
   const tag = document.activeElement?.tagName;
   if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(tag)) {

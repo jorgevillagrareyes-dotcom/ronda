@@ -124,20 +124,21 @@ const etapas = [];
       }
     });
 
-    await etapa('Registrar laboratorio de ingreso', async () => {
-      const examenes = [['Leucocitos', '16.4'], ['Proteína C reactiva', '182'], ['Bilirrubina total', '1.9']];
-      for (const [nombre, valor] of examenes) {
-        const buscador = page.locator('#lab-individual-form [name=analyteSearch], #lab-individual-form input[placeholder*="nombre"]').first();
-        await reveal(buscador);
-        await buscador.fill(nombre); contar();
-        await page.waitForTimeout(120);
-        const select = page.locator('#lab-individual-form [name=analyteId]');
-        const opciones = await select.locator('option').allTextContents();
-        const encontrada = opciones.find(x => x.toLowerCase().includes(nombre.toLowerCase().slice(0, 8)));
-        if (encontrada) { await select.selectOption({ label: encontrada }); contar(); }
-        await fill('#lab-individual-form [name=value]', valor);
-        await submit('#lab-individual-form', '/lab-results');
+    // El hemograma se registra por panel, que es lo que ahora se ofrece primero: un
+    // formulario con todos sus exámenes y un solo envío.
+    await etapa('Registrar el hemograma de ingreso', async () => {
+      const select = page.locator('#panel-create-form [name=panelId]');
+      await reveal(select);
+      await select.selectOption('panel-hemogram'); contar();
+      const creado = await submit('#panel-create-form', '/lab-panel-drafts');
+      const panelId = creado.item.id;
+      const valores = ['9.8', '16.4', '210'];
+      for (const [indice, valor] of valores.entries()) {
+        await fill(`[data-panel-draft="${panelId}"] [name=panelNumeric__${indice}]`, valor);
       }
+      const confirmar = page.locator(`[data-confirm-panel="${panelId}"]`);
+      await reveal(confirmar); await confirmar.click(); contar();
+      await page.waitForTimeout(400);
     });
 
     await etapa('Evolucionar y confirmar el encuentro', async () => {

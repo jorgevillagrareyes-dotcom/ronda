@@ -182,6 +182,27 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn("EPISODE_EXPORTED", [item["action"] for item in actividad["items"]])
 
+    def test_importing_a_patient_over_http_creates_a_new_one_and_never_overwrites(self) -> None:
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, alias="Traspaso completo ficticio")
+        self.request("PUT", f"/api/episodes/{episode['id']}/indications",
+                     {"sectionCode": "DIET", "text": "Régimen cero"}, headers)
+        _status, paquete, _ = self.request("GET", f"/api/episodes/{episode['id']}/export", headers={"Cookie": cookie})
+
+        status, _, _ = self.request("POST", "/api/episodes/import", paquete, {"Cookie": cookie})
+        self.assertEqual(403, status, "Importar es una mutación: exige CSRF")
+
+        status, resultado, _ = self.request("POST", "/api/episodes/import", paquete, headers)
+        self.assertEqual(201, status)
+        self.assertNotEqual(episode["id"], resultado["episode"]["id"])
+        self.assertEqual("Traspaso completo ficticio", resultado["episode"]["display_alias"])
+        self.assertEqual(1, resultado["imported"]["indicaciones"])
+        self.assertTrue(resultado["notImported"])
+
+        status, censo, _ = self.request("GET", "/api/episodes", headers={"Cookie": cookie})
+        self.assertEqual(2, len(censo["items"]))
+
     def test_routes_match_by_shape_so_a_deeper_path_never_shadows_another(self) -> None:
         """El enrutado comparaba prefijo y sufijo por separado, y eso deja una puerta abierta.
 

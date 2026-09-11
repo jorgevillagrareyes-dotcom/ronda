@@ -1079,6 +1079,16 @@ p { line-height: 1.55; }
   .indication-row__label { transition: color .18s ease; }
 }
 
+/* Puente entre la indicación y el curso antimicrobiano: aparece solo cuando hay
+   antibiótico indicado y nadie registró desde cuándo. Es ámbar porque falta un dato, no
+   rojo: no hay nada mal, hay algo por completar. */
+.indication-bridge { margin-top: 16px; padding: 12px 14px; border-left: 3px solid var(--amber-900); border-radius: 10px; background: var(--amber-50); }
+.indication-bridge p { margin: 0 0 10px; color: var(--amber-900); font-size: .8rem; line-height: 1.45; }
+.indication-bridge .compact-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.indication-bridge .form-error { grid-column: 1 / -1; }
+.visit-antimicrobial-gap { color: var(--amber-900); }
+.visit-antimicrobial-gap small { color: var(--muted); }
+
 /* En Modo visita y en el papel, la hoja se lee: etiqueta y texto, nada más. */
 .visit-indications { margin: 14px 0; }
 .visit-indications h4 { margin: 0 0 9px; color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }

@@ -134,6 +134,7 @@ from .security import (
     token_digest,
     verify_password,
 )
+from .transfer import import_episode
 
 LOGGER = logging.getLogger("wardos")
 MAX_JSON_BYTES = 128 * 1024
@@ -646,6 +647,14 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
             with self.app.database.transaction() as connection:
                 item = transition_objective(connection, principal, objective_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and path == "/api/episodes/import":
+            # Importar crea un paciente nuevo: nunca sobrescribe ni fusiona. Adivinar que
+            # dos archivos son «el mismo paciente» es una decisión clínica, no de sistema.
+            self._require_capability(principal, "episode:create")
+            with self.app.database.transaction() as connection:
+                resultado = import_episode(connection, principal, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, resultado)
             return
         if method == "PATCH" and path == "/api/profile":
             # El nombre visible queda como autor en cada registro y en la hoja impresa, así
