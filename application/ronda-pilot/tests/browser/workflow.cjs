@@ -256,9 +256,21 @@ async function run() {
           expect(errors).toEqual([]);
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy();
           if (viewport.width < 720) {
-            const bounds = await page.locator('#patient-dialog').boundingBox();
-            expect(Math.abs(bounds.y)).toBeLessThanOrEqual(1);
-            expect(Math.abs(bounds.height - viewport.height)).toBeLessThanOrEqual(1);
+            // En teléfono la ficha ocupa la pantalla menos la barra inferior, que queda
+            // visible y encima: con `showModal()` la barra quedaba inerte y tocar
+            // «Pendientes» no hacía nada, como si la aplicación se hubiera colgado.
+            const ficha = await page.locator('#patient-dialog').boundingBox();
+            const barra = await page.locator('.mobile-nav').boundingBox();
+            expect(Math.abs(ficha.y)).toBeLessThanOrEqual(1);
+            expect(Math.abs(ficha.y + ficha.height - barra.y)).toBeLessThanOrEqual(1);
+            expect(Math.abs(barra.y + barra.height - viewport.height)).toBeLessThanOrEqual(1);
+            // Y responde: pedir otra vista con la ficha abierta cierra la ficha y navega.
+            await page.locator('[data-view="tasks"]:visible').first().click();
+            await expect(page.locator('#tasks-view')).toBeVisible();
+            await expect(page.locator('#patient-dialog')).not.toBeVisible();
+            await page.locator('[data-view="census"]:visible').first().click();
+            await page.locator(`[data-open-episode="${episodeId}"]`).click();
+            await tab('visit');
           }
           await page.screenshot({ path: path.join(output, `visit-${suffix}.png`), fullPage: false });
         });

@@ -47,13 +47,15 @@ export const persistentPatientQuery = window.matchMedia("(min-width: 1100px)");
 
 export function presentPatientWorkspace() {
   if (elements.patientDialog.open) elements.patientDialog.close();
-  if (persistentPatientQuery.matches) {
-    elements.appShell.classList.add("patient-panel-open");
-    elements.patientDialog.show();
-  } else {
-    elements.appShell.classList.remove("patient-panel-open");
-    elements.patientDialog.showModal();
-  }
+  elements.appShell.classList.toggle("patient-panel-open", persistentPatientQuery.matches);
+  // Siempre sin modal, también en teléfono.
+  //
+  // `showModal()` deja inerte todo lo que está fuera del diálogo, y en teléfono eso
+  // incluye la barra inferior: tocar «Pendientes» con la ficha abierta no hacía nada y
+  // parecía que la aplicación se había colgado. El diálogo sigue ocupando la pantalla
+  // completa; lo único que cambia es que la navegación vuelve a responder, y pedir otra
+  // vista cierra la ficha, igual que en computador.
+  elements.patientDialog.show();
 }
 
 export function renderEncounterFields(encounter, devices, episode) {
@@ -780,8 +782,16 @@ export function renderEpisode(episode, management = state.activeManagement, clin
 
 export async function refreshEpisode(episodeId = state.activeEpisodeId, scope = "everything") {
   if (!episodeId) return;
+  // Guardar cualquier dato reconstruye la ficha entera, y eso devolvía la pantalla al
+  // principio: después de registrar un resultado había que volver a bajar hasta donde se
+  // estaba. El contenido se redibuja igual; lo que se conserva es dónde estabas mirando.
+  const cuerpo = elements.patientDialogContent?.closest(".dialog__body") || elements.patientDialogContent;
+  const desplazamiento = cuerpo?.scrollTop ?? 0;
+  const enfocado = document.activeElement?.id || null;
   const item = await loadEpisodeBundles(episodeId, EPISODE_SCOPES[scope] ?? EPISODE_BUNDLES);
   renderEpisode(item);
+  if (cuerpo && desplazamiento) cuerpo.scrollTop = desplazamiento;
+  if (enfocado) document.getElementById(enfocado)?.focus({ preventScroll: true });
 }
 
 export async function handleEpisodeEdit(event, episode) {

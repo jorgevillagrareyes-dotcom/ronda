@@ -528,8 +528,15 @@ p { line-height: 1.55; }
   .mobile-nav__item { display: grid; place-items: center; gap: 2px; padding: 4px; color: var(--muted); border: 0; background: transparent; font-size: .65rem; font-weight: 570; }
   .mobile-nav__item span { font-size: 1.1rem; }
   .mobile-nav__item.is-active { color: var(--green-800); }
-  .dialog { width: 100vw; max-width: none; max-height: 100dvh; height: 100dvh; border-radius: 0; }
-  .dialog__surface { max-height: 100dvh; height: 100dvh; }
+  /* La ficha ocupa la pantalla menos la barra inferior, que queda visible y encima: sin
+     modal, la navegación responde y ya no parece que la aplicación se colgó. */
+  /* Sin modal, el diálogo deja de estar en la capa superior del navegador y hay que
+     ordenarlo a mano: por encima de la barra superior, que si no intercepta los toques
+     del botón de cerrar, y por debajo de la barra inferior, que debe seguir accesible. */
+  .dialog { position: fixed; z-index: 35; inset: 0 0 var(--mobile-nav-height) 0; width: 100vw; max-width: none; max-height: none; height: auto; margin: 0; border-radius: 0; }
+  .dialog__surface { max-height: none; height: 100%; }
+  .mobile-nav { z-index: 40; }
+  #patient-dialog::backdrop { background: transparent; }
   .dialog__header { padding: 18px 17px 15px; }
   .dialog__header h2 { font-size: 1.32rem; }
   .dialog__body { padding: 19px 17px; }
@@ -1887,10 +1894,11 @@ p { line-height: 1.55; }
 
 @media (max-width: 720px) {
   #census-view #print-census { display: none; }
-  .patient-primary-actions { top: 0; }
   /* Cuatro segmentos no caben en una fila de 375 px sin partir «Ingreso clínico» en dos
-     líneas; dos filas de dos mantienen la etiqueta entera y la altura pareja. */
-  .patient-primary-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+     líneas, así que van en dos filas de dos. Lo que cambió es que ya no quedan fijas: con
+     la cabecera del paciente ocupaban un cuarto de la pantalla antes de ver nada, y ese
+     cuarto se recupera dejándolas subir con el contenido. Vuelven al tocar arriba. */
+  .patient-primary-actions { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .patient-primary-actions .button { padding: 8px 6px; font-size: .78rem; }
   .episode-state-strip .priority-quick-control { align-self: flex-start; }
   .perioperative-core-grid,
