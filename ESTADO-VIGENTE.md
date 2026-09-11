@@ -30,12 +30,13 @@ Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 164 aprobadas, 0 fallidas |
-| Recorrido de navegador | 62 pasos aprobados (31 en 1440×1000, 31 en 390×844) |
+| Pruebas internas | 167 aprobadas, 0 fallidas |
+| Recorrido de navegador | 64 pasos aprobados (32 en 1440×1000, 32 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Hoja impresa | estilo aplicado y A4 verificados en navegador real |
+| Revisión de diseño | 16 capturas en 1440 y 390 (`scripts/design_review.py`) |
 | Contrastes | 18 pares aprobados |
-| Entorno (`scripts/check.py`) | 24 migraciones, integridad SQLite `ok` |
+| Entorno (`scripts/check.py`) | 25 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
@@ -97,7 +98,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | B · Configuración general | **Cerrado** | Sección global propia con exámenes favoritos, unidades predeterminadas editables y paneles frecuentes. Las preferencias son del usuario dentro de su equipo y no alteran el catálogo. Falta solo el traspaso exportar/importar, que es su propio bloque. |
 | C · Laboratorio más rápido | **Cerrado** 11-09 | Búsqueda por nombre cotidiano con selección explícita, unidad automática junto al valor y fecha del día. Los tres perfiles de captura de líquido existen (migración 024) y marcan la muestra de sangre pareada. Ver sección 5 bis. |
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
-| G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad, contrastando cada sección con su mesa del lienzo. |
+| G · Estilo visual | **Cerrado** 11-09 | Cuatro secciones llevadas contra su mesa del lienzo, cada una con captura comparada en 1440 y 390: fundamentos (un solo tema claro, escala tipográfica, foco de 2 px), censo (tarjeta de cuatro datos, control segmentado, barra lateral blanca), modo visita (hoja con versalitas y líneas, no rejilla de cajas) y laboratorio (curva plegada, unidad que dejó de cortarse). Ver sección 5 ter. |
 | H · Hoja impresa | **Cerrado** 11-09 | Diseño A4 propio en `public/print.css`: cabecera con la marca, banda de alergias, seis secciones, laboratorio en tabla por grupo clínico y fechas legibles. Encabezado y pie se repiten en cada página con el alias. |
 | Traspaso exportar/importar | Pendiente | Paquete `.wardos-handoff.json` validado, con vista previa y transaccional. |
 
@@ -139,6 +140,32 @@ concreto. **La decisión clínica es del médico tratante.**
 Qué queda por decidir, y es tuyo: si el perfil pleural debe ofrecer también el gradiente
 albúmina suero-líquido; si Ronda debe mostrar la razón LCR/sangre ya calculada o dejar los
 dos números uno al lado del otro, como está hoy.
+
+---
+
+## 5 ter. Bloque G — cómo se trabajó y qué quedó declarado
+
+Regla que se cumplió en las cuatro secciones: **ningún cambio visual se dio por hecho sin
+una captura comparada contra su mesa del lienzo.** Para eso existe
+`scripts/design_review.py`: levanta una instancia efímera con un censo sintético de cinco
+casos y guarda dieciséis capturas en `data/design-review/`. La suite verde es condición
+necesaria, nunca suficiente.
+
+Decisiones de Jorge del 11-09-2026 aplicadas dentro de G, por ser decisiones de estilo:
+
+- Un solo tema, claro. El alto contraste oscuro y su interruptor se retiraron enteros.
+- La vista compacta es la única; el panel de filtros del censo se retiró.
+- «Mi censo» pasa a llamarse **«Mi sala»**.
+- Las secciones del paciente funcionan como acordeón.
+- Las etiquetas dejan de repetir «ficticia»: basta la casilla de declaración del final.
+
+**Diferencia declarada entre dos mesas del lienzo:** «Censo» dibuja la barra lateral
+blanca y «Main» la dibuja azul oscura. Se implementó blanca, por coherencia con «que quede
+en blanco». Es una decisión pendiente de Jorge.
+
+**Consecuencia del acordeón, a conversar:** ya no se pueden tener abiertos a la vez el plan
+y los pendientes. El borrador de cada uno se conserva y sigue probado, pero hay que volver
+a abrir la sección para verlo.
 
 ---
 

@@ -500,8 +500,7 @@ p { line-height: 1.55; }
   .page-heading { display: grid; align-items: start; margin-bottom: 22px; }
   .page-heading h1 { font-size: 1.95rem; }
   .metric-pill { justify-self: start; }
-  .simulation-banner { align-items: flex-start; }
-  .simulation-banner div { display: grid; }
+  .simulation-banner__tag { margin-left: 0; }
   .patient-grid { grid-template-columns: 1fr; }
   /* Una columna por elemento: al sumar Configuración, una rejilla fija de cuatro dejaba
      el quinto botón fuera de la barra y sin posibilidad de tocarlo. */

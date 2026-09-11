@@ -361,15 +361,18 @@
 
           <div class="form-section">
             <div class="form-section__heading">
-              <span>1</span><div><h3>Identificación ficticia</h3><p>Solo lo mínimo para reconocer el caso simulado.</p></div>
+              <span>1</span><div><h3>Identificación</h3><p>Solo lo mínimo para reconocer el caso.</p></div>
             </div>
             <div class="form-grid">
+              <!-- «Nombre o alias inventado», «Edad ficticia», «Ubicación ficticia»: la
+                   palabra se repetía en cada etiqueta y el formulario ya termina con la
+                   casilla donde se declara que el paciente es inventado. Basta una vez. -->
               <label class="field field--wide">
-                <span>Nombre o alias inventado <em>Obligatorio</em></span>
+                <span>Nombre o alias <em>Obligatorio</em></span>
                 <input name="displayAlias" type="text" minlength="2" maxlength="80" autocomplete="off" required />
               </label>
               <label class="field">
-                <span>Edad ficticia</span>
+                <span>Edad</span>
                 <input name="ageYears" type="number" min="18" max="120" inputmode="numeric" />
               </label>
               <label class="field">
@@ -393,7 +396,7 @@
                 <input name="admissionDate" type="date" />
               </label>
               <label class="field">
-                <span>Ubicación ficticia</span>
+                <span>Ubicación</span>
                 <input name="location" type="text" maxlength="80" autocomplete="off" />
               </label>
               <label class="field field--wide">
