@@ -281,6 +281,8 @@ p { line-height: 1.55; }
 .page-heading h1 { font-weight: 620; }
 .page-heading p:last-child { margin-bottom: 0; }
 .metric-pill { flex: 0 0 auto; padding: 9px 13px; color: var(--green-900); background: var(--green-100); border-radius: 999px; font-size: .78rem; font-weight: 580; }
+/* Una marca de tiempo no es un indicador que haya que destacar: es una nota al margen. */
+.visit-live-stamp { flex: 0 0 auto; color: var(--muted-soft); font-size: .74rem; font-variant-numeric: tabular-nums; }
 /* El aviso de simulación es una línea, no una tarjeta: dice algo que hay que saber, no
    algo sobre lo que haya que actuar. En piloto local también declara que se entra sin
    contraseña, así que nunca se oculta. */
@@ -975,15 +977,13 @@ p { line-height: 1.55; }
 .panel-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 /* Cálculo pareado de líquido: el número grande y, debajo, los dos valores que lo
    formaron. Sin sus orígenes el número no se puede auditar. */
-.fluid-calculations { display: grid; gap: 8px; margin: 0 0 14px; }
+.fluid-calculations { display: grid; gap: 8px; margin: 14px 0; }
+.fluid-calculations > .eyebrow { margin-bottom: 2px; }
 .fluid-calculation {
   display: grid;
   gap: 4px;
-  padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--blue-700);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  padding: 9px 0 9px 13px;
+  border-left: 2px solid var(--blue-700);
 }
 .fluid-calculation > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .fluid-calculation > header strong { font-size: .84rem; font-weight: 600; }
@@ -1024,15 +1024,15 @@ p { line-height: 1.55; }
 .visit-fact-list li { overflow-wrap: anywhere; }
 .suggestion-separation { display: grid; gap: 3px; margin-top: auto !important; padding: 9px 10px; border: 1px dashed #b98223; border-radius: 8px; background: var(--amber-50); }
 .suggestion-separation strong { color: var(--amber-900); font-size: .7rem; text-transform: uppercase; }
-.visit-task-list { display: grid; gap: 7px; margin: 10px 0; padding: 0; list-style: none; }
-.visit-task-list li { min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-left: 5px solid var(--blue-500); border-radius: 8px; background: var(--surface); }
+.visit-task-list { display: grid; gap: 0; margin: 10px 0; padding: 0; list-style: none; }
+.visit-task-list li { min-width: 0; padding: 8px 0 8px 13px; border: 0; border-bottom: 1px solid var(--line-soft); border-left: 2px solid var(--line); background: transparent; }
 .visit-task-list li[data-priority="CRITICAL"],
-.visit-task-list li[data-priority="HIGH"] { border-left-color: var(--red-700); background: var(--red-50); }
-.visit-task-list li[data-overdue="true"] { box-shadow: inset 0 0 0 1px #df8f96; }
+.visit-task-list li[data-priority="HIGH"] { border-left-color: var(--red-700); }
+.visit-task-list li[data-overdue="true"] { border-left-color: var(--red-700); }
 .visit-task-list li > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.visit-task-list li strong { overflow-wrap: anywhere; color: var(--blue-950); font-size: .76rem; }
-.visit-task-list li span { flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: var(--red-100); color: var(--red-700); font-size: .63rem; font-weight: 640; }
-.visit-task-list li small { display: block; margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); font-size: .67rem; }
+.visit-task-list li strong { overflow-wrap: anywhere; font-size: .81rem; font-weight: 570; }
+.visit-task-list li span { flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; background: var(--red-50); color: var(--red-700); font-size: .65rem; font-weight: 620; }
+.visit-task-list li small { display: block; margin-top: 3px; overflow-wrap: anywhere; color: var(--muted); font-size: .72rem; }
 .visit-soap-disclosure { margin-top: 12px; border: 1px solid #8fc6e5; border-radius: 10px; background: var(--surface); overflow: clip; }
 .visit-soap-disclosure > summary { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 11px 13px; cursor: pointer; list-style: none; }
 .visit-soap-disclosure > summary::-webkit-details-marker { display: none; }
@@ -1221,15 +1221,28 @@ p { line-height: 1.55; }
   box-shadow: var(--shadow-sm);
   font-weight: 620;
 }
-.visit-live-contract,
-.review-contract { margin: 0 0 14px; padding: 10px 12px; border-left: 4px solid var(--green-700); border-radius: 8px; background: var(--green-50); color: var(--ink); font-size: .8rem; line-height: 1.45; }
-.visit-essential-missing { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; padding: 9px 11px; border-left: 3px solid var(--line); border-radius: 8px; background: var(--canvas); }
-.visit-essential-missing strong { color: var(--muted); font-size: .72rem; font-weight: 620; letter-spacing: .04em; text-transform: uppercase; }
-.visit-essential-missing span { color: var(--ink); font-size: .72rem; }
-.visit-none { margin: 8px 0; color: var(--muted); font-size: .72rem; }
-.live-visit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.live-visit-grid > article { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--canvas); }
-.live-visit-grid > article > strong { display: block; margin-bottom: 8px; color: var(--green-900); }
+/* Modo visita, mesa «Visita» del lienzo: una hoja blanca, no una rejilla de cajas.
+   Los bloques se separan con una versalita y una línea de 1 px; meter cada uno en su
+   propia caja sobre un panel sobre el lienzo apila tres superficies para decir lo mismo.
+   El orden y el contenido no cambian —eso está decidido—; cambia el peso. */
+.visit-live-contract { margin: 18px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: .74rem; line-height: 1.5; }
+.review-contract { margin: 0 0 14px; padding: 10px 12px; border-left: 3px solid var(--blue-700); border-radius: 8px; background: var(--blue-50); color: var(--ink); font-size: .8rem; line-height: 1.45; }
+.visit-essential-missing { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 18px; padding: 0 0 12px; border-bottom: 1px solid var(--line-soft); }
+.visit-essential-missing strong { color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }
+.visit-essential-missing span { color: var(--ink); font-size: .74rem; }
+.visit-none { margin: 8px 0; color: var(--muted-soft); font-size: .74rem; }
+.live-visit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 40px; }
+.live-visit-grid > article { min-width: 0; padding: 0; border: 0; background: transparent; }
+.live-visit-grid > article + article { padding-top: 24px; border-top: 1px solid var(--line-soft); }
+.live-visit-grid > article > strong {
+  display: block;
+  margin-bottom: 11px;
+  color: var(--muted-soft);
+  font-size: .656rem;
+  font-weight: 620;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
 /* Identificación, historia y estado cruzan las dos columnas; procedimientos y el bloque
    de plan y pendientes comparten la última fila en vez de dejar media pantalla vacía. */
 .live-visit-grid > .visit-identity,
@@ -1277,7 +1290,7 @@ p { line-height: 1.55; }
 .visit-trajectory li { position: relative; padding: 0 0 10px 20px; }
 .visit-trajectory li:not(:last-child)::before { position: absolute; top: 10px; bottom: -2px; left: 5px; width: 2px; background: var(--blue-200); content: ""; }
 .visit-trajectory li::after { position: absolute; top: 6px; left: 0; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; background: var(--blue-600); box-shadow: 0 0 0 1px var(--blue-300); content: ""; }
-.visit-trajectory article { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.visit-trajectory article { padding: 0 0 2px; border: 0; background: transparent; }
 .visit-trajectory article header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .visit-trajectory article header div { display: grid; gap: 2px; }
 .visit-trajectory article time { color: var(--muted); font-size: .68rem; }
@@ -1285,27 +1298,42 @@ p { line-height: 1.55; }
 .visit-trajectory article p { margin: 6px 0 0; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.4; }
 .visit-trajectory__current { padding: 3px 7px; border-radius: 999px; background: var(--blue-100); color: var(--blue-900); font-size: .64rem; font-weight: 620; }
 .visit-trajectory > small { color: var(--muted); font-size: .68rem; }
-.visit-context-meta { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 7px 9px; border-radius: 8px; background: var(--blue-50); color: var(--blue-950); font-size: .72rem; font-weight: 580; }
-.visit-context-block { margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
-.visit-context-block h4 { margin: 0 0 6px; color: var(--blue-950); font-size: .74rem; }
-.visit-context-block > p { margin: 0; font-size: .76rem; line-height: 1.42; }
-.visit-regular-treatment { padding: 9px 10px; border: 1px solid #8fc6e5; border-radius: 8px; background: var(--blue-50); }
-.visit-current-treatment { margin: 10px 0; padding: 10px 11px; border: 1px solid #8fc6e5; border-left: 5px solid var(--blue-700); border-radius: 8px; background: var(--blue-50); }
-.visit-current-treatment h4 { margin: 0 0 7px; color: var(--blue-950); font-size: .76rem; }
-.visit-current-treatment h5 { margin: 9px 0 5px; color: var(--blue-950); font-size: .7rem; }
-.visit-current-treatment ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.visit-current-treatment li { display: flex; justify-content: space-between; gap: 10px; font-size: .73rem; }
-.visit-current-treatment li span { color: var(--ink); text-align: right; }
-.visit-current-treatment > small { display: block; margin-top: 7px; color: var(--muted); font-size: .65rem; line-height: 1.35; }
-.visit-lab-groups { display: grid; gap: 9px; margin: 10px 0; }
+.visit-context-meta { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 0 0 8px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; }
+.visit-context-block { margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--line-soft); }
+.visit-context-block h4 { margin: 0 0 5px; color: var(--ink); font-size: .78rem; font-weight: 600; }
+.visit-context-block > p { margin: 0; font-size: .8rem; line-height: 1.45; }
+.visit-regular-treatment { padding: 10px 0 0; border: 0; border-top: 1px solid var(--line-soft); background: transparent; }
+/* Filas separadas por una línea, no una caja azul dentro de la hoja: el tratamiento se
+   lee como una lista de dos columnas, nombre a la izquierda y pauta a la derecha. */
+.visit-current-treatment { margin: 14px 0; padding: 0; border: 0; background: transparent; }
+.visit-current-treatment h4 { margin: 0 0 9px; color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }
+.visit-current-treatment h5 { margin: 12px 0 5px; color: var(--ink); font-size: .74rem; font-weight: 600; }
+.visit-current-treatment ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.visit-current-treatment li { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: .81rem; }
+.visit-current-treatment li span { flex: 0 0 auto; color: var(--muted); font-size: .78rem; text-align: right; font-variant-numeric: tabular-nums; }
+.visit-current-treatment > small { display: block; margin-top: 8px; color: var(--muted-soft); font-size: .7rem; line-height: 1.4; }
+/* Laboratorio en la visita, mesa «Visita»: una tabla de dos columnas con líneas de 1 px.
+   Cada resultado en su propio recuadro ocupaba el triple y hacía la lista ilegible de un
+   vistazo, que es justo para lo que sirve. */
+.visit-lab-groups { display: grid; gap: 14px; margin: 12px 0; }
 .visit-lab-group { min-width: 0; }
-.visit-lab-group h5 { margin: 0 0 5px; color: var(--green-900); font-size: .7rem; letter-spacing: .02em; }
-.visit-lab-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.visit-lab-result { display: flex; min-width: 0; justify-content: space-between; gap: 10px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.visit-lab-result > strong { min-width: 0; overflow-wrap: anywhere; color: var(--blue-950); font-size: .75rem; }
-.visit-lab-result > span { display: inline-flex; flex: 0 0 auto; gap: 4px; align-items: baseline; }
-.visit-lab-result b { font-size: .82rem; }
-.visit-lab-result small { color: var(--muted); font-size: .68rem; }
+.visit-lab-group h5 { margin: 0 0 4px; color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }
+.visit-lab-list { display: grid; grid-template-columns: 1fr; gap: 0; }
+.visit-lab-result {
+  display: flex;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: baseline;
+  padding: 7px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+}
+.visit-lab-result > strong { min-width: 0; overflow-wrap: anywhere; font-size: .81rem; font-weight: 400; }
+.visit-lab-result > span { display: inline-flex; flex: 0 0 auto; gap: 5px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.visit-lab-result b { font-size: .81rem; font-weight: 600; }
+.visit-lab-result small { color: var(--muted); font-size: .74rem; }
 .workspace-disclosure { margin: 0 0 10px; border: 0; border-radius: 13px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: clip; }
 .workspace-disclosure > summary { display: flex; justify-content: space-between; gap: 18px; align-items: center; min-height: 60px; padding: 12px 15px; cursor: pointer; list-style: none; }
 .workspace-disclosure > summary::-webkit-details-marker { display: none; }
@@ -1629,7 +1657,7 @@ p { line-height: 1.55; }
 .perioperative-create > summary { cursor: pointer; color: var(--blue-800); font-weight: 560; }
 .perioperative-form { display: grid; gap: 10px; margin-top: 12px; }
 .visit-perioperative-list { display: grid; gap: 8px; margin-top: 8px; }
-.visit-perioperative-list section { padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); }
+.visit-perioperative-list section { padding: 8px 0; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; }
 .visit-perioperative-list p { margin: 5px 0 0; }
 
 .patient-primary-actions {
