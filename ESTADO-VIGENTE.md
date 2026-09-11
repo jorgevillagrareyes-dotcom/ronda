@@ -30,13 +30,14 @@ Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 167 aprobadas, 0 fallidas |
-| Recorrido de navegador | 64 pasos aprobados (32 en 1440×1000, 32 en 390×844) |
+| Pruebas internas | 178 aprobadas, 0 fallidas |
+| Recorrido de navegador | 66 pasos aprobados (33 en 1440×1000, 33 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
+| Recorrido clínico completo | 10 etapas, 60 interacciones, sin errores de consola |
 | Hoja impresa | estilo aplicado y A4 verificados en navegador real |
 | Revisión de diseño | 16 capturas en 1440 y 390 (`scripts/design_review.py`) |
 | Contrastes | 18 pares aprobados |
-| Entorno (`scripts/check.py`) | 25 migraciones, integridad SQLite `ok` |
+| Entorno (`scripts/check.py`) | 26 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
@@ -166,6 +167,31 @@ en blanco». Es una decisión pendiente de Jorge.
 **Consecuencia del acordeón, a conversar:** ya no se pueden tener abiertos a la vez el plan
 y los pendientes. El borrador de cada uno se conserva y sigue probado, pero hay que volver
 a abrir la sección para verlo.
+
+---
+
+## 5 quáter. Qué cambió el 11 de septiembre, además del bloque G
+
+- **Hoja de indicaciones** (migración 026): catorce secciones en orden fijo, se llena de
+  arriba abajo y cada campo se guarda al salir. Lo vacío no se indica y no se imprime.
+  No reemplaza `hospital_treatments`, que conserva el medicamento estructurado.
+- **Cálculos pareados de líquido**: razones de Light, gradiente de albúmina y razón
+  glucosa LCR/sangre, cada una con sus dos orígenes y sus fechas. Ronda calcula y cita el
+  umbral de la guía; no concluye.
+- **Menú**: Actividad pasa a Configuración; entra Algoritmos. Configuración con cuatro
+  subpáginas, incluido Perfil. «Mi censo» es «Mi sala».
+- **Algoritmos diagnósticos y terapéuticos**: estructura y dos referencias quirúrgicas de
+  ejemplo. Material de consulta que nunca toca la ficha.
+- **Traspaso**: exportar un paciente completo a un archivo JSON, auditado.
+- **Procedimientos**: la tarjeta se lee en una línea; la coordinación previa queda plegada
+  y se sigue como pendientes.
+- **Ruido retirado**: versión del episodio al abrir la ficha, filtros del censo, vista
+  compacta como interruptor, tema oscuro, «Cambios desde mi última revisión» desplegado,
+  métricas del piloto dentro del paciente, y el selector de ausencia bajo cada campo lleno.
+
+Ver [INFORME-VALIDACION-2026-09-11.md](INFORME-VALIDACION-2026-09-11.md) para el recorrido
+clínico completo, la evaluación de arquitectura, la revisión de seguridad y las
+herramientas recomendadas.
 
 ---
 

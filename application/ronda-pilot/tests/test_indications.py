@@ -126,6 +126,40 @@ class IndicationSheetTests(unittest.TestCase):
         self.assertEqual([], hoja["entries"])
         self.assertEqual("Medias antiembólicas mientras esté en cama", historial[0]["text"])
 
+    def test_another_team_can_neither_read_nor_write_this_sheet(self) -> None:
+        """Aislamiento por equipo, igual que el resto de la ficha: ni leer ni escribir."""
+        bootstrap_individual_pilot(
+            self.database, email="otro@example.test", display_name="Profesional de otro equipo",
+            password="otro-equipo-ficticio",
+        )
+        with self.database.connect() as connection:
+            fila = connection.execute(
+                """
+                SELECT u.id AS user_id, u.email, u.display_name, 'otro-csrf' AS csrf_token,
+                       ct.id AS team_id, ct.name AS team_name
+                FROM users u JOIN team_memberships tm ON tm.user_id = u.id
+                JOIN care_teams ct ON ct.id = tm.team_id WHERE u.email = 'otro@example.test'
+                """
+            ).fetchone()
+        ajeno = SessionPrincipal(**dict(fila))
+        self.assertNotEqual(self.principal.team_id, ajeno.team_id)
+        with self.database.transaction() as connection:
+            save_indication_entry(connection, self.principal, self.episode["id"], {
+                "sectionCode": "DIET", "text": "Régimen cero",
+            }, "ind-aislamiento")
+        with self.database.connect() as connection:
+            with self.assertRaises(LookupError):
+                get_indication_sheet(connection, ajeno, self.episode["id"])
+        with self.database.transaction() as connection:
+            with self.assertRaises(LookupError):
+                save_indication_entry(connection, ajeno, self.episode["id"], {
+                    "sectionCode": "DIET", "text": "Régimen libre",
+                }, "ind-aislamiento-escritura")
+        # Lo del equipo dueño quedó intacto.
+        with self.database.connect() as connection:
+            hoja = get_indication_sheet(connection, self.principal, self.episode["id"])
+        self.assertEqual("Régimen cero", hoja["entries"][0]["text"])
+
     def test_unknown_section_is_refused(self) -> None:
         with self.database.transaction() as connection:
             with self.assertRaises(ValueError):
