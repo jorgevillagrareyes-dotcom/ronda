@@ -14,6 +14,11 @@ PAIRS = {
     "dark muted/surface": ("#a9c0d5", "#102438", 4.5),
     "dark blue/surface": ("#70c7f4", "#102438", 4.5),
     "dark amber warning": ("#ffe2a7", "#30260f", 4.5),
+    # Perfil de líquido: el campo de la muestra de sangre se marca sobre fondo ámbar.
+    "light fluid blood legend": ("#0a6ba8", "#fdf6e8", 4.5),
+    "light fluid blood chip": ("#7a4f0e", "#f0ddb4", 4.5),
+    "dark fluid blood legend": ("#70c7f4", "#30260f", 4.5),
+    "dark fluid blood chip": ("#ffe2a7", "#6b5121", 4.5),
     "focus indicator light": ("#0673b5", "#ffffff", 3.0),
     "focus indicator dark": ("#70c7f4", "#102438", 3.0),
 }

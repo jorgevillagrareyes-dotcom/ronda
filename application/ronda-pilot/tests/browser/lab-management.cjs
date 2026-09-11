@@ -62,6 +62,34 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     expect(results.find(x => x.source_method === 'PASTED_TEXT').analyte_name).toMatch(/reactiva|PCR/i);
     expect(results.some(x => x.analyte_id === 'analyte-creatinine')).toBe(false);
   });
+  await step('Perfil de líquido pleural marca la muestra de sangre y registra solo lo llenado', async () => {
+    const select = page.locator('#panel-create-form [name=panelId]'); await reveal(select);
+    await select.selectOption('panel-fluid-pleural');
+    const created = await submit('#panel-create-form', '/lab-panel-drafts');
+    const fluidPanelId = created.item.id;
+    const card = page.locator(`[data-panel-draft="${fluidPanelId}"]`);
+    // Proteínas y LDH séricas viajan dentro del perfil, señaladas como muestra de sangre:
+    // sin ese par, los criterios de Light no se pueden aplicar después.
+    await expect(card.locator('.panel-entry--blood')).toHaveCount(2);
+    await expect(card.locator('.panel-entry__sample').first()).toHaveText('en sangre');
+    // El perfil se mira, no solo se afirma: la captura queda para revisarla.
+    await reveal(card);
+    await card.locator('.panel-entry--blood').first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/browser/perfil-liquido-${viewport.width}.png`, fullPage: false });
+    const antes = (await clinical()).results;
+    // Índice 4: proteínas en el líquido. Índice 8: proteínas totales en sangre.
+    await fill(`[data-panel-draft="${fluidPanelId}"] [name=panelNumeric__4]`, '4.2');
+    await fill(`[data-panel-draft="${fluidPanelId}"] [name=panelNumeric__8]`, '6.8');
+    const confirmar = page.locator(`[data-confirm-panel="${fluidPanelId}"]`);
+    await reveal(confirmar); await confirmar.click();
+    await expect(card).toHaveCount(0);
+    const results = (await clinical()).results;
+    // Solo dos campos llenos: los otros dieciséis no se registran como «sin valor».
+    expect(results.length - antes.length).toBe(2);
+    const previos = new Set(antes.map(item => item.id));
+    const nuevos = results.filter(item => !previos.has(item.id)).map(item => item.analyte_id).sort();
+    expect(nuevos).toEqual(['analyte-fluid-protein', 'analyte-total-protein']);
+  });
   await step('Problema y objetivo explícitos visibles en visita', async () => {
     await fill('#problem-create-form [name=title]', 'Problema ficticio en evaluación');
     const problem = await submit('#problem-create-form', '/problems');

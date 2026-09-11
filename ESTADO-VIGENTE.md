@@ -30,12 +30,12 @@ Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 160 aprobadas, 0 fallidas |
-| Recorrido de navegador | 60 pasos aprobados (30 en 1440×1000, 30 en 390×844) |
+| Pruebas internas | 164 aprobadas, 0 fallidas |
+| Recorrido de navegador | 62 pasos aprobados (31 en 1440×1000, 31 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
 | Hoja impresa | estilo aplicado y A4 verificados en navegador real |
-| Contrastes | 14 pares aprobados |
-| Entorno (`scripts/check.py`) | 23 migraciones, integridad SQLite `ok` |
+| Contrastes | 18 pares aprobados |
+| Entorno (`scripts/check.py`) | 24 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
@@ -95,7 +95,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | E · Procedimientos | **Cerrado** | — |
 | D · Jerarquía de la ficha | **Cerrado** | Alergias, tratante y problemas activos encabezan la ficha; los problemas abren el trabajo del día. Pendiente aparte: compactar objetivos, plan y tratamiento. |
 | B · Configuración general | **Cerrado** | Sección global propia con exámenes favoritos, unidades predeterminadas editables y paneles frecuentes. Las preferencias son del usuario dentro de su equipo y no alteran el catálogo. Falta solo el traspaso exportar/importar, que es su propio bloque. |
-| C · Laboratorio más rápido | Casi cerrado | La búsqueda por nombre cotidiano con selección explícita, la unidad automática junto al valor y la fecha del día **ya están implementadas y probadas** en navegador. Falta solo definir los perfiles de captura de líquido pleural, ascítico y LCR, que son contenido clínico y requieren decisión de Jorge con su fuente y fecha de revisión. |
+| C · Laboratorio más rápido | **Cerrado** 11-09 | Búsqueda por nombre cotidiano con selección explícita, unidad automática junto al valor y fecha del día. Los tres perfiles de captura de líquido existen (migración 024) y marcan la muestra de sangre pareada. Ver sección 5 bis. |
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
 | G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad, contrastando cada sección con su mesa del lienzo. |
 | H · Hoja impresa | **Cerrado** 11-09 | Diseño A4 propio en `public/print.css`: cabecera con la marca, banda de alergias, seis secciones, laboratorio en tabla por grupo clínico y fechas legibles. Encabezado y pie se repiten en cada página con el alias. |
@@ -113,13 +113,44 @@ se aborda como fase propia posterior.
 
 ---
 
+## 5 bis. Perfiles de captura de líquidos — fuentes y alcance
+
+Implementados en `migrations/024_fluid_capture_profiles.sql` como **listas de campos para
+transcribir un informe que ya llegó**. Ronda no sugiere puncionar, no dice qué pedir, no
+calcula criterios de Light ni el gradiente suero-ascitis, y no interpreta ningún valor.
+
+Cada perfil incluye el examen de sangre que se toma junto a la punción, marcado en la
+pantalla con la etiqueta «en sangre»: proteínas y LDH séricas en el pleural, albúmina
+sérica en el ascítico y glucemia en el LCR. Sin esa muestra pareada la comparación no se
+puede hacer después y hay que repetir el procedimiento.
+
+| Líquido | Fuente | Fecha de la fuente | Revisada |
+| --- | --- | --- | --- |
+| Pleural | British Thoracic Society, *Guideline for pleural disease*, Thorax | 2023 | 11-09-2026 |
+| Ascítico | AASLD, *Ascites, SBP and HRS practice guidance*, Hepatology | 2021 | 11-09-2026 |
+| LCR | OMS, *Guidelines on meningitis diagnosis, treatment and care* | 2025 | 11-09-2026 |
+| LCR | NICE NG240, *Meningitis (bacterial) and meningococcal disease* | 2024 | 11-09-2026 |
+
+**Población:** adultos hospitalizados. **Incertidumbres:** las unidades son las de uso
+habitual en Chile y pueden no coincidir con el laboratorio de referencia; el catálogo no
+define rangos. **Datos faltantes:** ninguna fuente aquí fija qué pedir en un paciente
+concreto. **La decisión clínica es del médico tratante.**
+
+Qué queda por decidir, y es tuyo: si el perfil pleural debe ofrecer también el gradiente
+albúmina suero-líquido; si Ronda debe mostrar la razón LCR/sangre ya calculada o dejar los
+dos números uno al lado del otro, como está hoy.
+
+---
+
 ## 6. Preguntas abiertas que no se cierran por implementación
 
 - Si «Nombre de tratante» debe además reemplazar la responsabilidad de seguimiento en el modelo, o basta con que sea el único campo visible mientras la responsabilidad queda para la colaboración futura. Hoy se implementó lo segundo: un texto escrito por el profesional, sin tocar el historial de traspasos.
 - Alcance del archivo de traspaso: un episodio, varios o el censo completo.
 - Política de conflicto al importar una copia lógica de un episodio existente.
 - Semántica clínica de reactivar frente a finalizar un tratamiento suspendido.
-- Catálogo clínico e interpretación de los paneles de pleura, ascitis y LCR.
+- Si Ronda debe mostrar calculados los criterios de Light, el gradiente suero-ascitis y la
+  razón LCR/sangre, o dejar los valores pareados uno al lado del otro como hoy. Calcular
+  no es interpretar, pero un número compuesto por el sistema cambia qué se lee primero.
 - Campos perioperatorios visibles según contexto clínico.
 - Alojamiento, colaboración real, acceso externo y cualquier uso con datos reales.
 

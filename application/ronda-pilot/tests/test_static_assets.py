@@ -59,8 +59,26 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-ventana-app-35', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-hoja-impresa-34', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-perfiles-liquido-36', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-ventana-app-35', self.service_worker)
+
+    def test_fluid_profile_marks_the_paired_blood_sample_without_hardcoding_analytes(self) -> None:
+        """La marca sale de la categoría del catálogo, no de una lista escrita a mano.
+
+        Si mañana se agrega otro examen de sangre a un perfil de líquido, queda señalado
+        solo porque su categoría no es LIQUIDOS. Ronda señala; no compara ni concluye.
+        """
+        for marker in (
+            'entryCategory(entry) === "LIQUIDOS"',
+            "const isBlood = (entry) => hasFluid",
+            "panel-entry--blood",
+            "panel-entry__sample",
+            "muestra tomada junto a la punción",
+        ):
+            self.assertIn(marker, self.javascript)
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(".panel-entry-grid fieldset.panel-entry--blood", styles)
+        self.assertIn(".panel-entry__sample", styles)
 
     def test_desktop_entry_point_opens_without_a_console_window(self) -> None:
         """El acceso directo del escritorio y el .cmd tienen que abrir lo mismo.

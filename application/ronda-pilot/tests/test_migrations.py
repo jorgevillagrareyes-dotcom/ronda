@@ -107,6 +107,69 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(22, restante)
             self.assertEqual("ok", integridad)
 
+    def test_fluid_capture_profiles_include_the_paired_blood_sample(self) -> None:
+        """Los perfiles de líquido son listas de captura, no indicaciones clínicas.
+
+        Lo que se comprueba aquí es la propiedad que hace útil al perfil: incluye el examen
+        de sangre que se toma junto a la punción. Sin proteínas y LDH séricas no se pueden
+        aplicar después los criterios de Light; sin albúmina sérica no hay gradiente; sin
+        glucemia no hay razón LCR/sangre. Olvidarlos obliga a repetir el procedimiento.
+        """
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "liquidos.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                def perfil(panel_id: str) -> list[str]:
+                    return [row[0] for row in connection.execute(
+                        """
+                        SELECT analyte_id FROM lab_panel_template_items
+                        WHERE panel_id = ? ORDER BY display_order
+                        """,
+                        (panel_id,),
+                    ).fetchall()]
+
+                pleural, ascitico, lcr = perfil("panel-fluid-pleural"), perfil("panel-fluid-ascitic"), perfil("panel-fluid-csf")
+                nombres = {row[0] for row in connection.execute(
+                    "SELECT name FROM lab_panel_templates WHERE id LIKE 'panel-fluid-%'"
+                ).fetchall()}
+                huerfanos = connection.execute(
+                    """
+                    SELECT COUNT(*) FROM lab_panel_template_items i
+                    LEFT JOIN analyte_catalog a ON a.id = i.analyte_id
+                    WHERE a.id IS NULL
+                    """
+                ).fetchone()[0]
+
+            self.assertEqual(0, huerfanos)
+            self.assertTrue({"Líquido pleural", "Líquido ascítico", "Líquido cefalorraquídeo"} <= nombres)
+            # Muestra pareada de sangre, que es el olvido caro de cada procedimiento.
+            self.assertIn("analyte-total-protein", pleural)
+            self.assertIn("analyte-ldh", pleural)
+            self.assertIn("analyte-albumin", ascitico)
+            self.assertIn("analyte-glucose", lcr)
+            # Contenido mínimo de cada informe, según las guías citadas en la migración.
+            self.assertTrue({"analyte-fluid-protein", "analyte-fluid-ldh", "analyte-fluid-glucose",
+                             "analyte-fluid-ph", "analyte-fluid-cytology"} <= set(pleural))
+            self.assertTrue({"analyte-fluid-pmn-abs", "analyte-fluid-albumin",
+                             "analyte-fluid-culture"} <= set(ascitico))
+            self.assertTrue({"analyte-fluid-rbc", "analyte-fluid-gram", "analyte-fluid-culture",
+                             "analyte-fluid-pcr", "analyte-fluid-lactate"} <= set(lcr))
+            # El recuento de neutrófilos del líquido ascítico se informa en valor absoluto.
+            self.assertNotIn("analyte-fluid-pmn-pct", ascitico)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "024_fluid_capture_profiles.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                paneles = connection.execute(
+                    "SELECT COUNT(*) FROM lab_panel_templates WHERE id LIKE 'panel-fluid-%'"
+                ).fetchone()[0]
+                integridad = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            # Queda el panel genérico «Estudio de líquido» de la migración 023.
+            self.assertEqual(1, paneles)
+            self.assertEqual("ok", integridad)
+
     def test_every_productive_migration_except_the_initial_one_has_a_rollback(self) -> None:
         migrations = sorted(p.name for p in (PROJECT_ROOT / "migrations").glob("*.sql"))
         rollbacks = {p.name for p in (PROJECT_ROOT / "migrations" / "rollback").glob("*.down.sql")}

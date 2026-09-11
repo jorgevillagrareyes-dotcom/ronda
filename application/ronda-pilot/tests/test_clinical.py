@@ -366,6 +366,44 @@ class ClinicalI3Tests(unittest.TestCase):
         self.assertEqual(1, len(confirmed["results"]))
         self.assertEqual("PANEL", confirmed["results"][0]["source_method"])
 
+    def test_fluid_profile_records_only_what_the_report_brought(self) -> None:
+        """Un perfil de líquido lista todo lo que el informe *puede* traer, no lo que trae.
+
+        Se llena lo que llegó y lo demás queda vacío: un campo sin valor no se registra ni
+        aparece después como resultado. La muestra pareada de sangre se guarda como el
+        examen de sangre que es, no como un valor del líquido.
+        """
+        with self.database.transaction() as connection:
+            draft = create_panel_draft(
+                connection, self.user_a, self.episode["id"],
+                {"panelId": "panel-fluid-pleural", "sampleDatetime": "2026-09-11T09:00:00+00:00"},
+                "panel-pleural",
+            )
+        entries = draft["entries"]
+        self.assertGreaterEqual(len(entries), 18)
+        por_examen = {entry["analyteId"]: entry for entry in entries}
+        por_examen["analyte-fluid-protein"]["valueNumeric"] = 4.2
+        por_examen["analyte-fluid-ldh"]["valueNumeric"] = 320
+        por_examen["analyte-total-protein"]["valueNumeric"] = 6.8
+        por_examen["analyte-ldh"]["valueNumeric"] = 210
+        por_examen["analyte-fluid-appearance"]["valueText"] = "Turbio, amarillo"
+        with self.database.transaction() as connection:
+            confirmed = confirm_panel_draft(connection, self.user_a, draft["id"], {
+                "expectedVersion": 1, "humanConfirmed": True, "entries": entries,
+            }, "panel-pleural-confirm")
+        registrados = {item["analyte_id"]: item for item in confirmed["results"]}
+        self.assertEqual(5, len(confirmed["results"]))
+        self.assertEqual(4.2, registrados["analyte-fluid-protein"]["value_numeric"])
+        self.assertEqual(6.8, registrados["analyte-total-protein"]["value_numeric"])
+        self.assertEqual("Turbio, amarillo", registrados["analyte-fluid-appearance"]["value_text"])
+        # Lo que no llegó en el informe no existe como resultado.
+        self.assertNotIn("analyte-fluid-ph", registrados)
+        self.assertNotIn("analyte-fluid-cytology", registrados)
+        # Ronda no concluye exudado ni trasudado: guarda los cuatro números y nada más.
+        for item in confirmed["results"]:
+            self.assertNotIn("exudado", str(item).lower())
+            self.assertNotIn("trasudado", str(item).lower())
+
     def test_panel_confirm_saves_current_fields_in_one_transaction(self) -> None:
         with self.database.transaction() as connection:
             draft = create_panel_draft(connection, self.user_a, self.episode["id"],

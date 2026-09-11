@@ -923,6 +923,20 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
 .panel-entry-grid fieldset { display: grid; gap: 7px; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 9px; }
 .device-observation-grid legend,
 .panel-entry-grid legend { padding: 0 5px; color: var(--green-700); font-size: .74rem; font-weight: 620; }
+/* En un perfil de líquido, el campo que se informa de la sangre tomada junto a la punción.
+   Se distingue por el borde y la etiqueta, nunca solo por color. */
+.panel-entry-grid fieldset.panel-entry--blood { border-color: #b98223; background: var(--amber-50); }
+.panel-entry__sample {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--amber-100);
+  color: var(--amber-900);
+  font-size: .62rem;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 .device-observation-grid fieldset > div { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 7px; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
