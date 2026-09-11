@@ -43,20 +43,27 @@ if not exist "node_modules" (
   echo.
 )
 
-echo [1/4] Compilando el codigo Python...
+echo [1/5] Compilando el codigo Python...
 py -3.12 -m compileall -q src scripts tests
 if errorlevel 1 goto fallo
 
-echo [2/4] Pruebas internas...
+echo [2/5] Pruebas internas...
 py -3.12 -m unittest discover -s tests -q
 if errorlevel 1 goto fallo
 
-echo [3/4] Recorrido de navegador en escritorio y telefono...
+echo [3/5] Recorrido de navegador en escritorio y telefono...
 py -3.12 scripts\browser_checks.py
 if errorlevel 1 goto fallo
 
-echo [4/4] Acceso directo local...
+echo [4/5] Acceso directo local...
 py -3.12 scripts\browser_checks.py --local-access
+if errorlevel 1 goto fallo
+
+rem La hoja impresa se comprueba en un navegador real: durante semanas salio sin
+rem ningun formato y ninguna prueba de texto podia verlo. Deja PNG y PDF en
+rem data\print-preview\ para mirar el resultado.
+echo [5/5] Hoja impresa...
+py -3.12 scripts\print_preview.py
 if errorlevel 1 goto fallo
 
 echo.

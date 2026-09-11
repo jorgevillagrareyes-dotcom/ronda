@@ -1,14 +1,15 @@
 # Ronda — estado vigente
 
 > **Esta es la única fuente de estado del proyecto.** Los documentos con fecha en el nombre
-> (`ESTADO-Y-SIGUIENTES-PASOS-2026-09-09`, `REPORTE-SESION-2026-09-10`, `SESION-A/B/C`,
+> (`ESTADO-Y-SIGUIENTES-PASOS-2026-09-09`, `REPORTE-SESION-2026-09-10`,
+> `REPORTE-SESION-2026-09-11`, `SESION-A/B/C`,
 > `AUTOCOMPROBACIONES`, `BLOQUE-LABORATORIO-CONTINUIDAD`) son **antecedentes fechados**:
 > describen lo que era cierto el día que se escribieron y se conservan como historia.
 > No los uses para saber si algo está abierto hoy.
 
-**Última actualización:** 10 de septiembre de 2026
+**Última actualización:** 11 de septiembre de 2026
 **Aplicación:** `application/ronda-pilot`, versión 0.9.0
-**Repositorio:** rama `main`
+**Repositorio:** rama `main`, **sin remoto** — la única copia vive en este computador
 **Política de datos:** exclusivamente casos ficticios y no identificables. Uso asistencial no autorizado.
 
 ---
@@ -22,17 +23,19 @@ py -3.12 -m compileall -q src scripts tests
 py -3.12 -m unittest discover -s tests -q
 py -3.12 scripts/browser_checks.py
 py -3.12 scripts/browser_checks.py --local-access
+py -3.12 scripts/print_preview.py
 ```
 
-Resultado de la última ejecución completa en Windows con Edge real, 10-09-2026:
+Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026:
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 155 aprobadas, 0 fallidas |
+| Pruebas internas | 160 aprobadas, 0 fallidas |
 | Recorrido de navegador | 60 pasos aprobados (30 en 1440×1000, 30 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
+| Hoja impresa | estilo aplicado y A4 verificados en navegador real |
 | Contrastes | 14 pares aprobados |
-| Entorno (`scripts/check.py`) | 21 migraciones, integridad SQLite `ok` |
+| Entorno (`scripts/check.py`) | 23 migraciones, integridad SQLite `ok` |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
@@ -77,6 +80,8 @@ Tampoco se tocaron las migraciones aplicadas.
 | H3 | **Cerrado** 10-09 | Los formularios sin guardar se perdían al refrescar la ficha. La protección cubre ahora todos los formularios del espacio del paciente, con paso de navegador que lo demuestra. | `public/app.js` |
 | H4 | **Cerrado** 10-09 | La hoja impresa se deriva del mismo bundle de composición que la visita. Suma una sección de tratamiento hospitalario activo y procedimientos, y el plan escrito por el profesional encabeza Acción. | `src/wardos/contingency.py` |
 | H5 | **Abierto** | La instantánea de fuentes del SOAP agrega la fila base del tratamiento, no la suspensión consultada. El historial del tratamiento sí la conserva. | `src/wardos/composition.py` |
+| H6 | **Cerrado** 11-09 | La hoja impresa se imprimía sin ningún formato: la política declara `style-src 'self'` y bloqueaba el `<style>` incrustado en silencio. El estilo vive ahora en `public/print.css`, servido como archivo. | `src/wardos/contingency.py` |
+| H7 | **Cerrado** 11-09 | La banda de alergias de la hoja impresa decía «Sin registrar» aunque el episodio tuviera una alergia documentada: leía un campo que el resumen de composición nunca trajo. Ahora sale del perfil de ingreso, igual que en pantalla. | `src/wardos/contingency.py` |
 
 ---
 
@@ -92,7 +97,8 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | B · Configuración general | **Cerrado** | Sección global propia con exámenes favoritos, unidades predeterminadas editables y paneles frecuentes. Las preferencias son del usuario dentro de su equipo y no alteran el catálogo. Falta solo el traspaso exportar/importar, que es su propio bloque. |
 | C · Laboratorio más rápido | Casi cerrado | La búsqueda por nombre cotidiano con selección explícita, la unidad automática junto al valor y la fecha del día **ya están implementadas y probadas** en navegador. Falta solo definir los perfiles de captura de líquido pleural, ascítico y LCR, que son contenido clínico y requieren decisión de Jorge con su fuente y fecha de revisión. |
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
-| G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad. |
+| G · Estilo visual | Parcial | Los tokens visuales ya se reescribieron y los contrastes pasan. Falta el pulido de espaciado y densidad, contrastando cada sección con su mesa del lienzo. |
+| H · Hoja impresa | **Cerrado** 11-09 | Diseño A4 propio en `public/print.css`: cabecera con la marca, banda de alergias, seis secciones, laboratorio en tabla por grupo clínico y fechas legibles. Encabezado y pie se repiten en cada página con el alias. |
 | Traspaso exportar/importar | Pendiente | Paquete `.wardos-handoff.json` validado, con vista previa y transaccional. |
 
 ---
@@ -119,7 +125,58 @@ se aborda como fase propia posterior.
 
 ---
 
-## 7. Límites que no cambian
+## 7. Cómo se abre y dónde vive todo
+
+**Se abre con el acceso directo `Ronda` del escritorio.** Ejecuta
+`pyw -3.12 application\ronda-pilot\scripts\app.pyw`: sin consola, servidor dentro del mismo
+proceso y ventana propia de Edge en modo aplicación. Cerrar la ventana detiene Ronda.
+`ABRIR_COMO_APP.cmd` hace exactamente lo mismo desde la carpeta.
+
+Todo vive en `C:\Users\jorge\Desktop\Ronda`, que es a la vez **la bóveda de Obsidian y el
+repositorio git**. Obsidian muestra las notas `.md`; el código son archivos normales en
+`application/ronda-pilot` dentro de esa misma carpeta, y se editan con herramientas de
+código, no a través de Obsidian. Los datos del piloto están en
+`application/ronda-pilot/data/wardos.sqlite3`, fuera del control de versiones.
+
+---
+
+## 8. Seguridad del piloto — revisión del 11-09-2026
+
+Lo que protege hoy:
+
+- El servidor **solo escucha en 127.0.0.1** y rechaza cualquier `Host` que no sea de
+  loopback, lo que cierra el ataque de reenlace de DNS desde una página web abierta.
+- Contraseñas con **scrypt**; al iniciar sesión con un correo inexistente igual se verifica
+  un hash señuelo, para no delatar qué cuentas existen. Cinco intentos por cinco minutos.
+- Cookie de sesión `HttpOnly` y `SameSite=Strict`, **token CSRF** en cabecera comparado en
+  tiempo constante, y validación de `Origin` en toda mutación.
+- `Content-Security-Policy` sin `unsafe-inline`: ni scripts ni estilos incrustados. Esto es
+  lo que bloqueaba la hoja impresa, y la política se mantuvo: se corrigió la hoja.
+- Toda consulta SQL va parametrizada y **acotada al equipo** del usuario. Cada mutación
+  escribe su evento de auditoría en la misma transacción.
+- `WARDOS_ENV` solo admite `development` o `test`: la aplicación **se niega a arrancar**
+  en modo producción. Es el control más fuerte contra un uso asistencial accidental.
+- Sin dependencias en tiempo de ejecución: no hay cadena de suministro que vigilar.
+  `node_modules` existe solo para las pruebas.
+
+Riesgos asumidos, con nombre:
+
+1. **Acceso directo sin contraseña.** `.env` define `WARDOS_LOCAL_PILOT_USER_ID`, así que
+   quien tenga el computador desbloqueado abre Ronda y ve el censo. Es deliberado para
+   medir el tiempo de preparación sin fricción, y exige loopback y organización marcada
+   como solo-ficticia. Mitigación: bloquear la sesión de Windows. Para desactivarlo, borrar
+   esa línea del `.env`.
+2. **La base no está cifrada.** `wardos.sqlite3` es un archivo legible por cualquiera que
+   tenga acceso al perfil de Windows. Aceptable con casos ficticios; **inaceptable el día
+   que alguien escriba un dato real**.
+3. **Una sola copia.** El repositorio no tiene remoto: un disco perdido es el proyecto
+   perdido. **`RESPALDAR_RONDA.cmd`** deja una copia verificada de la base en
+   `application/backups` y comprueba que se puede restaurar; queda por hacer lo único que
+   la convierte en respaldo, que es sacarla de este disco.
+
+---
+
+## 9. Límites que no cambian
 
 Ronda no diagnostica, prescribe, firma, aprueba ni ejecuta conductas. No reemplaza la ficha
 clínica oficial. El plan escrito por el profesional permanece separado de toda sugerencia.

@@ -29,6 +29,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ensayo no destructivo de respaldo y restauración Ronda")
     parser.add_argument("--database", type=Path, default=PROJECT_ROOT / "data" / "wardos.sqlite3")
     parser.add_argument("--report", type=Path, default=PROJECT_ROOT / "data" / "backup-restore-drill-20260810.json")
+    parser.add_argument(
+        "--out", type=Path, default=None,
+        help="Carpeta o archivo donde dejar la copia verificada. Sin esto el ensayo "
+             "comprueba que el respaldo funciona pero no conserva ninguna copia.",
+    )
     args = parser.parse_args()
     source_path = args.database.resolve()
     if not source_path.is_file():
@@ -69,6 +74,22 @@ def main() -> None:
                 restored_integrity = checked.execute("PRAGMA integrity_check").fetchone()[0]
                 restored_inventory = inventory(checked)
             restored_digest = digest(restored)
+            # La copia se conserva solo si se pide un destino: el ensayo por sí solo
+            # comprueba que restaurar funciona, y luego borra todo. Un respaldo que no
+            # existe en otro disco no es un respaldo.
+            kept = None
+            if args.out is not None:
+                destination = args.out
+                if destination.is_dir() or not destination.suffix:
+                    destination.mkdir(parents=True, exist_ok=True)
+                    marca = datetime.now().strftime("%Y%m%d-%H%M")
+                    destination = destination / f"ronda-{marca}.sqlite3"
+                else:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(backup, destination)
+                if digest(destination) != backup_digest:
+                    raise SystemExit(f"La copia llegó dañada a {destination}")
+                kept = str(destination.resolve())
     result = {
         "startedAt": started,
         "completedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -81,6 +102,7 @@ def main() -> None:
         "inventoriesEqual": source_inventory == backup_inventory == restored_inventory,
         "backupAndRestoredSha256Equal": backup_digest == restored_digest,
         "tableCounts": restored_inventory,
+        "copyKeptAt": kept,
         "activeDatabaseModified": False,
         "result": "PASS" if all((source_integrity == "ok", backup_integrity == "ok", corruption_detected, restored_integrity == "ok", source_inventory == restored_inventory, backup_digest == restored_digest)) else "FAIL",
     }
