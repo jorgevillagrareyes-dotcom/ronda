@@ -7,6 +7,7 @@ const state = {
   activeManagement: null,
   activeClinical: null,
   activeComposition: null,
+  activeIndications: null,
   activePerioperative: null,
   activeContinuity: null,
   activeContingency: null,
@@ -357,6 +358,41 @@ function priorityQuickControl(episode, location = "census") {
   return `<div class="priority-quick-control" data-priority-control data-location="${escapeHtml(location)}" data-episode-id="${escapeHtml(episode.id)}" data-version="${episode.priority_version}" aria-label="Prioridad de visita"><span>Prioridad</span><div>${options.map(([value, label]) => `<button type="button" data-set-episode-priority="${value}" aria-pressed="${episode.priority === value}">${label}</button>`).join("")}</div></div>`;
 }
 
+// Cada sección se guarda sola al salir del campo, y solo si cambió. Un botón «guardar
+// indicaciones» obligaría a recordar apretarlo al final de catorce campos.
+function bindIndicationSheet(root, episode) {
+  const form = root.querySelector("#indication-form");
+  if (!form) return;
+  const error = form.querySelector(".form-error");
+  form.querySelectorAll("[data-indication-section]").forEach((field) => {
+    const original = field.value;
+    field.addEventListener("blur", async () => {
+      const text = field.value.trim();
+      if (text === original.trim()) return;
+      field.disabled = true;
+      try {
+        const saved = await api(`/api/episodes/${encodeURIComponent(episode.id)}/indications`, {
+          method: "PUT",
+          body: JSON.stringify({
+            sectionCode: field.dataset.indicationSection,
+            text,
+            expectedVersion: Number(field.dataset.version) || undefined,
+          }),
+        });
+        field.dataset.version = String(saved.item.version || 0);
+        field.closest(".indication-row")?.classList.toggle("is-written", Boolean(text));
+        error.hidden = true;
+        await refreshEpisode(episode.id, "indications");
+      } catch (problem) {
+        error.textContent = problem.message || "No fue posible guardar la indicación";
+        error.hidden = false;
+      } finally {
+        field.disabled = false;
+      }
+    });
+  });
+}
+
 function bindPriorityQuickControls(root) {
   root.querySelectorAll("[data-set-episode-priority]").forEach((button) => button.addEventListener("click", async () => {
     const control = button.closest("[data-priority-control]");
@@ -500,10 +536,11 @@ async function handleNewPatient(event) {
 // Cada agregado de la ficha se pide por separado, así que un guardado solo necesita
 // recargar los agregados que ese guardado pudo cambiar. `EPISODE_SCOPES` declara esa
 // dependencia por dominio; abrir el paciente sigue pidiendo todo una sola vez.
-const EPISODE_BUNDLES = ["management", "clinical", "composition", "perioperative", "continuity", "contingency", "evidence"];
+const EPISODE_BUNDLES = ["management", "clinical", "composition", "indications", "perioperative", "continuity", "contingency", "evidence"];
 
 const EPISODE_BUNDLE_STATE = {
   management: "activeManagement", clinical: "activeClinical", composition: "activeComposition",
+  indications: "activeIndications",
   perioperative: "activePerioperative", continuity: "activeContinuity",
   contingency: "activeContingency", evidence: "activeEvidence",
 };
@@ -514,6 +551,9 @@ const EPISODE_SCOPES = {
   episodeOnly: [],
   clinical: ["clinical", "composition", "contingency"],
   composition: ["composition", "clinical", "contingency"],
+  // Las indicaciones se leen en Modo visita y se imprimen, así que un cambio en la hoja
+  // invalida la visita y la hoja de ronda, igual que un cambio clínico.
+  indications: ["indications", "composition", "contingency"],
   perioperative: ["perioperative", "composition", "contingency"],
   management: ["management", "composition", "contingency"],
   continuity: ["continuity"],
@@ -820,6 +860,32 @@ function renderVisitTrends(trends) {
     return `<article class="visit-trend-card"><strong>${escapeHtml(trend.analyteName)}</strong>${renderTrendSvg(trend)}<small>${latest ? `${escapeHtml(latest.value)} ${escapeHtml(trend.unit || "")}${latest.delta == null ? "" : ` · Δ ${latest.delta > 0 ? "+" : ""}${escapeHtml(latest.delta.toFixed(2))}`}` : "Sin registrar"}</small></article>`;
   }).join("");
   return `<details class="visit-trends-disclosure"><summary><span>Curvas de tendencia</span><small>${trends.length} ${trends.length === 1 ? "examen" : "exámenes"} · desplegar</small></summary><div class="visit-trend-grid">${cards}</div><p>Las curvas muestran cambio numérico; no infieren mejoría ni deterioro.</p></details>`;
+}
+
+// Hoja de indicaciones. El orden es fijo y es el punto: quien la llena no decide dónde va
+// cada cosa, la busca siempre en el mismo lugar. Una sección vacía no se muestra al leer.
+function renderIndicationSheet(indications) {
+  const sections = indications?.sections || [];
+  if (!sections.length) return "";
+  const written = new Map((indications.entries || []).map((entry) => [entry.section_code, entry]));
+  const rows = sections.map((section) => {
+    const entry = written.get(section.code);
+    return `<label class="indication-row${entry ? " is-written" : ""}" data-indication-row="${escapeHtml(section.code)}">
+      <span class="indication-row__label">${escapeHtml(section.label)}</span>
+      <textarea name="indication__${escapeHtml(section.code)}" rows="1" maxlength="2000" placeholder="${escapeHtml(section.hint)}" data-indication-section="${escapeHtml(section.code)}" data-version="${entry?.version || 0}">${escapeHtml(entry?.text || "")}</textarea>
+    </label>`;
+  }).join("");
+  return `<section class="workspace-panel indication-panel"><div class="panel-heading"><div><p class="eyebrow">Indicaciones</p><h3>Hoja de indicaciones del día</h3></div><span class="metric-pill">${cuenta(indications.writtenCount || 0, "sección escrita", "secciones escritas")}</span></div>
+    <p class="form-help">Se guarda sección por sección al salir del campo. Lo que dejes vacío no se indica y no aparece en la visita ni en la hoja impresa. Ronda no copia la hoja del día anterior.</p>
+    <form id="indication-form" class="indication-form" data-no-draft-capture>${rows}<p class="form-error" hidden></p></form>
+  </section>`;
+}
+
+// Lo mismo en modo lectura: solo lo escrito, en el orden fijo.
+function renderIndicationsForVisit(indications) {
+  const entries = indications?.entries || [];
+  if (!entries.length) return '<div class="visit-indications"><h4>Indicaciones</h4><p class="visit-none">Sin indicaciones escritas.</p></div>';
+  return `<div class="visit-indications"><h4>Indicaciones</h4><ul>${entries.map((entry) => `<li><span class="visit-indications__label">${escapeHtml(entry.sectionLabel)}</span><span>${escapeHtml(entry.text)}</span></li>`).join("")}</ul></div>`;
 }
 
 // Cálculos pareados de líquido. Ronda divide o resta dos valores que registró el usuario y
@@ -1609,7 +1675,7 @@ function renderCompositionWorkspace(episode, composition, perioperative = state.
     <div class="live-visit-grid">
       <article class="visit-identity"><strong>1 · Identificación y tiempo</strong><p>${escapeHtml(one.displayAlias)} · ${one.ageYears == null ? '<span class="missing">Edad sin registrar</span>' : `${escapeHtml(one.ageYears)} años`} · ${one.hospitalDays == null ? '<span class="missing">Días hospitalizado sin registrar</span>' : `día ${escapeHtml(one.hospitalDays)}`}</p><small>${antimicrobial}</small></article>
       <article class="visit-history"><strong>2 · Historia y contexto de ingreso</strong><div class="visit-context-meta"><span>${escapeHtml(pathwayLabels[two.carePathway] || "Tipo de ingreso sin registrar")}</span><time>${two.admissionDate ? escapeHtml(two.admissionDate) : "Fecha de ingreso sin registrar"}</time></div><section class="visit-context-block"><h4>Motivo de hospitalización</h4><p>${presentOrMissing(two.reasonForAdmission, "Sin registrar")}</p></section>${renderAdmissionProfileForVisit(episode)}${contextProblems ? `<section class="visit-context-block"><h4>Antecedentes y problemas</h4>${contextProblems}</section>` : ""}${admissionEvaluation ? `<section class="visit-context-block"><h4>Evaluación clínica de ingreso</h4>${admissionEvaluation}</section>` : ""}${renderVisitTrajectory(three.encounters)}</article>
-      <article class="visit-current-state"><strong>3 · Estado actual confirmado</strong>${current.encounter ? `<p><time>${escapeHtml(formatDateTime(current.encounter.period_start))}</time> · ${escapeHtml(encounterTypeLabels[current.encounter.encounter_type] || current.encounter.encounter_type)} · ${escapeHtml(current.encounter.author_name)}</p>` : ""}${renderVisitList(currentComponents, ([type, item]) => `${escapeHtml(clinicalComponentLabels[type] || type)}: ${escapeHtml(summarizeClinicalContent(item.content))}`, "", false)}${currentTreatment}${renderVisitLaboratory(latestLabs)}${renderFluidCalculations(current.fluidCalculations)}${visitTrends}${renderVisitImagingResults(current.imaging)}</article>
+      <article class="visit-current-state"><strong>3 · Estado actual confirmado</strong>${current.encounter ? `<p><time>${escapeHtml(formatDateTime(current.encounter.period_start))}</time> · ${escapeHtml(encounterTypeLabels[current.encounter.encounter_type] || current.encounter.encounter_type)} · ${escapeHtml(current.encounter.author_name)}</p>` : ""}${renderVisitList(currentComponents, ([type, item]) => `${escapeHtml(clinicalComponentLabels[type] || type)}: ${escapeHtml(summarizeClinicalContent(item.content))}`, "", false)}${renderIndicationsForVisit(state.activeIndications)}${currentTreatment}${renderVisitLaboratory(latestLabs)}${renderFluidCalculations(current.fluidCalculations)}${visitTrends}${renderVisitImagingResults(current.imaging)}</article>
       ${renderVisitPerioperative(perioperative?.items)}
       <article class="visit-action"><strong>4 · Pendientes y plan</strong><p class="visit-action__counts">${cuenta((action.openTasks || []).length, "pendiente", "pendientes")} · ${cuenta((action.activeObjectives || []).length, "objetivo", "objetivos")} · ${cuenta((action.consultations || []).length, "interconsulta", "interconsultas")}</p>${renderVisitTasks(action.openTasks)}${renderVisitList(action.activeObjectives, renderVisitObjective, "", false)}${renderVisitList(action.humanPlans, (item) => `Plan: ${escapeHtml(item.text)}${item.problem_title ? ` · ${escapeHtml(item.problem_title)}` : ""}`, "", false)}<div class="suggestion-separation"><strong>Sugerencias Ronda</strong><span>Biblioteca ${state.activeEvidence?.setting?.enabled ? "activada" : "desactivada"} · separadas del plan clínico</span></div></article>
     </div>
@@ -2370,6 +2436,8 @@ function simplifyPatientWorkspace(root) {
   // Bloque D: los problemas clínicos abren el trabajo del día; el registro de datos
   // y la composición del SOAP vienen después, no al revés.
   const evolveNodes = [
+    // Las indicaciones encabezan el día: es lo que se dicta y lo que la enfermería ejecuta.
+    root.querySelector(".indication-panel"),
     ...root.querySelectorAll(".management-section"),
     ...root.querySelectorAll(".clinical-workspace"),
     root.querySelector(".composition-inputs"),
@@ -2643,6 +2711,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
       ${allergyBanner}
       ${renderPatientContextStrip(episode, management)}
     </div>
+    ${renderIndicationSheet(state.activeIndications)}
     ${renderCompositionWorkspace(episode, composition, perioperative)}
     ${renderPerioperativeWorkspace(episode, perioperative)}
     ${renderEvidenceWorkspace(evidence)}
@@ -2691,6 +2760,7 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   bindAdmissionAllergyControl(elements.patientDialogContent.querySelector("#episode-edit-form"));
 
   bindPriorityQuickControls(elements.patientDialogContent);
+  bindIndicationSheet(elements.patientDialogContent, episode);
   elements.patientDialogContent.querySelector("#episode-edit-form")?.addEventListener("submit", (event) => handleEpisodeEdit(event, episode));
   elements.patientDialogContent.querySelector("#episode-transition-form")?.addEventListener("submit", (event) => handleEpisodeTransition(event, episode));
   bindEpisodeReconciliation(elements.patientDialogContent.querySelector('#episode-transition-form'));

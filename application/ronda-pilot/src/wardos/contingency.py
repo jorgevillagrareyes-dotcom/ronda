@@ -9,6 +9,7 @@ from typing import Any
 
 from .audit import append_audit_event
 from .composition import get_composition_bundle
+from .indications import get_indication_sheet
 from .repository import get_episode
 from .security import SessionPrincipal
 
@@ -293,6 +294,17 @@ def _lab_table(items: list[Any]) -> str:
     )
 
 
+def _indication_list(entries: list[Any]) -> str:
+    """Las indicaciones del día, en su orden fijo. Lo no escrito no se imprime."""
+    if not entries:
+        return '<p class="missing">Indicaciones: Sin registrar</p>'
+    filas = "".join(
+        f'<tr><th>{escape(entry["sectionLabel"])}</th><td>{escape(entry["text"])}</td></tr>'
+        for entry in entries
+    )
+    return f'<table class="indications">{filas}</table>'
+
+
 def _fluid_calculation_list(items: list[Any]) -> str:
     """Los cálculos pareados van impresos junto a sus dos orígenes.
 
@@ -394,6 +406,7 @@ def render_round_sheet(
         treatments = [item for item in bundle["hospitalTreatments"] if item["status"] == "ACTIVE"]
         procedures = bundle["perioperativeRecords"]
         episode = get_episode(connection, principal, current_id) or {}
+        indications = get_indication_sheet(connection, principal, current_id)["entries"]
         allergies = _allergy_band((episode.get("admission_profile") or {}).get("allergiesWithReactions"))
         # La hoja es una tabla porque el navegador solo repite en cada página impresa un
         # thead y un tfoot. Así el alias del paciente y la advertencia viajan en todas las
@@ -436,7 +449,7 @@ def render_round_sheet(
             <section><h2>2 · Contexto clínico</h2><h3>Problemas de hospitalización</h3>{_list(two['hospitalizationProblems'], lambda item: escape(item['title']))}<h3>Patologías de base</h3>{_list(two['basePathologies'], lambda item: escape(item['title']))}</section>
             <section class="span"><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p>{_list(three['encounters'], lambda item: f"<span class=\"date\">{escape(_fecha(item['periodStart']))}</span> {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
             <section class="span"><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_lab_table(four['laboratory'])}{_fluid_calculation_list(four.get('fluidCalculations') or [])}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"<strong>{escape(item['study_type'])}</strong>: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
-            <section class="span"><h2>5 · Tratamiento y procedimientos</h2><h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
+            <section class="span"><h2>5 · Indicaciones, tratamiento y procedimientos</h2><h3>Indicaciones del día</h3>{_indication_list(indications)}<h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
             <section class="span"><h2>6 · Acción</h2><h3>Plan escrito por el profesional</h3><div class="human-plan">{_list(five['humanPlans'], _plan_line, 'Plan profesional: Sin registrar')}</div><h3>Pendientes</h3>{_task_list(five['openTasks'])}<h3>Objetivos</h3>{_list(five['activeObjectives'], lambda item: escape(item['formulation']), 'Objetivos: Sin registrar')}<div class="suggestions"><strong>Sugerencias Ronda</strong> · Biblioteca desactivada; no mezcladas con el plan humano.</div></section>
           </div>
           </td></tr></tbody>

@@ -694,7 +694,7 @@ class StaticAssetTests(unittest.TestCase):
             "Lista institucional informada",
             "No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio",
             "renderVisitPerioperative",
-            'const EPISODE_BUNDLES = ["management", "clinical", "composition", "perioperative", "continuity", "contingency", "evidence"]',
+            'const EPISODE_BUNDLES = ["management", "clinical", "composition", "indications", "perioperative", "continuity", "contingency", "evidence"]',
             "api(`${base}/${name}`)",
             'compositionMutation(form, `/api/perioperative/${encodeURIComponent(form.dataset.perioperativeUpdate)}`',
         ):

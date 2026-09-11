@@ -106,6 +106,25 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     await expect(calculo).toContainText('Criterios de Light');
     expect(await page.locator('.fluid-calculations').first().innerText()).not.toMatch(/es un exudado|es un trasudado/i);
   });
+  await step('La hoja de indicaciones se guarda sola y solo muestra lo escrito', async () => {
+    const regimen = page.locator('[data-indication-section="DIET"]');
+    await reveal(regimen);
+    await regimen.fill('Régimen líquido, fraccionado');
+    const guardado = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/indications'));
+    await regimen.blur();
+    expect((await guardado).ok()).toBeTruthy();
+    // Catorce secciones ofrecidas para escribir; una sola escrita.
+    await expect(page.locator('[data-indication-section]')).toHaveCount(14);
+    await expect(page.locator('.indication-row.is-written')).toHaveCount(1);
+    await tab('visit');
+    const indicaciones = page.locator('.visit-indications');
+    await reveal(indicaciones);
+    await expect(indicaciones).toContainText('Régimen');
+    await expect(indicaciones).toContainText('Régimen líquido, fraccionado');
+    // Lo no escrito no aparece: la visita no lista trece secciones vacías.
+    await expect(indicaciones.locator('li')).toHaveCount(1);
+    await tab('evolve');
+  });
   await step('Problema y objetivo explícitos visibles en visita', async () => {
     await fill('#problem-create-form [name=title]', 'Problema ficticio en evaluación');
     const problem = await submit('#problem-create-form', '/problems');

@@ -170,6 +170,31 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(1, paneles)
             self.assertEqual("ok", integridad)
 
+    def test_indication_sheet_migration_is_reversible_and_starts_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            database = Database(Path(tempdir) / "indicaciones.sqlite3")
+            database.migrate(PROJECT_ROOT / "migrations")
+            with database.connect() as connection:
+                tablas = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                filas = connection.execute("SELECT COUNT(*) FROM indication_entries").fetchone()[0]
+            self.assertIn("indication_entries", tablas)
+            self.assertIn("indication_entry_revisions", tablas)
+            self.assertEqual(0, filas)
+
+            rollback = (
+                PROJECT_ROOT / "migrations" / "rollback" / "026_indication_sheet.down.sql"
+            ).read_text(encoding="utf-8")
+            with database.connect() as connection:
+                connection.executescript(rollback)
+                restantes = {row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()}
+                integridad = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            self.assertNotIn("indication_entries", restantes)
+            self.assertEqual("ok", integridad)
+
     def test_every_productive_migration_except_the_initial_one_has_a_rollback(self) -> None:
         migrations = sorted(p.name for p in (PROJECT_ROOT / "migrations").glob("*.sql"))
         rollbacks = {p.name for p in (PROJECT_ROOT / "migrations" / "rollback").glob("*.down.sql")}

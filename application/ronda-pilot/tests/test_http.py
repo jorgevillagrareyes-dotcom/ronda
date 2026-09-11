@@ -129,6 +129,37 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(201, status)
         return data["item"]
 
+    def test_indication_sheet_requires_session_csrf_and_respects_versions(self) -> None:
+        """La hoja de indicaciones cumple el mismo contrato HTTP que el resto de la ficha."""
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, alias="Indicaciones HTTP ficticias")
+        ruta = f"/api/episodes/{episode['id']}/indications"
+
+        status, _, _ = self.request("GET", ruta)
+        self.assertEqual(401, status)
+        status, _, _ = self.request("PUT", ruta, {"sectionCode": "DIET", "text": "Régimen cero"}, {"Cookie": cookie})
+        self.assertEqual(403, status)
+
+        status, hoja, _ = self.request("GET", ruta, headers={"Cookie": cookie})
+        self.assertEqual(200, status)
+        self.assertEqual(14, len(hoja["sections"]))
+        self.assertEqual([], hoja["entries"])
+
+        status, guardada, _ = self.request("PUT", ruta, {"sectionCode": "DIET", "text": "Régimen cero"}, headers)
+        self.assertEqual(200, status)
+        self.assertEqual(1, guardada["item"]["version"])
+
+        status, conflicto, _ = self.request(
+            "PUT", ruta, {"sectionCode": "DIET", "text": "Régimen líquido", "expectedVersion": 99}, headers,
+        )
+        self.assertEqual(409, status)
+        self.assertIn("cambió en otra sesión", conflicto["error"]["message"])
+
+        status, invalida, _ = self.request("PUT", ruta, {"sectionCode": "NO_EXISTE", "text": "x"}, headers)
+        self.assertEqual(400, status)
+        self.assertIn("sección de indicaciones no es válida", invalida["error"]["message"])
+
     def test_i1_edit_transition_history_filter_and_conflict_contract(self) -> None:
         cookie, csrf = self.login()
         headers = {"Cookie": cookie, "X-CSRF-Token": csrf}

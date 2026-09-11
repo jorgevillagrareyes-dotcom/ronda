@@ -111,6 +111,11 @@ from .management import (
     update_problem,
     update_task,
 )
+from .indications import (
+    get_indication_sheet,
+    list_indication_revisions,
+    save_indication_entry,
+)
 from .perioperative import (
     create_perioperative_record,
     get_perioperative_bundle,
@@ -382,6 +387,22 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 return
             self._json(HTTPStatus.OK, result)
             return
+        if path.startswith("/api/indications/") and path.endswith("/history"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            entry_id = path.removeprefix("/api/indications/").removesuffix("/history")
+            with self.app.database.connect() as connection:
+                items = list_indication_revisions(connection, principal, entry_id)
+            self._json(HTTPStatus.OK, {"items": items})
+            return
+        if path.startswith("/api/episodes/") and path.endswith("/indications"):
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/indications")
+            with self.app.database.connect() as connection:
+                result = get_indication_sheet(connection, principal, episode_id)
+            self._json(HTTPStatus.OK, result)
+            return
         if path.startswith("/api/episodes/") and path.endswith("/composition"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
@@ -592,6 +613,14 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
             objective_id = path.removeprefix("/api/objectives/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_objective(connection, principal, objective_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/indications"):
+            # Escribir indicaciones es indicar tratamiento: la misma capacidad, no una nueva.
+            self._require_capability(principal, "treatment:write")
+            episode_id = path.removeprefix("/api/episodes/").removesuffix("/indications")
+            with self.app.database.transaction() as connection:
+                item = save_indication_entry(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/plans"):

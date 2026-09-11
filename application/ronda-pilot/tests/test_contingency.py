@@ -144,7 +144,7 @@ class ContingencyI6Tests(unittest.TestCase):
             )
         with self.database.connect() as connection:
             document = render_round_sheet(connection, self.principal, self.episode["id"], version="0.9.0")
-        self.assertIn("5 · Tratamiento y procedimientos", document)
+        self.assertIn("5 · Indicaciones, tratamiento y procedimientos", document)
         self.assertIn("6 · Acción", document)
         self.assertIn("Ceftriaxona ficticia", document)
         self.assertIn("Colecistectomía ficticia", document)

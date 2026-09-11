@@ -990,6 +990,47 @@ p { line-height: 1.55; }
 .lab-draft-card { margin-top: 10px; }
 .lab-draft-card form { display: grid; gap: 10px; margin-top: 10px; }
 .panel-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Hoja de indicaciones: catorce filas con la etiqueta a la izquierda y el texto a la
+   derecha, en el orden en que se dicta. Sin cajas, sin acordeones, sin botón de guardar:
+   se escribe de arriba abajo y cada campo se guarda al salir. La etiqueta de una sección
+   escrita pasa a tinta plena; la vacía queda en gris, visible y sin ocupar más espacio. */
+.indication-form { display: grid; gap: 0; }
+.indication-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.indication-row__label { padding-top: 8px; color: var(--muted-soft); font-size: .78rem; }
+.indication-row.is-written .indication-row__label { color: var(--ink); font-weight: 570; }
+.indication-row textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  overflow: hidden;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: .84rem;
+  line-height: 1.45;
+  resize: vertical;
+  field-sizing: content;
+}
+.indication-row textarea::placeholder { color: var(--muted-soft); }
+.indication-row textarea:hover { border-color: var(--line); }
+.indication-row textarea:focus { outline: none; border-color: var(--blue-700); background: var(--surface); box-shadow: 0 0 0 3px rgb(10 107 168 / 14%); }
+.indication-row textarea:disabled { opacity: .6; }
+
+/* En Modo visita y en el papel, la hoja se lee: etiqueta y texto, nada más. */
+.visit-indications { margin: 14px 0; }
+.visit-indications h4 { margin: 0 0 9px; color: var(--muted-soft); font-size: .656rem; font-weight: 620; letter-spacing: .07em; text-transform: uppercase; }
+.visit-indications ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.visit-indications li { display: grid; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: .81rem; line-height: 1.45; }
+.visit-indications__label { color: var(--muted); }
+
 /* Cálculo pareado de líquido: el número grande y, debajo, los dos valores que lo
    formaron. Sin sus orígenes el número no se puede auditar. */
 .fluid-calculations { display: grid; gap: 8px; margin: 14px 0; }
