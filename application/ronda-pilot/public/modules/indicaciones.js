@@ -1,8 +1,36 @@
-import { api, cuenta, escapeHtml, state } from "./nucleo.js";
+import { api, cuenta, escapeHtml, setBusy, state, toast } from "./nucleo.js";
+import { refreshEpisode } from "./paciente.js";
 
 // Cada sección se guarda sola al salir del campo, y solo si cambió. Un botón «guardar
 // indicaciones» obligaría a recordar apretarlo al final de dieciséis campos.
 export function bindIndicationSheet(root, episode) {
+  const aplicar = root.querySelector("#indication-template-apply");
+  aplicar?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fallo = aplicar.querySelector(".form-error");
+    const boton = aplicar.querySelector('button[type="submit"]');
+    fallo.hidden = true;
+    setBusy(boton, true, "Copiando…");
+    try {
+      const respuesta = await api(`/api/episodes/${encodeURIComponent(episode.id)}/indications/apply-template`, {
+        method: "POST",
+        body: JSON.stringify({ templateId: aplicar.elements.templateId.value }),
+      });
+      const { applied, kept } = respuesta.item;
+      // Decir qué se copió y qué se respetó: quien aprieta el botón es responsable de lo
+      // que quede escrito, y no puede serlo si no sabe qué cambió.
+      const conservadas = kept.length ? ` Se respetó lo ya escrito en ${kept.join(", ")}.` : "";
+      toast(applied.length
+        ? `Copiado a ${applied.join(", ")}. Revisa y ajusta a este paciente.${conservadas}`
+        : `No se copió nada: ya estaba escrito.${conservadas}`, !applied.length);
+      await refreshEpisode(episode.id, "indications");
+    } catch (problema) {
+      fallo.textContent = problema.message;
+      fallo.hidden = false;
+      setBusy(boton, false);
+    }
+  });
+
   const form = root.querySelector("#indication-form");
   if (!form) return;
   const error = form.querySelector(".form-error");
@@ -118,7 +146,18 @@ export function renderIndicationSheet(indications) {
       ${inicio}
     </label>`;
   }).join("");
+  // Las indicaciones tipo son un punto de partida escrito por el equipo, no una sugerencia
+  // de Ronda. Solo llenan lo que está vacío, y lo que quede escrito hay que revisarlo.
+  const plantillas = state.indicationTemplates?.items || [];
+  const tipo = plantillas.length
+    ? `<form id="indication-template-apply" class="indication-template-apply">
+        <label class="field"><span>Partir de una indicación tipo</span><select name="templateId">${plantillas.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join("")}</select></label>
+        <button class="button button--ghost" type="submit">Copiar a las secciones vacías</button>
+        <p class="form-error" role="alert" hidden></p>
+      </form>`
+    : "";
   return `<section class="workspace-panel indication-panel"><div class="panel-heading"><div><p class="eyebrow">Indicaciones</p><h3>Hoja de indicaciones del día</h3></div><span class="metric-pill">${cuenta(indications.writtenCount || 0, "sección escrita", "secciones escritas")}</span></div>
+    ${tipo}
     <form id="indication-form" class="indication-form" data-no-draft-capture>${rows}<p class="form-error" hidden></p></form>
   </section>`;
 }

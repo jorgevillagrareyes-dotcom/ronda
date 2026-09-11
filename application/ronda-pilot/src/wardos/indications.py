@@ -239,6 +239,272 @@ def save_indication_entry(
     return item
 
 
+def _normalized(name: str) -> str:
+    return " ".join(name.lower().split())
+
+
+def _template_entries(
+    connection: sqlite3.Connection, principal: SessionPrincipal, template_id: str,
+) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        "SELECT section_code, text FROM indication_template_entries WHERE template_id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    ).fetchall()
+    return sorted(
+        (
+            {
+                "sectionCode": row["section_code"],
+                "sectionLabel": SECTION_LABELS.get(row["section_code"], row["section_code"]),
+                "text": row["text"],
+            }
+            for row in rows
+        ),
+        key=lambda item: SECTION_ORDER.get(item["sectionCode"], len(INDICATION_SECTIONS)),
+    )
+
+
+def list_indication_templates(
+    connection: sqlite3.Connection, principal: SessionPrincipal,
+) -> dict[str, Any]:
+    """Las indicaciones tipo del equipo, con sus secciones en el orden fijo de la hoja."""
+    rows = connection.execute(
+        """
+        SELECT t.*, u.display_name AS updated_by_name
+        FROM indication_templates t
+        JOIN users u ON u.id = t.updated_by
+        JOIN team_memberships tm ON tm.team_id = t.team_id AND tm.user_id = ? AND tm.active = 1
+        WHERE t.team_id = ?
+        ORDER BY t.name COLLATE NOCASE
+        """,
+        (principal.user_id, principal.team_id),
+    ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        item["entries"] = _template_entries(connection, principal, row["id"])
+        items.append(item)
+    return {
+        "items": items,
+        "sections": [
+            {"code": code, "label": label, "group": group, "groupLabel": GROUP_LABELS[group]}
+            for code, label, _hint, group, _counts in INDICATION_SECTIONS
+        ],
+        "contracts": {
+            "writtenByTheTeam": True,
+            "neverOverwritesAWrittenIndication": True,
+            "appliedOnlyByAnExplicitAction": True,
+        },
+    }
+
+
+def _template_payload(payload: dict[str, Any]) -> tuple[str, str | None, dict[str, str]]:
+    name = str(payload.get("name") or "").strip()
+    if not 2 <= len(name) <= 160:
+        raise ValueError("El nombre de la patología es obligatorio")
+    notes = str(payload.get("notes") or "").strip() or None
+    raw = payload.get("entries") or {}
+    if not isinstance(raw, dict):
+        raise ValueError("Las secciones deben venir como un objeto")
+    entries: dict[str, str] = {}
+    for code, text in raw.items():
+        section = str(code).strip().upper()
+        if section not in SECTION_LABELS:
+            raise ValueError("La sección de indicaciones no es válida")
+        cleaned = str(text or "").strip()
+        if not cleaned:
+            continue
+        if len(cleaned) > 2000:
+            raise ValueError("La indicación supera el largo permitido")
+        entries[section] = cleaned
+    if not entries:
+        raise ValueError("Una indicación tipo vacía no sirve de plantilla")
+    return name, notes, entries
+
+
+def _write_template_entries(
+    connection: sqlite3.Connection, principal: SessionPrincipal,
+    template_id: str, entries: dict[str, str],
+) -> None:
+    connection.execute(
+        "DELETE FROM indication_template_entries WHERE template_id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    )
+    for section, text in entries.items():
+        connection.execute(
+            """
+            INSERT INTO indication_template_entries(id, template_id, team_id, section_code, text)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (_new_id(), template_id, principal.team_id, section, text),
+        )
+
+
+def create_indication_template(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    name, notes, entries = _template_payload(payload)
+    existing = connection.execute(
+        "SELECT id FROM indication_templates WHERE team_id = ? AND normalized_name = ?",
+        (principal.team_id, _normalized(name)),
+    ).fetchone()
+    if existing:
+        raise ValueError("Ya existe una indicación tipo con ese nombre")
+    now = utc_iso()
+    template_id = _new_id()
+    connection.execute(
+        """
+        INSERT INTO indication_templates(
+            id, team_id, name, normalized_name, notes,
+            created_by, updated_by, created_at, updated_at, version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        """,
+        (template_id, principal.team_id, name, _normalized(name), notes,
+         principal.user_id, principal.user_id, now, now),
+    )
+    _write_template_entries(connection, principal, template_id, entries)
+    item = {"id": template_id, "name": name, "notes": notes, "version": 1, "entries": entries}
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="INDICATION_TEMPLATE_CREATED", entity_type="IndicationTemplate",
+        entity_id=template_id, request_id=request_id, after=item,
+        metadata={"containsClinicalContent": False},
+    )
+    return item
+
+
+def update_indication_template(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    template_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    current = connection.execute(
+        "SELECT * FROM indication_templates WHERE id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    ).fetchone()
+    if current is None:
+        raise LookupError("Indicación tipo no encontrada")
+    expected = payload.get("expectedVersion")
+    if expected is not None and int(expected) != current["version"]:
+        raise ConflictError("La indicación tipo cambió en otra sesión; recarga antes de guardar")
+    name, notes, entries = _template_payload(payload)
+    duplicate = connection.execute(
+        "SELECT id FROM indication_templates WHERE team_id = ? AND normalized_name = ? AND id <> ?",
+        (principal.team_id, _normalized(name), template_id),
+    ).fetchone()
+    if duplicate:
+        raise ValueError("Ya existe una indicación tipo con ese nombre")
+    version = current["version"] + 1
+    connection.execute(
+        """
+        UPDATE indication_templates
+        SET name = ?, normalized_name = ?, notes = ?, updated_by = ?, updated_at = ?, version = ?
+        WHERE id = ? AND team_id = ?
+        """,
+        (name, _normalized(name), notes, principal.user_id, utc_iso(), version,
+         template_id, principal.team_id),
+    )
+    _write_template_entries(connection, principal, template_id, entries)
+    item = {"id": template_id, "name": name, "notes": notes, "version": version, "entries": entries}
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="INDICATION_TEMPLATE_UPDATED", entity_type="IndicationTemplate",
+        entity_id=template_id, request_id=request_id,
+        before={"name": current["name"], "version": current["version"]}, after=item,
+        metadata={"containsClinicalContent": False},
+    )
+    return item
+
+
+def delete_indication_template(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    template_id: str,
+    request_id: str,
+) -> dict[str, Any]:
+    current = connection.execute(
+        "SELECT * FROM indication_templates WHERE id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    ).fetchone()
+    if current is None:
+        raise LookupError("Indicación tipo no encontrada")
+    connection.execute(
+        "DELETE FROM indication_template_entries WHERE template_id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    )
+    connection.execute(
+        "DELETE FROM indication_templates WHERE id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    )
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="INDICATION_TEMPLATE_REMOVED", entity_type="IndicationTemplate",
+        entity_id=template_id, request_id=request_id,
+        before={"name": current["name"]}, metadata={"containsClinicalContent": False},
+    )
+    return {"id": template_id, "removed": True}
+
+
+def apply_indication_template(
+    connection: sqlite3.Connection,
+    principal: SessionPrincipal,
+    episode_id: str,
+    payload: dict[str, Any],
+    request_id: str,
+) -> dict[str, Any]:
+    """Copia una indicación tipo a la hoja del paciente, sin pisar nada escrito.
+
+    La plantilla no sabe nada de este paciente: la escribió alguien para una patología, no
+    para él. Por eso solo llena secciones vacías y devuelve, sección por sección, qué
+    escribió y qué dejó como estaba. Lo que quede escrito es responsabilidad de quien
+    apretó el botón, y tiene que poder corregirlo enseguida.
+    """
+    _episode_or_raise(connection, principal, episode_id)
+    template_id = str(payload.get("templateId") or "").strip()
+    template = connection.execute(
+        "SELECT * FROM indication_templates WHERE id = ? AND team_id = ?",
+        (template_id, principal.team_id),
+    ).fetchone()
+    if template is None:
+        raise LookupError("Indicación tipo no encontrada")
+    entries = _template_entries(connection, principal, template_id)
+    written = {
+        row["section_code"]
+        for row in connection.execute(
+            "SELECT section_code FROM indication_entries WHERE episode_id = ? AND team_id = ?",
+            (episode_id, principal.team_id),
+        ).fetchall()
+    }
+    applied: list[str] = []
+    kept: list[str] = []
+    for entry in entries:
+        section = entry["sectionCode"]
+        if section in written:
+            kept.append(entry["sectionLabel"])
+            continue
+        save_indication_entry(
+            connection, principal, episode_id,
+            {"sectionCode": section, "text": entry["text"]},
+            f"{request_id}-{section.lower()}",
+        )
+        applied.append(entry["sectionLabel"])
+    result = {
+        "templateId": template_id, "templateName": template["name"],
+        "applied": applied, "kept": kept,
+    }
+    append_audit_event(
+        connection, actor_user_id=principal.user_id, team_id=principal.team_id,
+        action="INDICATION_TEMPLATE_APPLIED", entity_type="HospitalEpisode",
+        entity_id=episode_id, request_id=request_id, after=result,
+        metadata={"containsClinicalContent": True},
+    )
+    return result
+
+
 def list_indication_revisions(
     connection: sqlite3.Connection,
     principal: SessionPrincipal,

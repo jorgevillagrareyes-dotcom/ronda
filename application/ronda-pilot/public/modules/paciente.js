@@ -20,6 +20,11 @@ export async function loadEpisodeBundles(episodeId, bundles = EPISODE_BUNDLES) {
 
 export async function openEpisode(episodeId) {
   try {
+    // Las indicaciones tipo son del equipo y cambian poco: se piden una vez por sesión, y
+    // si fallan la ficha se abre igual, solo sin el atajo.
+    if (state.indicationTemplates === null) {
+      state.indicationTemplates = await api("/api/indication-templates").catch(() => ({ items: [] }));
+    }
     const item = await loadEpisodeBundles(episodeId);
     if (state.activeEpisodeId !== episodeId) state.openPatientWorkspaces = new Set(["visit"]);
     if (state.openAdmissionAfterCreation) {

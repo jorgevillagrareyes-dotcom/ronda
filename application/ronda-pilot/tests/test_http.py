@@ -159,6 +159,52 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(400, status)
         self.assertIn("sección de indicaciones no es válida", invalida["error"]["message"])
 
+    def test_indication_templates_follow_the_same_http_contract(self) -> None:
+        """Las indicaciones tipo son material del equipo, con el contrato de siempre."""
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, alias="Plantilla HTTP ficticia")
+        plantilla = {
+            "name": "Apendicectomía ficticia",
+            "entries": {"REST": "Reposo relativo", "DIET": "Régimen líquido"},
+        }
+
+        status, _, _ = self.request("GET", "/api/indication-templates")
+        self.assertEqual(401, status)
+        status, _, _ = self.request("POST", "/api/indication-templates", plantilla, {"Cookie": cookie})
+        self.assertEqual(403, status)
+
+        status, creada, _ = self.request("POST", "/api/indication-templates", plantilla, headers)
+        self.assertEqual(201, status)
+        template_id = creada["item"]["id"]
+
+        status, listado, _ = self.request("GET", "/api/indication-templates", headers={"Cookie": cookie})
+        self.assertEqual(200, status)
+        self.assertEqual(["REST", "DIET"], [e["sectionCode"] for e in listado["items"][0]["entries"]])
+
+        status, conflicto, _ = self.request(
+            "PUT", f"/api/indication-templates/{template_id}",
+            {**plantilla, "expectedVersion": 99}, headers,
+        )
+        self.assertEqual(409, status)
+        self.assertIn("cambió en otra sesión", conflicto["error"]["message"])
+
+        # Aplicarla a un paciente escribe solo lo vacío y declara qué respetó.
+        ruta = f"/api/episodes/{episode['id']}/indications"
+        self.request("PUT", ruta, {"sectionCode": "DIET", "text": "Régimen cero estricto"}, headers)
+        status, aplicada, _ = self.request(
+            "POST", f"{ruta}/apply-template", {"templateId": template_id}, headers,
+        )
+        self.assertEqual(200, status)
+        self.assertEqual(["Reposo"], aplicada["item"]["applied"])
+        self.assertEqual(["Régimen"], aplicada["item"]["kept"])
+        status, hoja, _ = self.request("GET", ruta, headers={"Cookie": cookie})
+        regimen = next(item for item in hoja["entries"] if item["section_code"] == "DIET")
+        self.assertEqual("Régimen cero estricto", regimen["text"])
+
+        status, _, _ = self.request("DELETE", f"/api/indication-templates/{template_id}", headers=headers)
+        self.assertEqual(200, status)
+
     def test_patient_export_carries_everything_recorded_and_is_audited(self) -> None:
         """Traspaso: el archivo es un volcado de lo registrado, no un resumen."""
         cookie, csrf = self.login()

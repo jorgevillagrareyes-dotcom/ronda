@@ -176,9 +176,10 @@ export function loadAlgorithms(kind = state.activeAlgorithmKind || "ALL") {
   document.querySelectorAll("[data-algorithm-kind]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.algorithmKind === kind));
   });
-  const items = ALGORITHMS.filter((item) => kind === "ALL" || item.kind === kind);
   const list = document.querySelector("#algorithm-list");
   if (!list) return;
+  if (kind === "INDICATIONS") return loadIndicationTemplates(list);
+  const items = ALGORITHMS.filter((item) => kind === "ALL" || item.kind === kind);
   list.innerHTML = items.length ? items.map((item) => `<details class="algorithm-card">
     <summary>
       <span class="algorithm-card__kind">${item.kind === "DIAGNOSTIC" ? "Diagnóstico" : "Terapéutico"}</span>
@@ -188,6 +189,119 @@ export function loadAlgorithms(kind = state.activeAlgorithmKind || "ALL") {
     <ol>${item.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
     <p class="algorithm-card__source">${escapeHtml(item.source)}</p>
   </details>`).join("") : '<p class="missing">Todavía no hay algoritmos de este tipo.</p>';
+}
+
+// Indicaciones tipo por patología: las escribe el equipo y se copian a un paciente solo
+// cuando alguien lo pide. Nunca pisan una indicación ya escrita, así que la plantilla
+// jamás reemplaza lo que un profesional dictó para ese paciente.
+export async function loadIndicationTemplates(list) {
+  list.innerHTML = '<div class="loading-card">Cargando…</div>';
+  try {
+    state.indicationTemplates = await api("/api/indication-templates");
+  } catch (error) {
+    list.innerHTML = `<div class="loading-card">${escapeHtml(error.message)}</div>`;
+    return;
+  }
+  renderIndicationTemplates(list);
+}
+
+function templateEditor(template, sections) {
+  const escrito = new Map((template?.entries || []).map((entry) => [entry.sectionCode, entry.text]));
+  let grupo = null;
+  const filas = sections.map((section) => {
+    const encabezado = section.group === grupo ? "" : `<p class="indication-group">${escapeHtml(section.groupLabel)}</p>`;
+    grupo = section.group;
+    return `${encabezado}<label class="indication-row${escrito.has(section.code) ? " is-written" : ""}">
+      <span class="indication-row__label">${escapeHtml(section.label)}</span>
+      <textarea name="section__${escapeHtml(section.code)}" rows="1" maxlength="2000">${escapeHtml(escrito.get(section.code) || "")}</textarea>
+    </label>`;
+  }).join("");
+  return `<label class="field"><span>Patología</span><input name="name" minlength="2" maxlength="160" value="${escapeHtml(template?.name || "")}" placeholder="Ej.: colecistectomía laparoscópica" required /></label>
+    <label class="field"><span>Nota <small>Opcional</small></span><input name="notes" maxlength="500" value="${escapeHtml(template?.notes || "")}" /></label>
+    <div class="indication-form">${filas}</div>`;
+}
+
+export function renderIndicationTemplates(list) {
+  const data = state.indicationTemplates || { items: [], sections: [] };
+  const tarjetas = data.items.map((template) => `<details class="algorithm-card" data-template-card="${escapeHtml(template.id)}">
+    <summary>
+      <span class="algorithm-card__kind">Indicaciones</span>
+      <strong>${escapeHtml(template.name)}</strong>
+      <small>${escapeHtml(template.notes || `${template.entries.length} secciones`)}</small>
+    </summary>
+    <ul class="template-preview">${template.entries.map((entry) => `<li><span>${escapeHtml(entry.sectionLabel)}</span><span>${escapeHtml(entry.text)}</span></li>`).join("")}</ul>
+    <details class="template-edit"><summary>Editar</summary>
+      <form data-template-update="${escapeHtml(template.id)}" data-version="${template.version}" class="compact-form">
+        ${templateEditor(template, data.sections)}
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="button button--secondary" type="submit">Guardar</button>
+          <button class="button button--ghost" data-template-delete="${escapeHtml(template.id)}" type="button">Eliminar</button>
+        </div>
+      </form>
+    </details>
+  </details>`).join("");
+  list.innerHTML = `<details class="algorithm-card template-create" id="indication-template-create">
+      <summary><span class="algorithm-card__kind">Nueva</span><strong>Agregar una patología</strong><small>Las indicaciones que casi siempre repites</small></summary>
+      <form id="indication-template-create-form" class="compact-form">
+        ${templateEditor(null, data.sections)}
+        <p class="form-error" role="alert" hidden></p>
+        <button class="button button--primary" type="submit">Guardar indicaciones tipo</button>
+      </form>
+    </details>
+    ${tarjetas || '<p class="missing">Todavía no hay indicaciones tipo. Agrega la primera patología que manejes siempre igual.</p>'}`;
+  bindIndicationTemplates(list);
+}
+
+function templatePayload(form) {
+  const data = new FormData(form);
+  const entries = {};
+  for (const [campo, valor] of data.entries()) {
+    if (!campo.startsWith("section__")) continue;
+    const texto = String(valor).trim();
+    if (texto) entries[campo.slice(9)] = texto;
+  }
+  return { name: data.get("name"), notes: data.get("notes") || null, entries };
+}
+
+function bindIndicationTemplates(list) {
+  const guardar = async (form, path, method, extra = {}) => {
+    const error = form.querySelector(".form-error");
+    const button = form.querySelector('button[type="submit"]');
+    error.hidden = true;
+    if (!form.reportValidity()) return;
+    setBusy(button, true);
+    try {
+      await api(path, { method, body: JSON.stringify({ ...templatePayload(form), ...extra }) });
+      toast("Indicaciones tipo guardadas.");
+      await loadIndicationTemplates(list);
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      setBusy(button, false);
+    }
+  };
+  list.querySelector("#indication-template-create-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    return guardar(event.currentTarget, "/api/indication-templates", "POST");
+  });
+  list.querySelectorAll("[data-template-update]").forEach((form) => form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    return guardar(form, `/api/indication-templates/${encodeURIComponent(form.dataset.templateUpdate)}`, "PUT", {
+      expectedVersion: Number(form.dataset.version),
+    });
+  }));
+  list.querySelectorAll("[data-template-delete]").forEach((button) => button.addEventListener("click", async () => {
+    setBusy(button, true, "Eliminando…");
+    try {
+      await api(`/api/indication-templates/${encodeURIComponent(button.dataset.templateDelete)}`, { method: "DELETE" });
+      toast("Indicaciones tipo eliminadas.");
+      await loadIndicationTemplates(list);
+    } catch (problem) {
+      toast(problem.message, true);
+      setBusy(button, false);
+    }
+  }));
 }
 
 // La actividad dejó de ser una vista del menú: vive dentro de Configuración, porque se

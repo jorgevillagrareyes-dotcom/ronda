@@ -63,8 +63,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-simplificacion-39', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-modulos-38', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-indicaciones-tipo-40', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-simplificacion-39', self.service_worker)
 
     def test_the_client_is_split_into_modules_and_every_one_is_cached(self) -> None:
         """`app.js` era 3.800 líneas: cada cambio obligaba a leer mucho para no romper algo lejano.
@@ -802,6 +802,28 @@ class StaticAssetTests(unittest.TestCase):
             self.assertIn(marker, styles)
         self.assertNotIn("Autorizar cirugía", self.javascript)
         self.assertNotIn("Aprobar cirugía", self.javascript)
+
+    def test_algorithms_offer_indication_templates_by_pathology(self) -> None:
+        """Jorge, primer día de uso: «un apartado para crear algoritmos terapeuticos… puede
+        llamarse como indicaciones… que cada usuario vaya añadiendo por patologias»."""
+        self.assertIn('data-algorithm-kind="INDICATIONS"', self.html)
+        self.assertIn(">Indicaciones<", self.html)
+        for marker in (
+            'kind === "INDICATIONS"',
+            "loadIndicationTemplates",
+            'id="indication-template-create-form"',
+            "data-template-update",
+            "data-template-delete",
+            'id="indication-template-apply"',
+            "/indications/apply-template",
+            # El resultado de aplicar se dice en voz alta: qué se copió y qué se respetó.
+            "Se respetó lo ya escrito en",
+            "Revisa y ajusta a este paciente",
+        ):
+            self.assertIn(marker, self.html + self.javascript)
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        for marker in (".indication-template-apply", ".template-preview", ".template-edit"):
+            self.assertIn(marker, styles)
 
     def test_the_indication_sheet_groups_its_medications_and_counts_antibiotic_days(self) -> None:
         """Jorge, primer día de uso: separar los fármacos «por grupos medicamentosos de

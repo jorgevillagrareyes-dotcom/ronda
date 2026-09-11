@@ -17,6 +17,7 @@ export const state = {
   activeIndications: null,
   activeSettingsTab: "profile",
   activeAlgorithmKind: "ALL",
+  indicationTemplates: null,
   activePerioperative: null,
   activeContinuity: null,
   activeContingency: null,

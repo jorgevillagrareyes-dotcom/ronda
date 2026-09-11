@@ -82,9 +82,14 @@ from .continuity import get_continuity_bundle, handoff_episode, mark_episode_rev
 from .database import Database
 from .evidence import evaluate_episode, get_evidence_bundle, set_library_enabled
 from .indications import (
+    apply_indication_template,
+    create_indication_template,
+    delete_indication_template,
     get_indication_sheet,
     list_indication_revisions,
+    list_indication_templates,
     save_indication_entry,
+    update_indication_template,
 )
 from .management import (
     add_task_dependency,
@@ -426,6 +431,12 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, bundle)
             return
+        if path == "/api/indication-templates":
+            principal = self._principal()
+            self._require_capability(principal, "composition:read")
+            with self.app.database.connect() as connection:
+                self._json(HTTPStatus.OK, list_indication_templates(connection, principal))
+            return
         if self._route_params(path, "/api/indications/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
@@ -679,6 +690,36 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     metadata={"containsClinicalContent": False},
                 )
             self._json(HTTPStatus.OK, {"item": {"displayName": name}})
+            return
+        # Indicaciones tipo por patología: material del equipo, junto a los algoritmos.
+        # Escribirlas es decidir qué se indica habitualmente, así que pide la misma
+        # capacidad que indicar; aplicarlas a un paciente, también.
+        if method == "POST" and path == "/api/indication-templates":
+            self._require_capability(principal, "treatment:write")
+            with self.app.database.transaction() as connection:
+                item = create_indication_template(connection, principal, self._read_json(), self.request_id)
+            self._json(HTTPStatus.CREATED, {"item": item})
+            return
+        if method == "PUT" and self._route_params(path, "/api/indication-templates/{id}"):
+            self._require_capability(principal, "treatment:write")
+            template_id = self._route_params(path, "/api/indication-templates/{id}")["id"]
+            with self.app.database.transaction() as connection:
+                item = update_indication_template(connection, principal, template_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "DELETE" and self._route_params(path, "/api/indication-templates/{id}"):
+            self._require_capability(principal, "treatment:write")
+            template_id = self._route_params(path, "/api/indication-templates/{id}")["id"]
+            with self.app.database.transaction() as connection:
+                item = delete_indication_template(connection, principal, template_id, self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
+            return
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/indications/apply-template"):
+            self._require_capability(principal, "treatment:write")
+            episode_id = self._route_params(path, "/api/episodes/{id}/indications/apply-template")["id"]
+            with self.app.database.transaction() as connection:
+                item = apply_indication_template(connection, principal, episode_id, self._read_json(), self.request_id)
+            self._json(HTTPStatus.OK, {"item": item})
             return
         if method == "PUT" and self._route_params(path, "/api/episodes/{id}/indications"):
             # Escribir indicaciones es indicar tratamiento: la misma capacidad, no una nueva.

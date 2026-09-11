@@ -1120,6 +1120,33 @@ p { line-height: 1.55; }
 .visit-indications ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .visit-indications li { display: grid; grid-template-columns: minmax(120px, 170px) minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: .81rem; line-height: 1.45; }
 .visit-indications__label { color: var(--muted); }
+
+/* Partir de una indicación tipo: un atajo, no una sugerencia. Va arriba de la hoja porque
+   se decide antes de escribir, y nunca pisa una sección ya escrita. */
+.indication-template-apply {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+  flex-wrap: wrap;
+}
+.indication-template-apply .field { flex: 1 1 240px; margin: 0; }
+.indication-template-apply .form-error { flex: 1 1 100%; }
+.template-preview { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }
+.template-preview li {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: .81rem;
+}
+.template-preview li > span:first-child { color: var(--muted); }
+.template-edit { margin-top: 12px; }
+.template-edit > summary { cursor: pointer; color: var(--green-700); font-size: .82rem; font-weight: 620; }
+.template-create > summary .algorithm-card__kind { background: var(--blue-50); color: var(--blue-700); }
 .visit-indications__day { color: var(--blue-700); font-weight: 620; }
 
 /* Cálculo pareado de líquido: el número grande y, debajo, los dos valores que lo

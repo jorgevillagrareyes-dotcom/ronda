@@ -1,4 +1,4 @@
-const CACHE_NAME = "ronda-pilot-v0.9.0-simplificacion-39";
+const CACHE_NAME = "ronda-pilot-v0.9.0-indicaciones-tipo-40";
 // El cliente dejó de ser un archivo: `app.js` arranca y los módulos tienen el contenido.
 // Si no se guardan todos, sin conexión la aplicación carga y se queda a medias, que es
 // peor que no cargar.
