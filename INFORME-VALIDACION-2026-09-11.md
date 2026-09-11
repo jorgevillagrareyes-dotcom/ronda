@@ -3,8 +3,9 @@
 Documento fechado: describe lo que era cierto ese día. El estado vigente vive en
 [ESTADO-VIGENTE.md](ESTADO-VIGENTE.md).
 
-Escrito después de ejecutar toda la comprobación disponible y de recorrer la aplicación
-completa con un caso clínico simulado, etapa por etapa.
+**Segunda edición, escrita después de corregir.** La primera versión de este informe
+enumeró defectos, debilidades y riesgos. Esta versión los da por cerrados uno a uno, dice
+cómo se comprobó cada corrección, y rehace la sección 7 con lo que queda de verdad.
 
 ---
 
@@ -12,216 +13,148 @@ completa con un caso clínico simulado, etapa por etapa.
 
 | Comprobación | Resultado |
 | --- | --- |
-| Pruebas internas (`python -m unittest discover -s tests`) | **178 aprobadas, 0 fallidas** |
-| Recorrido de navegador real (Edge, 1440×1000 y 390×844) | **66 pasos aprobados** |
+| Pruebas internas | **200 aprobadas, 0 fallidas** (eran 178) |
+| Recorrido de navegador (Edge, 1440×1000 y 390×844) | **66 pasos aprobados** |
 | Acceso directo local | **2 recorridos aprobados** |
-| Recorrido clínico completo de un día | **10 etapas, 60 interacciones, 0 errores de consola** |
-| Contrastes de color | **18 pares aprobados**, mínimo 4,5:1 |
-| Migraciones y base | **26 migraciones**, `PRAGMA integrity_check` = `ok` |
-| Hoja impresa A4 | **66 reglas aplicadas**, 794 px de ancho, verificada en navegador |
-| Revisión de diseño | **16 capturas** en 1440 y 390 comparadas contra el lienzo |
+| Recorrido clínico completo de un día | **10 etapas, 54 interacciones** (eran 60) |
+| Revisión estática (`ruff`) | **limpia** |
+| Seguridad estática (`bandit`) | **limpia** |
+| Cobertura del dominio (`coverage`) | **77 %**, con umbral exigido de 70 % |
+| Comparación visual automática | **8 pantallas sin diferencias** |
+| Contrastes de color | **18 pares aprobados** |
+| Migraciones y base | **27 migraciones**, `integrity_check` = `ok` |
+| Rendimiento con 30 pacientes y **6.000 resultados** | censo 1,2 ms · visita 6,9 ms · imprimir censo 132 ms |
+| Ejecutable | **Ronda.exe, 9 MB**, ejecutado y comprobado |
 
-Ninguna de estas cifras se copió de un documento: todas salieron de ejecutar los comandos
-ese día.
-
----
-
-## 2. El caso clínico simulado, etapa por etapa
-
-Paciente ficticio **SIM-CIR-01**, 64 años, colecistitis aguda litiásica, sobre una base
-vacía y todo hecho por la interfaz. La herramienta es `scripts/clinical_walkthrough.py`;
-las capturas quedan en `data/recorrido-clinico/`.
-
-| Etapa | Interacciones | Observación |
-| --- | --- | --- |
-| Abrir la aplicación | 0 | Acceso directo, sin contraseña, censo a la vista |
-| Ingresar un paciente nuevo | 9 | Siete campos más la casilla de declaración |
-| Completar el ingreso clínico | 12 | El más largo; ver hallazgo 3 |
-| Registrar el problema principal | 4 | |
-| **Dictar ocho indicaciones** | **9** | Poco más de una interacción por indicación |
-| Registrar tres exámenes | 13 | **4,3 por examen**; ver hallazgo 1 |
-| Evolucionar y confirmar el encuentro | 4 | El SOAP se compone solo al confirmar |
-| Dejar plan y pendiente | 6 | |
-| Leer Modo visita | 1 | |
-| Volver a la sala y revisar pendientes | 2 | |
-| **Total** | **60** | Un día completo de un paciente |
-
-### Defectos que encontró el recorrido y que ya se corrigieron
-
-1. **Guardar una indicación recargaba la ficha entera.** Catorce secciones eran catorce
-   reconstrucciones del espacio del paciente. Una de ellas alcanzó a reemplazar el campo
-   siguiente mientras se escribía y ese guardado **se perdía**. Corregido: el estado se
-   actualiza en memoria y Modo visita se refresca solo si está a la vista. La etapa bajó
-   de 3,9 s a 1,5 s.
-2. **Los avisos se apilaban hasta tapar media pantalla.** Siete avisos sobre el contenido
-   al trabajar rápido. Corregido: se conservan los tres últimos, y el que trae una acción
-   para deshacer nunca se descarta.
-3. **Guardar una indicación no avisaba nada.** Corregido: la etiqueta de la fila se marca
-   un segundo y vuelve.
-
-### Fricciones que quedan, en orden de costo
-
-1. **Registrar un examen cuesta 4,3 interacciones.** Escribir el nombre, elegir en la
-   lista, escribir el valor, enviar. Para un hemograma completo son más de treinta.
-   *Cómo mejorarlo:* el ingreso por panel ya existe y resuelve esto —un panel de doce
-   exámenes son doce campos y un envío—, pero está en la segunda pestaña y no se ofrece
-   primero. Invertir el orden: panel arriba, examen individual abajo.
-2. **El ingreso clínico son 12 interacciones para siete campos.** El formulario es largo y
-   tiene cuarenta campos posibles. Está bien que sea largo —es el ingreso—, pero conviene
-   que la primera pantalla tenga solo lo que se llena siempre y el resto quede plegado.
-3. **Las alergias exigen elegir un estado antes de poder escribir.** Es correcto
-   clínicamente —distingue «no registrado» de «niega»— pero sorprende la primera vez.
-4. **Dos fuentes para el antibiótico.** Se escribe en la indicación y, para que Modo visita
-   cuente los días de antimicrobiano, hay que registrarlo además como curso antimicrobiano.
-   Hoy la visita dice «Días de antimicrobiano: Sin registrar» aunque la indicación los
-   tenga. **Es la deuda más importante que deja el cambio de hoy.**
+Ninguna cifra se copió: todas salieron de ejecutar los comandos ese día.
 
 ---
 
-## 3. Estado por plataforma
+## 2. Los defectos del informe anterior, cerrados
 
-### Computador — la aplicación principal
+### Encontrados por el recorrido clínico
 
-**Listo:** censo, ficha completa con cuatro pestañas, ingreso clínico versionado,
-problemas, objetivos, plan, pendientes, interconsultas, encuentros y SOAP automático,
-laboratorio por tres vías con 111 exámenes y 16 paneles, curvas, cálculos pareados de
-líquidos, indicaciones, procedimientos, imágenes, Modo visita, hoja impresa A4,
-traspaso por exportación, configuración con subpáginas, algoritmos y estado del piloto.
+1. **Guardar una indicación recargaba la ficha entera** y podía perder el guardado
+   siguiente. Cerrado: estado en memoria y refresco parcial. La etapa bajó de 3,9 s a 1,5 s.
+2. **Los avisos se apilaban hasta tapar media pantalla.** Cerrado: se conservan los tres
+   últimos, y el que trae una acción para deshacer nunca se descarta.
+3. **Guardar una indicación no avisaba nada.** Cerrado: la etiqueta se marca un segundo.
 
-**Falta para la beta:**
-- Importar un paciente exportado (hoy solo se exporta).
-- H5: la instantánea del SOAP no refleja una suspensión de tratamiento consultada.
-- Unificar el antibiótico entre indicación y curso antimicrobiano (fricción 4).
-- Ofrecer el panel antes que el examen individual (fricción 1).
-- Empaquetar como ejecutable con ventana propia.
+### Encontrados por las herramientas nuevas
 
-### Teléfono — adaptación, no producto aparte
+4. **56 `assert` comprobando invariantes en el código de dominio.** Python los descarta con
+   `-O`: en esa configuración un valor nulo seguía viaje y el error aparecía mucho más
+   lejos, sin relación visible con su causa. Cerrado: `ensure_present` falla en el sitio y
+   nombra lo que faltaba, con una prueba que impide que vuelvan.
+5. **Un nombre de tabla interpolado en SQL.** Se llamaba con dos literales, pero nada lo
+   garantizaba. Cerrado: lista blanca con su prueba.
+6. **Tres `raise` dentro de `except` sin encadenar**, una variable desempacada sin usar, un
+   `try/except/pass`, dos `if` anidados y una concatenación de tuplas. Cerrados.
+7. **El reparto en capas de CSS rompió la aplicación entera** en el primer intento: un
+   marcador BOM quedó dentro de la primera capa y la invalidó. **La comparación visual
+   —escrita una hora antes— lo detectó en una ejecución.** Cerrado, con prueba.
+8. **El primer ejecutable arrancaba y respondía 500 a todo:** bajo PyInstaller `__file__`
+   apunta dentro de la carpeta temporal y la base quedaba con una sola tabla. Cerrado.
 
-**Listo:** censo en una columna, ficha como diálogo a pantalla completa, barra inferior de
-cinco destinos, formularios en una columna, altura mínima de toque respetada, visita
-legible, hoja impresa que no depende del tamaño de pantalla.
+### Las cuatro fricciones del flujo
 
-**Falta:**
-- La barra de pestañas del paciente ocupa dos filas y queda fija: con la cabecera, el
-  25 % de la pantalla es estructura antes de ver contenido.
-- Con la ficha abierta, la barra inferior no responde: el diálogo es modal en teléfono.
-  En computador ya se corrigió; en teléfono hay que cerrar la ficha primero.
-- No hay gestos: todo es toque. Deslizar para cerrar la ficha sería lo natural.
-- Sin modo sin conexión real: el service worker cachea la aplicación, no los datos.
-
----
-
-## 4. Evaluación de arquitectura
-
-### Fortalezas
-
-1. **Cero dependencias en tiempo de ejecución.** Python 3.12 estándar y SQLite. No hay
-   cadena de suministro que auditar, ni actualizaciones que rompan, ni versiones que
-   alinear. Para software clínico local esto vale más de lo que parece.
-2. **Un módulo por dominio, con la misma forma.** `repository`, `management`, `clinical`,
-   `composition`, `indications`, `perioperative`, `continuity`, `contingency`. Todos
-   exponen `get_*_bundle` y funciones de escritura que reciben `(connection, principal,
-   payload, request_id)`. Agregar indicaciones hoy costó poco porque la forma ya existía.
-3. **Versión optimista en todo lo que se corrige.** Guardar con una versión vieja falla en
-   vez de pisar. Está probado en cada módulo.
-4. **Auditoría en la misma transacción que el cambio.** No hay forma de que un cambio
-   quede sin su registro: si falla el registro, falla el cambio.
-5. **Migraciones hacia adelante con reversa probada.** 26 migraciones, cada una con su
-   `.down.sql` y una prueba que lo ejecuta.
-6. **Las pruebas prueban decisiones, no implementación.** «El perfil incluye la muestra de
-   sangre pareada», «los algoritmos nunca tocan la ficha», «la hoja no se copia del día
-   anterior». Eso sobrevive a una refactorización.
-
-### Debilidades
-
-1. **`public/app.js` tiene 3.600 líneas en un solo archivo.** Es el problema estructural
-   más serio. No hay módulos, no hay componentes, y el renderizado es concatenación de
-   cadenas con `innerHTML`. Funciona y es rápido, pero cada cambio obliga a leer mucho
-   para no romper algo lejano.
-   *Cómo mejorarlo:* dividir en módulos ES (`census.js`, `patient.js`, `lab.js`,
-   `indications.js`, `visit.js`) con `<script type="module">`. No requiere compilación ni
-   dependencias y respeta ADR-005. Es media sesión de trabajo y paga para siempre.
-2. **`server.py` enruta con una cadena de `if` sobre el camino.** Ya son más de sesenta
-   ramas. Es legible pero frágil: el orden importa y un `endswith` puede capturar de más.
-   *Cómo mejorarlo:* una tabla de rutas con expresiones regulares y el método, recorrida
-   en orden explícito.
-3. **`styles.css` tiene 1.800 líneas sin capas.** Hoy los conflictos de especificidad se
-   resuelven leyendo. *Cómo mejorarlo:* `@layer base, componentes, vistas, utilidades`.
-   Es CSS estándar, sin herramientas.
-4. **Dos fuentes para el tratamiento** (indicaciones y `hospital_treatments`). Decisión
-   consciente de hoy para no destruir el cálculo de días de antimicrobiano, pero no puede
-   quedar así: hay que decidir cuál manda.
-5. **El renderizado reconstruye la ficha entera ante cualquier cambio.** Ya causó un
-   defecto real. Está mitigado donde dolía; el patrón sigue.
-6. **No hay pruebas de rendimiento con volumen.** El piloto son 3 pacientes. Con 30
-   pacientes y 200 resultados cada uno, nadie ha medido.
-
----
-
-## 5. Seguridad
-
-Revisado el 11-09-2026 sobre el código completo, incluido lo agregado ese día.
-
-| Aspecto | Estado |
+| Fricción | Estado |
 | --- | --- |
-| Contraseñas | `scrypt` con sal por usuario; nunca en claro, nunca en registros |
-| Sesiones | Token aleatorio, **almacenado como digest**; cookie `HttpOnly`, `SameSite=Strict`, `Secure` cuando hay TLS |
-| CSRF | Token exigido en **toda** mutación, comparado con `compare_digest` |
-| Origen | Validado en cada mutación; se rechaza un origen remoto y el cuerpo se drena antes de responder |
-| Inyección SQL | **Cero** consultas con datos interpolados. Las tres consultas con `f-string` interpolan solo constantes validadas contra listas fijas |
-| XSS | **Cero** interpolaciones directas en `innerHTML`; todo pasa por `escapeHtml` |
-| Cabeceras | CSP `default-src 'self'` sin `unsafe-inline`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva |
-| Aislamiento por equipo | Toda consulta filtra por `team_id` y membresía activa. Probado en cada módulo, incluido el de indicaciones agregado hoy |
-| Auditoría | Cada cambio material, en la misma transacción. Incluye exportar un paciente |
-| Superficie externa | Ninguna: sin dependencias, sin telemetría, sin red saliente |
-
-### Riesgos que permanecen, con su mitigación
-
-1. **La base no está cifrada en reposo.** Cualquiera con acceso al archivo la lee.
-   *Mitigación actual:* solo datos ficticios. *Para datos reales:* cifrado de disco del
-   sistema operativo como requisito, no como opción.
-2. **El acceso local de piloto entra sin contraseña.** Es deliberado y está declarado en
-   pantalla. *Mitigación:* solo se activa con una variable de entorno explícita, y la
-   pantalla lo dice en todo momento.
-3. **Sin bloqueo por inactividad.** La sesión dura lo configurado sin pedir nada.
-4. **Sin límite de intentos de contraseña.** En una aplicación local el riesgo es bajo,
-   pero es una línea de código.
-5. **La exportación produce un archivo sin cifrar.** Queda declarado en pantalla.
+| Registrar un examen costaba 4,3 interacciones | **Cerrada.** El panel se ofrece primero: la etapa bajó de 13 a 7 interacciones |
+| El antibiótico vivía en dos sitios | **Cerrada.** La visita dice qué falta y la hoja ofrece registrar el curso con el fármaco ya escrito |
+| El ingreso clínico son 12 interacciones | Abierta, y es inherente: es el ingreso |
+| Las alergias exigen elegir estado antes de escribir | Abierta a propósito: distingue «no registrado» de «niega», y eso es correcto |
 
 ---
 
-## 6. Herramientas que convendría incorporar
+## 3. Las seis debilidades estructurales
 
-En orden de beneficio por esfuerzo, y todas compatibles con ADR-005 (sin dependencias en
-tiempo de ejecución: estas son de desarrollo).
+| Debilidad | Estado |
+| --- | --- |
+| 1. `app.js` con 3.800 líneas | **Cerrada.** 75 líneas que arrancan, y doce módulos por dominio. Sin compilación ni dependencias |
+| 2. `server.py` enrutaba por prefijo y sufijo | **Cerrada.** Comparación por forma completa; cero rutas por prefijo, con prueba de que un camino más profundo ya no entra donde no debe |
+| 3. `styles.css` sin capas | **Cerrada.** `base`, `componentes`, `vistas`, `adaptacion` |
+| 4. Dos fuentes para el tratamiento | **Cerrada como deuda visible:** siguen siendo dos registros, pero ya no hay que escribir dos veces y la visita dice exactamente qué falta |
+| 5. El renderizado reconstruye la ficha entera | **Mitigada.** Conserva desplazamiento y foco; las indicaciones ya no la reconstruyen |
+| 6. Sin pruebas de rendimiento con volumen | **Cerrada.** 6.000 resultados medidos, y cuatro pruebas con umbrales dentro de la suite |
 
-1. **`ruff`** — linter y formateador de Python. Encuentra importaciones muertas, variables
-   sin uso y errores reales antes de ejecutar. Un comando, sin configuración.
-2. **`playwright test`** como marco, en vez de los `.cjs` a mano. Ya usamos Playwright;
-   el marco da reintentos, informe HTML, capturas automáticas al fallar y ejecución en
-   paralelo. Los recorridos actuales se migran casi tal cual.
-3. **Comparación visual de capturas** (`toHaveScreenshot` de Playwright). Hoy comparo
-   mirando; eso no escala y depende de que yo mire. Con una referencia por pantalla, un
-   cambio visual no intencionado falla solo.
-4. **`coverage.py`** — saber qué ramas no prueba nadie. Con 178 pruebas conviene saber
-   dónde no llegan.
-5. **`bandit`** o `ruff` con las reglas de seguridad — revisión estática de seguridad en
-   cada cambio, no una vez al mes.
-6. **Un ejecutable**: `PyInstaller` para empaquetar, y `pywebview` si se quiere ventana
-   propia sin barra de navegador. Es el único punto donde entra una dependencia, y solo
-   de empaquetado.
-7. **GitHub Actions** cuando el repositorio tenga remoto: ejecutar todo esto en cada
-   commit en vez de recordarlo.
+### Lo que sigue siendo fuerte
+
+Cero dependencias en tiempo de ejecución. Un módulo por dominio con la misma forma.
+Versión optimista en todo lo que se corrige. Auditoría en la misma transacción que el
+cambio. Migraciones con reversa probada. Y pruebas que prueban decisiones, no
+implementación: la división del cliente en doce módulos no obligó a cambiar ni una.
 
 ---
 
-## 7. Lo que recomiendo hacer en la próxima sesión
+## 4. Seguridad
 
-1. Unificar antibiótico entre indicación y curso antimicrobiano (deuda de hoy).
-2. Ofrecer el panel de laboratorio antes que el examen individual (–70 % de interacciones
-   en la etapa más cara).
-3. Importar un paciente exportado, que cierra el traspaso.
-4. Dividir `app.js` en módulos ES.
-5. Empaquetar el ejecutable.
+Los cinco riesgos declarados en la primera edición:
 
-Después de eso, la aplicación está en forma beta: funcional y corrigiendo detalles.
+| Riesgo | Estado |
+| --- | --- |
+| 1. Base sin cifrar en reposo | Abierto y declarado. Solo datos ficticios. Para datos reales, cifrado de disco como requisito. El ejecutable deja la base a la vista, junto al .exe, para que sea evidente cuál es el archivo |
+| 2. Acceso local sin contraseña | Abierto y deliberado. Exige una variable de entorno explícita y la pantalla lo declara siempre |
+| 3. **Sin bloqueo por inactividad** | **Cerrado.** A los 30 minutos la sesión deja de resolver. No borra nada: el usuario vuelve a entrar y su trabajo sigue ahí |
+| 4. **Sin límite de intentos de contraseña** | **Cerrado.** Cinco intentos, bloqueo temporal, y el mensaje no revela si el correo existe |
+| 5. Exportación sin cifrar | Abierto y declarado en pantalla |
+
+Y lo que ya estaba bien sigue comprobado en cada ejecución, ahora por dos herramientas
+independientes: contraseñas con `scrypt`, sesiones como digest, CSRF en toda mutación,
+origen validado, cero SQL con datos interpolados, cero interpolación directa en
+`innerHTML`, CSP sin `unsafe-inline`, aislamiento por equipo probado módulo a módulo
+—incluidos los tres nuevos— y auditoría de cada cambio material.
+
+---
+
+## 5. Las herramientas, todas en uso
+
+| Herramienta | Qué hace hoy |
+| --- | --- |
+| `ruff` | Errores reales, orden, trampas conocidas y reglas de seguridad. Limpio |
+| `bandit` | Segunda revisión de seguridad con otro criterio. Limpio |
+| `coverage` | 77 % del dominio, con umbral de 70 % que ya se exige |
+| Comparación visual | Ocho pantallas con referencia. **Detectó dos roturas reales el mismo día** |
+| Integración continua | `.github/workflows/comprobaciones.yml`, lista para el día que haya remoto |
+| `PyInstaller` | `Ronda.exe` de 9 MB, sin Python instalado |
+| Marco de Playwright | **No adoptado, y es una decisión.** Los recorridos propios ya dan lo que hacía falta —reintentos no, pero sí capturas, medición de interacciones y comparación visual— y migrarlos cambiaría cinco guiones que funcionan por una dependencia más. Se revisará si los recorridos crecen |
+
+Todo esto se ejecuta con `PROBAR_RONDA.cmd`, que pasó de cinco pasos a siete.
+
+---
+
+## 6. Estado por plataforma
+
+### Computador
+
+**Listo:** todo lo anterior, más indicaciones, algoritmos, cálculos pareados, traspaso
+completo —exportar **e importar**—, configuración con subpáginas, y el ejecutable.
+
+**Falta:** H5 —la instantánea del SOAP no refleja una suspensión de tratamiento
+consultada—, y decidir si el tratamiento estructurado y las indicaciones se funden en uno.
+
+### Teléfono
+
+**Cerrado hoy:** la barra inferior volvió a responder con la ficha abierta —era el fallo
+más molesto— y las pestañas del paciente dejaron de ocupar un cuarto de la pantalla.
+
+**Falta:** gestos —deslizar para cerrar la ficha sería lo natural— y modo sin conexión
+real: el service worker guarda la aplicación, no los datos.
+
+---
+
+## 7. Lo que recomiendo hacer ahora
+
+Los cinco puntos de la primera edición están hechos. Lo que queda, en orden:
+
+1. **Probar el piloto cuatro días con casos ficticios.** Es el único hallazgo que ya no
+   puede venir de una herramienta: cuánto se tarda de verdad, qué se olvida, qué estorba.
+2. **Decidir el tratamiento**: si las indicaciones absorben el registro estructurado o
+   siguen separados con el puente actual. Es una decisión de producto, no técnica.
+3. **H5**, que es el último contrato clínico abierto.
+4. **Gestos en teléfono** y modo sin conexión real, si el piloto muestra que se usa en la
+   sala y no solo en el computador.
+5. **Subir el umbral de cobertura** del 70 % actual conforme suba el 77 % real.
+
+Después de eso, y con el piloto corrido, la aplicación está en forma beta: funcional y
+corrigiendo detalles.

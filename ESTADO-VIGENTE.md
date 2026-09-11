@@ -24,20 +24,27 @@ py -3.12 -m unittest discover -s tests -q
 py -3.12 scripts/browser_checks.py
 py -3.12 scripts/browser_checks.py --local-access
 py -3.12 scripts/print_preview.py
+py -3.12 scripts/visual_regression.py
+py -3.12 scripts/check_quality.py
 ```
 
 Resultado de la última ejecución completa en Windows con Edge real, 11-09-2026:
 
 | Compuerta | Resultado |
 | --- | --- |
-| Pruebas internas | 178 aprobadas, 0 fallidas |
+| Pruebas internas | **200 aprobadas, 0 fallidas** |
 | Recorrido de navegador | 66 pasos aprobados (33 en 1440×1000, 33 en 390×844) |
 | Acceso directo local | 2 recorridos aprobados |
-| Recorrido clínico completo | 10 etapas, 60 interacciones, sin errores de consola |
+| Recorrido clínico completo | 10 etapas, **54 interacciones**, sin errores de consola |
 | Hoja impresa | estilo aplicado y A4 verificados en navegador real |
 | Revisión de diseño | 16 capturas en 1440 y 390 (`scripts/design_review.py`) |
+| Comparación visual | 8 pantallas sin diferencias (`scripts/visual_regression.py`) |
 | Contrastes | 18 pares aprobados |
-| Entorno (`scripts/check.py`) | 26 migraciones, integridad SQLite `ok` |
+| Revisión estática (`ruff`) y seguridad (`bandit`) | limpias |
+| Cobertura del dominio (`coverage`) | 77 %, umbral exigido 70 % |
+| Rendimiento con 30 pacientes y 6.000 resultados | censo 1,2 ms · visita 6,9 ms · imprimir censo 132 ms |
+| Entorno (`scripts/check.py`) | **27 migraciones**, integridad SQLite `ok` |
+| Ejecutable | `Ronda.exe`, 9 MB, ejecutado y comprobado |
 
 El entorno de pruebas requiere Python 3.12, Node 20+ y Edge. Node se instala con
 `winget install OpenJS.NodeJS.LTS`; `PROBAR_RONDA.cmd` instala la dependencia de
@@ -57,7 +64,10 @@ con unidades y curvas; SOAP trazable con protección de la edición humana; trat
 hospitalario con categorías, conciliación, suspensiones y condicionales; perioperatorio
 longitudinal; modo visita; continuidad y traspaso interno; impresión de contingencia;
 biblioteca de evidencia desacoplada; recuperación local de contraseña y acceso directo
-optativo del piloto local.
+optativo del piloto local. Desde el 11-09: hoja de indicaciones de catorce secciones,
+cálculos pareados de líquidos, algoritmos diagnósticos y terapéuticos como material de
+consulta, traspaso exportar e importar entre equipos, y `Ronda.exe` para un computador sin
+Python instalado.
 
 ---
 
@@ -101,7 +111,7 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 | F · Modo visita concreto | **Cerrado** | El contenido y el orden clínico ya existían y están probados. Lo que faltaba era la lectura: los bloques altos fluyen en dos columnas y procedimientos comparte fila con plan y pendientes. La vista pasó de 2.426 a 1.895 px sin reordenar nada. |
 | G · Estilo visual | **Cerrado** 11-09 | Cuatro secciones llevadas contra su mesa del lienzo, cada una con captura comparada en 1440 y 390: fundamentos (un solo tema claro, escala tipográfica, foco de 2 px), censo (tarjeta de cuatro datos, control segmentado, barra lateral blanca), modo visita (hoja con versalitas y líneas, no rejilla de cajas) y laboratorio (curva plegada, unidad que dejó de cortarse). Ver sección 5 ter. |
 | H · Hoja impresa | **Cerrado** 11-09 | Diseño A4 propio en `public/print.css`: cabecera con la marca, banda de alergias, seis secciones, laboratorio en tabla por grupo clínico y fechas legibles. Encabezado y pie se repiten en cada página con el alias. |
-| Traspaso exportar/importar | Pendiente | Paquete `.wardos-handoff.json` validado, con vista previa y transaccional. |
+| Traspaso exportar/importar | **Cerrado** 11-09 | Exportar un episodio completo a `.wardos-handoff.json` e importarlo en otro equipo. Tres reglas: nunca sobrescribe ni fusiona —siempre crea un episodio nuevo—; declara qué trajo y qué no (`NOT_IMPORTED`); rechaza todo archivo que no declare «Solo pacientes ficticios». El dueño de cada pendiente no viaja: pasa al usuario que importa. |
 
 ---
 
@@ -109,17 +119,27 @@ Del relevo del 9 de septiembre, sección 8. El bloque A está cerrado.
 
 **El teléfono queda fuera del cierre del piloto.** Decisión de Jorge, 10-09-2026: primero se
 completa al 100 % la aplicación para computador. La ficha móvil, la navegación móvil y los
-27 pasos de navegador a 390×844 se mantienen funcionando y no deben degradarse, pero la
+33 pasos de navegador a 390×844 se mantienen funcionando y no deben degradarse, pero la
 prueba en un teléfono físico —que exige una decisión de alojamiento HTTPS según ADR-005—
 se aborda como fase propia posterior.
+
+Corregido el 11-09-2026, porque era un fallo y no una mejora: con la ficha abierta la barra
+inferior no respondía —la ficha era modal y se quedaba con todos los toques—, y las
+pestañas del paciente ocupaban un cuarto de la pantalla. Sigue faltando en teléfono: gestos
+—deslizar para cerrar la ficha— y modo sin conexión real; hoy el service worker guarda la
+aplicación, no los datos.
 
 ---
 
 ## 5 bis. Perfiles de captura de líquidos — fuentes y alcance
 
 Implementados en `migrations/024_fluid_capture_profiles.sql` como **listas de campos para
-transcribir un informe que ya llegó**. Ronda no sugiere puncionar, no dice qué pedir, no
-calcula criterios de Light ni el gradiente suero-ascitis, y no interpreta ningún valor.
+transcribir un informe que ya llegó**. Ronda no sugiere puncionar y no dice qué pedir.
+Desde el 11-09-2026 **sí calcula** las razones pareadas —proteínas y LDH líquido/suero,
+gradiente de albúmina, glucosa LCR/sangre— y cita junto a cada una el umbral de su guía.
+Calcular no es interpretar: Ronda no declara exudado, trasudado ni hipertensión portal, y
+se niega a calcular si las dos muestras no comparten unidad o si la sangre pareada no está
+dentro de las 24 horas.
 
 Cada perfil incluye el examen de sangre que se toma junto a la punción, marcado en la
 pantalla con la etiqueta «en sangre»: proteínas y LDH séricas en el pleural, albúmina
@@ -138,9 +158,9 @@ habitual en Chile y pueden no coincidir con el laboratorio de referencia; el cat
 define rangos. **Datos faltantes:** ninguna fuente aquí fija qué pedir en un paciente
 concreto. **La decisión clínica es del médico tratante.**
 
-Qué queda por decidir, y es tuyo: si el perfil pleural debe ofrecer también el gradiente
-albúmina suero-líquido; si Ronda debe mostrar la razón LCR/sangre ya calculada o dejar los
-dos números uno al lado del otro, como está hoy.
+Decidido por Jorge el 11-09-2026: el perfil pleural ofrece también la albúmina pareada, de
+modo que el gradiente suero-líquido queda disponible cuando la razón de proteínas cae cerca
+del umbral.
 
 ---
 
@@ -182,7 +202,7 @@ a abrir la sección para verlo.
   subpáginas, incluido Perfil. «Mi censo» es «Mi sala».
 - **Algoritmos diagnósticos y terapéuticos**: estructura y dos referencias quirúrgicas de
   ejemplo. Material de consulta que nunca toca la ficha.
-- **Traspaso**: exportar un paciente completo a un archivo JSON, auditado.
+- **Traspaso**: exportar un paciente completo a un archivo JSON e importarlo, auditado.
 - **Procedimientos**: la tarjeta se lee en una línea; la coordinación previa queda plegada
   y se sigue como pendientes.
 - **Ruido retirado**: versión del episodio al abrir la ficha, filtros del censo, vista
@@ -195,15 +215,45 @@ herramientas recomendadas.
 
 ---
 
+## 5 quinquies. La ronda de correcciones — qué cambió de forma gruesa
+
+El informe de validación enumeró defectos, debilidades y riesgos; después se corrigieron.
+Estos seis cambios **tocan mucho archivo** y merecen quedar escritos:
+
+1. **`public/app.js` pasó de 3.800 líneas a 75.** Ahora solo arranca; el contenido vive en
+   doce módulos de `public/modules/` —nucleo, etiquetas, sesion, censo, paciente,
+   indicaciones, laboratorio, gestion, composicion, perioperatorio, visita, vistas—
+   cargados como módulos ES nativos. Sin empaquetador y sin dependencias: ADR-005 intacto.
+   Ninguna prueba tuvo que cambiar, que es la señal de que probaban decisiones.
+2. **56 `assert` reemplazados por `ensure_present`** en siete módulos de dominio. `python -O`
+   los descarta: en esa configuración un valor nulo seguía viaje y fallaba lejos de su
+   causa. Ahora falla en el sitio y dice qué faltaba.
+3. **Las 78 ramas de enrutado de `server.py` se rehicieron por forma** (`_route_params`).
+   Cero rutas por prefijo o sufijo, y una prueba que demuestra que un camino más profundo
+   ya no entra donde no debe.
+4. **`styles.css` quedó envuelto en capas de cascada** `base, componentes, vistas,
+   adaptacion`. El primer intento rompió la aplicación entera por un BOM dentro de la
+   primera capa; lo detectó la comparación visual recién escrita, y hay prueba que lo impide.
+5. **`ruff` reordenó los imports de todo el proyecto** en un commit propio.
+6. **La ficha del teléfono dejó de ser modal**, para que la barra inferior vuelva a
+   responder con la ficha abierta.
+
+Además, sin tocar tantos archivos: bloqueo por inactividad a los 30 minutos, límite de
+cinco intentos de contraseña, `Ronda.exe` con PyInstaller, y siete herramientas nuevas
+enganchadas a `PROBAR_RONDA.cmd`.
+
+---
+
 ## 6. Preguntas abiertas que no se cierran por implementación
 
 - Si «Nombre de tratante» debe además reemplazar la responsabilidad de seguimiento en el modelo, o basta con que sea el único campo visible mientras la responsabilidad queda para la colaboración futura. Hoy se implementó lo segundo: un texto escrito por el profesional, sin tocar el historial de traspasos.
 - Alcance del archivo de traspaso: un episodio, varios o el censo completo.
 - Política de conflicto al importar una copia lógica de un episodio existente.
 - Semántica clínica de reactivar frente a finalizar un tratamiento suspendido.
-- Si Ronda debe mostrar calculados los criterios de Light, el gradiente suero-ascitis y la
-  razón LCR/sangre, o dejar los valores pareados uno al lado del otro como hoy. Calcular
-  no es interpretar, pero un número compuesto por el sistema cambia qué se lee primero.
+- ~~Si Ronda debe mostrar calculados los criterios de Light, el gradiente suero-ascitis y la
+  razón LCR/sangre.~~ **Cerrada por Jorge el 11-09-2026: sí, que los calcule.** Ronda
+  muestra la razón con sus dos orígenes, sus fechas y el umbral citado de la guía; no
+  concluye si es exudado ni si hay hipertensión portal. Eso lo lee el médico.
 - Campos perioperatorios visibles según contexto clínico.
 - Alojamiento, colaboración real, acceso externo y cualquier uso con datos reales.
 
@@ -215,6 +265,10 @@ herramientas recomendadas.
 `pyw -3.12 application\ronda-pilot\scripts\app.pyw`: sin consola, servidor dentro del mismo
 proceso y ventana propia de Edge en modo aplicación. Cerrar la ventana detiene Ronda.
 `ABRIR_COMO_APP.cmd` hace exactamente lo mismo desde la carpeta.
+
+**Para un computador sin Python**, `CREAR_EJECUTABLE.cmd` empaqueta `Ronda.exe` (9 MB) en
+`dist`. Ese ejecutable guarda sus datos en `dist\datos\wardos.sqlite3`, **junto al `.exe` y
+no dentro de él**: la carpeta se puede copiar entera y los datos viajan con ella.
 
 Todo vive en `C:\Users\jorge\Desktop\Ronda`, que es a la vez **la bóveda de Obsidian y el
 repositorio git**. Obsidian muestra las notas `.md`; el código son archivos normales en
@@ -231,7 +285,13 @@ Lo que protege hoy:
 - El servidor **solo escucha en 127.0.0.1** y rechaza cualquier `Host` que no sea de
   loopback, lo que cierra el ataque de reenlace de DNS desde una página web abierta.
 - Contraseñas con **scrypt**; al iniciar sesión con un correo inexistente igual se verifica
-  un hash señuelo, para no delatar qué cuentas existen. Cinco intentos por cinco minutos.
+  un hash señuelo, para no delatar qué cuentas existen. **Cinco intentos fallidos bloquean
+  el acceso 15 minutos**, y el mensaje no revela si el correo existe.
+- **Bloqueo por inactividad a los 30 minutos**: la sesión deja de resolver. No borra nada;
+  el usuario vuelve a entrar y su trabajo sigue donde estaba.
+- Dos revisores estáticos independientes en cada ejecución: **`ruff`** (incluidas sus reglas
+  de seguridad) y **`bandit`**, ambos limpios. Los nombres de tabla que llegan desde una
+  ruta se comparan contra una lista blanca.
 - Cookie de sesión `HttpOnly` y `SameSite=Strict`, **token CSRF** en cabecera comparado en
   tiempo constante, y validación de `Origin` en toda mutación.
 - `Content-Security-Policy` sin `unsafe-inline`: ni scripts ni estilos incrustados. Esto es
@@ -257,6 +317,11 @@ Riesgos asumidos, con nombre:
    perdido. **`RESPALDAR_RONDA.cmd`** deja una copia verificada de la base en
    `application/backups` y comprueba que se puede restaurar; queda por hacer lo único que
    la convierte en respaldo, que es sacarla de este disco.
+4. **El archivo de traspaso viaja sin cifrar.** `.wardos-handoff.json` es texto legible.
+   La pantalla lo declara antes de exportar y el archivo exige llevar escrito «Solo
+   pacientes ficticios» para poder importarse, pero nada impide copiarlo a otro disco.
+5. **El ejecutable deja la base a la vista**, en `datos\wardos.sqlite3` junto al `.exe`.
+   Es a propósito: quien lo use tiene que saber cuál es el archivo con los datos.
 
 ---
 
