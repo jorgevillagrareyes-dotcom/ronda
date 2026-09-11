@@ -29,6 +29,7 @@ from wardos.bootstrap import bootstrap_individual_pilot  # noqa: E402
 from wardos.clinical import confirm_encounter, create_encounter, create_lab_result, save_encounter_draft  # noqa: E402
 from wardos.composition import create_antimicrobial_course, create_hospital_treatment, create_imaging_record  # noqa: E402
 from wardos.config import AppConfig  # noqa: E402
+from wardos.indications import save_indication_entry  # noqa: E402
 from wardos.management import create_objective, create_plan_entry, create_problem, create_task, transition_objective, transition_problem, transition_task  # noqa: E402
 from wardos.perioperative import create_perioperative_record  # noqa: E402
 from wardos.repository import create_episode, transition_episode, update_episode  # noqa: E402
@@ -86,7 +87,20 @@ def seed_case(database, principal: SessionPrincipal) -> str:
         episode = update_episode(connection, principal, episode["id"], {
             "expectedVersion": episode["version"],
             "allergiesWithReactions": "Penicilina: exantema generalizado documentado en 2019.",
-            "admissionContext": "Traslado desde urgencias tras 12 h de dolor e ictericia.",
+            "presentIllnessHistory": "Dolor en hipocondrio derecho de 12 h, ictericia progresiva y fiebre.",
+            "medicalHistory": "Diabetes mellitus tipo 2, hipertensión arterial.",
+            "surgicalHistory": "Herniorrafia inguinal derecha ficticia en 2014.",
+            "regularMedications": "Metformina 850 mg cada 12 h. Losartán 50 mg cada 24 h.",
+            "baselineFunction": "Independiente para actividades de la vida diaria.",
+            "attendingName": "Dra. Tratante Ficticia",
+            "admissionTemperatureC": 38.4,
+            "admissionHeartRateBpm": 104,
+            "admissionSystolicBp": 118,
+            "admissionDiastolicBp": 70,
+            "admissionRespiratoryRate": 20,
+            "admissionOxygenSaturationPct": 95.0,
+            "admissionOxygenSupport": "Ambiental",
+            "admissionPhysicalExam": "Ictericia de escleras. Abdomen sensible en hipocondrio derecho, Murphy positivo.",
         }, "prv-allergy")
         problem = create_problem(connection, principal, episode["id"], {
             "title": "Colangitis aguda ficticia", "problemType": "PRIMARY",
@@ -178,6 +192,19 @@ def seed_case(database, principal: SessionPrincipal) -> str:
         confirm_encounter(connection, principal, encounter["id"], {
             "expectedVersion": encounter["version"],
         }, "prv-encounter-confirm")
+        for section, text in (
+            ("REST", "Reposo relativo, levantar asistido"),
+            ("DIET", "Régimen líquido fraccionado"),
+            ("FLUIDS", "Suero fisiológico 1.000 mL cada 12 h"),
+            ("ANTIBIOTICS", "Piperacilina/tazobactam 4,5 g EV cada 8 h · día 4"),
+            ("ANALGESIA", "Paracetamol 1 g EV cada 8 h. Rescate con metamizol."),
+            ("THROMBOPROPHYLAXIS", "Enoxaparina 40 mg subcutánea cada 24 h"),
+            ("MONITORING", "Signos vitales cada 6 h. Avisar fiebre sobre 38,5 °C."),
+            ("OTHER", "Preparar pabellón para CPRE. Ayuno desde medianoche."),
+        ):
+            save_indication_entry(connection, principal, episode["id"], {
+                "sectionCode": section, "text": text,
+            }, f"prv-ind-{section}")
         for analyte_id, value, unit in LABORATORY:
             create_lab_result(connection, principal, episode["id"], {
                 "analyteId": analyte_id, "valueNumeric": value, "unit": unit,

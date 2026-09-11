@@ -229,7 +229,8 @@ async function run() {
           const recordId = await page.locator('.perioperative-form').getAttribute('data-perioperative-update');
           await submit('.perioperative-form', `/perioperative/${recordId}`);
           const card = page.locator('.perioperative-card').first();
-          await expect(card.locator('.perioperative-core-grid').first()).toContainText('Colecistectomía sintética');
+          // El procedimiento realizado encabeza la tarjeta en una línea, no en una rejilla.
+          await expect(card.locator('header')).toContainText('Colecistectomía sintética');
           await expect(card.locator('.procedure-narrative')).toContainText('Hallazgo operatorio ficticio registrado por el profesional.');
           // La preparación preoperatoria se conserva, pero cerrada por omisión.
           await expect(card.locator('.procedure-secondary')).not.toHaveAttribute('open', '');

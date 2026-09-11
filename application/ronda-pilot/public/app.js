@@ -1532,20 +1532,27 @@ function renderMedicationReconciliationCard(item, treatments) {
 
 function renderPerioperativeWorkspace(episode, perioperative) {
   const items = perioperative?.items || [];
+  // Un procedimiento se lee en una línea: qué se hizo, cuándo y en qué día posoperatorio.
+  // Los hallazgos y los eventos van debajo porque son texto clínico. Todo lo demás
+  // —indicación, sitio, fecha programada, destino, bloqueos, próximo hito— es coordinación
+  // previa, y la coordinación son pendientes: tienen responsable y fecha, y el centro de
+  // pendientes ya sabe mostrarlos. Aquí quedan plegados, no borrados.
   const cards = items.map((item) => `<article class="perioperative-card" data-status="${escapeHtml(item.status)}">
-    <header><div><strong>${escapeHtml(item.actual_procedure || item.planned_procedure)}</strong><span>v${item.version} · ${escapeHtml(perioperativeStatusLabels[item.status] || item.status)}</span></div><span class="status-badge">${escapeHtml(perioperativeUrgencyLabels[item.urgency] || item.urgency)}</span></header>
-    <div class="perioperative-core-grid">
-      <div><span>Procedimiento realizado</span><strong>${presentOrMissing(item.actual_procedure)}</strong></div>
-      <div><span>Fecha de la operación</span><strong>${item.performed_at ? escapeHtml(formatDateTime(item.performed_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
-      <div><span>Día posoperatorio</span><strong>${item.postoperative_day == null ? '<span class="missing">No aplica aún</span>' : escapeHtml(`Día ${item.postoperative_day}`)}</strong></div>
-      <div><span>Procedimiento planificado</span><strong>${presentOrMissing(item.planned_procedure)}</strong></div>
-    </div>
+    <header>
+      <div>
+        <strong>${escapeHtml(item.actual_procedure || item.planned_procedure)}</strong>
+        <span>${escapeHtml(perioperativeStatusLabels[item.status] || item.status)} · ${item.performed_at ? escapeHtml(formatDateTime(item.performed_at)) : "fecha sin registrar"}${item.postoperative_day == null ? "" : ` · día ${escapeHtml(item.postoperative_day)} posoperatorio`}</span>
+      </div>
+      <span class="status-badge">${escapeHtml(perioperativeUrgencyLabels[item.urgency] || item.urgency)}</span>
+    </header>
     <div class="procedure-narrative">
       <div><span>Hallazgos operatorios</span><p>${presentOrMissing(item.operative_findings)}</p></div>
       <div><span>Eventos o complicaciones informadas</span><p>${presentOrMissing(item.intraoperative_events)}</p></div>
     </div>
-    <details class="procedure-secondary"><summary>Coordinación y preparación de este procedimiento</summary>
+    <details class="procedure-secondary"><summary>Coordinación previa</summary>
+      <p class="form-help">Lo que hay que conseguir antes de operar se sigue como pendiente, con responsable y fecha. Esto es solo el registro de lo acordado.</p>
       <div class="perioperative-core-grid">
+        <div><span>Procedimiento planificado</span><strong>${presentOrMissing(item.planned_procedure)}</strong></div>
         <div><span>Indicación</span><strong>${presentOrMissing(item.indication)}</strong></div>
         <div><span>Sitio o lateralidad</span><strong>${presentOrMissing(item.surgical_site)}</strong></div>
         <div><span>Fecha programada</span><strong>${item.scheduled_at ? escapeHtml(formatDateTime(item.scheduled_at)) : '<span class="missing">Sin registrar</span>'}</strong></div>
@@ -1596,9 +1603,11 @@ function renderPerioperativeWorkspace(episode, perioperative) {
       </form><div data-perioperative-history-output="${escapeHtml(item.id)}" hidden></div>
     </details>
   </article>`).join("");
-  return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><p class="eyebrow">Cirugías y procedimientos de esta hospitalización</p><h3>Procedimientos</h3></div><span class="metric-pill">${items.length} ${items.length === 1 ? "procedimiento" : "procedimientos"}</span></div>
+  return `<section class="workspace-panel perioperative-workspace"><div class="panel-heading"><div><h3>Procedimientos</h3></div><span class="metric-pill">${cuenta(items.length, "procedimiento", "procedimientos")}</span></div>
     <p class="composition-contract"><strong>Herramienta de gestión:</strong> No reemplaza consentimiento, evaluación anestésica, lista institucional ni registro operatorio. Los estados “informados” describen lo escrito por el profesional y no autorizan una cirugía.</p>
-    <details class="perioperative-create"><summary>Registrar una cirugía o procedimiento</summary><form id="perioperative-create-form" class="compact-form"><label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" required /></label><label class="field field--wide"><span>Indicación</span><textarea name="indication" rows="2" maxlength="4000"></textarea></label><label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions("NOT_RECORDED")}</select></label><label class="field"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" /></label><label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" /></label><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Crear proceso perioperatorio</button></form></details>
+    <!-- Crear pide lo mínimo para que exista la línea: qué se planificó y con qué urgencia.
+         Lo demás se agrega después, cuando se sabe. -->
+    <details class="perioperative-create"><summary>Registrar una cirugía o procedimiento</summary><form id="perioperative-create-form" class="compact-form"><label class="field field--wide"><span>Procedimiento planificado</span><input name="plannedProcedure" minlength="1" maxlength="500" required /></label><label class="field"><span>Urgencia</span><select name="urgency">${perioperativeUrgencyOptions("NOT_RECORDED")}</select></label><label class="field"><span>Fecha y hora programada</span><input name="scheduledAt" type="datetime-local" /></label><details class="advanced-options"><summary>Indicación y sitio</summary><div class="form-grid"><label class="field field--wide"><span>Indicación</span><textarea name="indication" rows="2" maxlength="4000"></textarea></label><label class="field field--wide"><span>Sitio o lateralidad</span><input name="surgicalSite" maxlength="500" /></label></div></details><p class="form-error" role="alert" hidden></p><button class="button button--secondary" type="submit">Registrar procedimiento</button></form></details>
     <div class="perioperative-list">${cards || '<p class="missing">No hay procedimientos registrados para esta hospitalización.</p>'}</div>
   </section>`;
 }

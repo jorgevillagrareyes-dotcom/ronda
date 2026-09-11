@@ -294,6 +294,66 @@ def _lab_table(items: list[Any]) -> str:
     )
 
 
+# Detalle del ingreso en el papel. Solo lo escrito: un ingreso a medio llenar imprime lo
+# que tiene, no veinte filas diciendo «Sin registrar». Las alergias no se repiten aquí
+# porque encabezan la hoja en su propia banda.
+ADMISSION_PRINT_FIELDS: tuple[tuple[str, str], ...] = (
+    ("presentIllnessHistory", "Enfermedad actual"),
+    ("prehospitalManagement", "Manejo previo al ingreso"),
+    ("medicalHistory", "Antecedentes médicos"),
+    ("surgicalHistory", "Antecedentes quirúrgicos"),
+    ("regularMedications", "Medicamentos habituales"),
+    ("antithromboticTherapy", "Terapia antitrombótica"),
+    ("antithromboticLastDoseAt", "Última dosis antitrombótica"),
+    ("tobaccoHistory", "Tabaco"),
+    ("alcoholHistory", "Alcohol"),
+    ("substanceUseHistory", "Otras sustancias"),
+    ("gyneObHistory", "Gineco-obstétricos"),
+    ("lastMenstrualPeriod", "Última menstruación"),
+    ("familyHistory", "Antecedentes familiares"),
+    ("relevantImmunizations", "Inmunizaciones"),
+    ("livingSituation", "Situación habitacional"),
+    ("baselineFunction", "Funcionalidad basal"),
+    ("supportNetwork", "Red de apoyo"),
+    ("admissionPhysicalExam", "Examen físico de ingreso"),
+    ("admissionHemodynamicStatus", "Estado hemodinámico"),
+    ("admissionRespiratoryStatus", "Estado respiratorio"),
+    ("admissionNeurologicStatus", "Estado neurológico"),
+    ("attendingName", "Tratante"),
+)
+ADMISSION_PRINT_VITALS: tuple[tuple[str, str, str], ...] = (
+    ("admissionTemperatureC", "T°", " °C"),
+    ("admissionHeartRateBpm", "FC", " lpm"),
+    ("admissionSystolicBp", "PAS", " mmHg"),
+    ("admissionDiastolicBp", "PAD", " mmHg"),
+    ("admissionRespiratoryRate", "FR", " rpm"),
+    ("admissionOxygenSaturationPct", "SatO₂", " %"),
+)
+
+
+def _admission_detail(profile: dict[str, Any]) -> str:
+    filas = []
+    vitales = " · ".join(
+        f"{label} {profile[key]}{unit}"
+        for key, label, unit in ADMISSION_PRINT_VITALS
+        if profile.get(key) not in (None, "")
+    )
+    soporte = str(profile.get("admissionOxygenSupport") or "").strip()
+    if vitales or soporte:
+        detalle = " · ".join(part for part in (vitales, soporte) if part)
+        filas.append(f"<tr><th>Signos vitales de ingreso</th><td>{escape(detalle)}</td></tr>")
+    for key, label in ADMISSION_PRINT_FIELDS:
+        value = str(profile.get(key) or "").strip()
+        if not value:
+            continue
+        if key == "antithromboticLastDoseAt" or key == "lastMenstrualPeriod":
+            value = _fecha(value, con_hora=key == "antithromboticLastDoseAt")
+        filas.append(f"<tr><th>{escape(label)}</th><td>{escape(value)}</td></tr>")
+    if not filas:
+        return '<p class="missing">Detalle del ingreso: Sin registrar</p>'
+    return f'<table class="admission">{"".join(filas)}</table>'
+
+
 def _indication_list(entries: list[Any]) -> str:
     """Las indicaciones del día, en su orden fijo. Lo no escrito no se imprime."""
     if not entries:
@@ -447,7 +507,7 @@ def render_round_sheet(
           <div class="blocks">
             <section><h2>1 · Identificación y tiempo</h2><h3>Antimicrobianos</h3>{_list(courses, lambda item: f"{escape(item['agentName'])}: día {escape(str(item['dayCount']))}", 'Días de antimicrobiano: Sin registrar')}</section>
             <section><h2>2 · Contexto clínico</h2><h3>Problemas de hospitalización</h3>{_list(two['hospitalizationProblems'], lambda item: escape(item['title']))}<h3>Patologías de base</h3>{_list(two['basePathologies'], lambda item: escape(item['title']))}</section>
-            <section class="span"><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p>{_list(three['encounters'], lambda item: f"<span class=\"date\">{escape(_fecha(item['periodStart']))}</span> {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
+            <section class="span"><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p><h3>Detalle del ingreso</h3>{_admission_detail(episode.get('admission_profile') or {})}<h3>Evolución</h3>{_list(three['encounters'], lambda item: f"<span class=\"date\">{escape(_fecha(item['periodStart']))}</span> {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
             <section class="span"><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_lab_table(four['laboratory'])}{_fluid_calculation_list(four.get('fluidCalculations') or [])}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"<strong>{escape(item['study_type'])}</strong>: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
             <section class="span"><h2>5 · Indicaciones, tratamiento y procedimientos</h2><h3>Indicaciones del día</h3>{_indication_list(indications)}<h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
             <section class="span"><h2>6 · Acción</h2><h3>Plan escrito por el profesional</h3><div class="human-plan">{_list(five['humanPlans'], _plan_line, 'Plan profesional: Sin registrar')}</div><h3>Pendientes</h3>{_task_list(five['openTasks'])}<h3>Objetivos</h3>{_list(five['activeObjectives'], lambda item: escape(item['formulation']), 'Objetivos: Sin registrar')}<div class="suggestions"><strong>Sugerencias Ronda</strong> · Biblioteca desactivada; no mezcladas con el plan humano.</div></section>

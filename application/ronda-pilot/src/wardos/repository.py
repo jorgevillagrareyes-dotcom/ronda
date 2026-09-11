@@ -39,7 +39,7 @@ INTAKE_FIELDS = (
     ("care_pathway", "Tipo de ingreso"),
     ("admission_date", "Fecha de ingreso"),
     ("reason_for_admission", "Causa de hospitalización"),
-    ("location", "Ubicación ficticia"),
+    ("location", "Ubicación"),
     ("present_illness_history", "Historia de la enfermedad actual"),
     ("remote_history", "Antecedentes remotos"),
     ("allergies_with_reactions", "Alergias y reacciones"),

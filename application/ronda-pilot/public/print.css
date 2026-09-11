@@ -157,7 +157,21 @@ table.lab tbody:first-of-type tr.group th { padding-top: 3pt; }
 table.lab .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 table.lab .unit, table.lab .date { white-space: nowrap; }
 
-/* Indicaciones: etiqueta y texto, en el orden fijo con que se dictan. */
+/* Detalle del ingreso e indicaciones comparten forma: etiqueta a la izquierda, texto a la
+   derecha, una línea fina entre filas. */
+table.admission { width: 100%; margin-top: 3pt; border-collapse: collapse; }
+table.admission th {
+  width: 34mm;
+  padding: 2.5pt 6pt 2.5pt 0;
+  border-bottom: .5pt solid #e9eef3;
+  color: #56657a;
+  font-size: 8pt;
+  font-weight: 600;
+  text-align: left;
+  vertical-align: baseline;
+}
+table.admission td { padding: 2.5pt 0; border-bottom: .5pt solid #e9eef3; vertical-align: baseline; }
+
 table.indications { width: 100%; margin-top: 3pt; border-collapse: collapse; }
 table.indications th {
   width: 34mm;

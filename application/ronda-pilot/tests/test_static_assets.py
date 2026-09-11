@@ -680,16 +680,16 @@ class StaticAssetTests(unittest.TestCase):
             "<h3>Procedimientos</h3>",
             '["perioperative", "Procedimientos", "button--secondary"]',
             'root, "perioperative", "Procedimientos"',
-            # La captura exigida por el bloque E encabeza tanto la tarjeta como el formulario.
-            "<span>Procedimiento realizado</span>",
-            "<span>Fecha de la operación</span>",
+            # La tarjeta se lee en una línea —qué se hizo, cuándo, qué día posoperatorio—
+            # y debajo el texto clínico. El formulario conserva la captura completa.
+            "día ${escapeHtml(item.postoperative_day)} posoperatorio",
             "<span>Hallazgos operatorios</span>",
             "<span>Eventos o complicaciones informadas</span>",
             "1 · Procedimiento y hallazgos",
             # La preparación preoperatoria se conserva, pero como divulgación secundaria.
             "3 · Preparación preoperatoria",
             "Divulgación secundaria",
-            "Coordinación y preparación de este procedimiento",
+            "Coordinación previa",
         ):
             self.assertIn(marker, self.javascript)
         for marker in (".procedure-narrative", ".procedure-secondary"):
