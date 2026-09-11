@@ -101,13 +101,13 @@
 
     <div id="app-shell" class="app-shell" hidden>
       <aside class="sidebar">
-        <div class="brand-lockup brand-lockup--light sidebar__brand">
+        <div class="brand-lockup sidebar__brand">
           <span class="brand-mark"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false"><path d="M32 8a24 24 0 1 1-17 7" stroke="currentColor" stroke-width="8" stroke-linecap="round"></path><circle cx="32" cy="8" r="6.5" fill="currentColor"></circle></svg></span>
           <span>Ronda</span>
         </div>
         <nav class="sidebar-nav" aria-label="Navegación principal">
           <button class="nav-item is-active" data-view="census" type="button">
-            <span class="nav-icon" aria-hidden="true">▦</span><span>Mi censo</span>
+            <span class="nav-icon" aria-hidden="true">▦</span><span>Mi sala</span>
           </button>
           <button class="nav-item" data-view="tasks" type="button">
             <span class="nav-icon" aria-hidden="true">☑</span><span>Pendientes</span>
@@ -145,7 +145,6 @@
               <button type="submit" aria-label="Buscar">Ir</button>
             </form>
             <button id="global-task-alerts" class="global-alerts" data-view="tasks" type="button" hidden></button>
-            <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Activar alto contraste oscuro" title="Alto contraste oscuro">◐</button>
             <span id="user-name" class="user-chip"></span>
             <button id="new-patient-top" class="button button--primary" type="button">
               <span aria-hidden="true">＋</span> Nuevo paciente
@@ -157,72 +156,39 @@
           <section id="census-view" class="view">
             <div class="page-heading">
               <div>
-                <p class="eyebrow">Inicio de jornada</p>
-                <h1>Mi censo</h1>
-                <p class="muted">Ordena a quién evaluar primero con prioridad alta, media o baja en un solo toque.</p>
+                <h1>Mi sala</h1>
+                <p class="muted"><span id="census-count">0 episodios</span> · <span id="census-order">ordenados por prioridad de visita</span>.</p>
               </div>
               <div class="page-heading__actions">
-                <button id="toggle-census-filters" class="button button--ghost" type="button" aria-expanded="false" aria-controls="census-filters">Filtros</button>
+                <!-- Control segmentado: una sola pista con la opción elegida levantada,
+                     en vez de un panel de filtros que había que abrir para ordenar. -->
+                <div id="census-sort" class="segmented" role="group" aria-label="Ordenar el censo">
+                  <button type="button" data-census-sort="PRIORITY" aria-pressed="true">Prioridad</button>
+                  <button type="button" data-census-sort="STAY" aria-pressed="false">Día</button>
+                  <button type="button" data-census-sort="NAME" aria-pressed="false">Nombre</button>
+                </div>
                 <button id="print-census" class="button button--ghost" type="button">Imprimir censo</button>
-                <button id="round-mode-toggle" class="button button--ghost" type="button" aria-pressed="false">Vista compacta</button>
-                <div id="census-count" class="metric-pill">0 episodios</div>
               </div>
             </div>
 
-            <div class="simulation-banner" role="status">
-              <div>
-                <strong>Entorno de simulación</strong>
-                <span>Todo paciente debe ser inventado. La ficha hospitalaria no está conectada.</span>
-              </div>
+            <!-- El aviso de simulación se conserva siempre: dice con qué datos se puede
+                 trabajar y, en piloto local, que se entra sin contraseña. Pasa de tarjeta
+                 a una línea para no ocupar una fila entera de la pantalla. -->
+            <p class="simulation-banner" role="status">
+              <strong>Entorno de simulación</strong>
+              <span>Todo paciente debe ser inventado. La ficha hospitalaria no está conectada.</span>
               <span class="simulation-banner__tag">0.9</span>
-            </div>
+            </p>
 
+            <!-- El censo se filtra desde la búsqueda de la barra superior. El formulario
+                 sigue existiendo como estado del listado, sin ocupar pantalla. -->
             <form id="census-filters" class="census-filters" role="search" hidden>
-              <label class="field field--search">
-                <span>Buscar en el censo</span>
-                <input name="q" type="search" maxlength="100" autocomplete="off" placeholder="Alias, causa o ubicación" />
-              </label>
-              <label class="field">
-                <span>Estado</span>
-                <select name="status">
-                  <option value="">Abiertos</option>
-                  <option value="DRAFT">Borrador</option>
-                  <option value="ACTIVE">Activo</option>
-                  <option value="TRANSFER">En traslado</option>
-                  <option value="DISCHARGED">Alta</option>
-                  <option value="CANCELLED">Cancelado</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Tipo</span>
-                <select name="carePathway">
-                  <option value="">Todos</option>
-                  <option value="URGENT">Urgencia</option>
-                  <option value="ELECTIVE">Electivo</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Mi prioridad</span>
-                <select name="priority">
-                  <option value="">Todas</option>
-                  <option value="HIGH">Alta</option>
-                  <option value="MEDIUM">Media</option>
-                  <option value="LOW">Baja</option>
-                  <option value="UNSET">Sin priorizar</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Ordenar por</span>
-                <select name="sort">
-                  <option value="PRIORITY">Prioridad de visita</option>
-                  <option value="NAME">Nombre</option>
-                  <option value="RECENT">Cambio más reciente</option>
-                </select>
-              </label>
-              <div class="census-filters__actions">
-                <button class="button button--primary" type="submit">Aplicar</button>
-                <button id="clear-census-filters" class="button button--ghost" type="button">Limpiar</button>
-              </div>
+              <input name="q" type="search" maxlength="100" autocomplete="off" aria-label="Buscar en el censo" />
+              <input name="status" type="hidden" value="" />
+              <input name="carePathway" type="hidden" value="" />
+              <input name="priority" type="hidden" value="" />
+              <input name="sort" type="hidden" value="PRIORITY" />
+              <button type="submit" hidden>Aplicar</button>
             </form>
 
             <div id="census-loading" class="loading-card">Cargando censo…</div>
@@ -369,7 +335,7 @@
       </div>
 
       <nav class="mobile-nav" aria-label="Navegación móvil">
-        <button class="mobile-nav__item is-active" data-view="census" type="button"><span>▦</span> Censo</button>
+        <button class="mobile-nav__item is-active" data-view="census" type="button"><span>▦</span> Mi sala</button>
         <button class="mobile-nav__item" data-view="tasks" type="button"><span>☑</span> Pendientes</button>
         <button class="mobile-nav__item" data-view="activity" type="button"><span>↻</span> Actividad</button>
         <button class="mobile-nav__item" data-view="settings" type="button"><span>&#9881;</span> Ajustes</button>

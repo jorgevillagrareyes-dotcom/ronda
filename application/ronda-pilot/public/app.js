@@ -34,9 +34,8 @@ const elements = {
   censusList: document.querySelector("#census-list"),
   censusCount: document.querySelector("#census-count"),
   censusFilters: document.querySelector("#census-filters"),
-  toggleCensusFilters: document.querySelector("#toggle-census-filters"),
-  clearCensusFilters: document.querySelector("#clear-census-filters"),
-  roundModeToggle: document.querySelector("#round-mode-toggle"),
+  censusSort: document.querySelector("#census-sort"),
+  censusOrder: document.querySelector("#census-order"),
   printCensus: document.querySelector("#print-census"),
   activityList: document.querySelector("#activity-list"),
   settingsContent: document.querySelector("#settings-content"),
@@ -47,7 +46,6 @@ const elements = {
   taskNewDefinition: document.querySelector("#task-new-definition"),
   globalPatientSearch: document.querySelector("#global-patient-search"),
   globalTaskAlerts: document.querySelector("#global-task-alerts"),
-  themeToggle: document.querySelector("#theme-toggle"),
   newPatientDialog: document.querySelector("#new-patient-dialog"),
   newPatientForm: document.querySelector("#new-patient-form"),
   newPatientError: document.querySelector("#new-patient-error"),
@@ -381,7 +379,15 @@ function bindPriorityQuickControls(root) {
 function renderCensus() {
   elements.censusLoading.hidden = true;
   const count = state.episodes.length;
-  elements.censusCount.textContent = `${count} ${count === 1 ? "episodio" : "episodios"}`;
+  elements.censusCount.textContent = `${count} ${count === 1 ? "paciente" : "pacientes"}`;
+  if (elements.censusOrder) {
+    elements.censusOrder.textContent = {
+      PRIORITY: "ordenados por prioridad de visita",
+      STAY: "ordenados por día de hospitalización",
+      NAME: "ordenados por nombre",
+      RECENT: "ordenados por cambio más reciente",
+    }[elements.censusFilters.elements.sort.value] || "ordenados por prioridad de visita";
+  }
   if (!count) {
     elements.censusEmpty.hidden = false;
     elements.censusList.hidden = true;
@@ -397,39 +403,42 @@ function renderCensus() {
       const days = episode.hospital_days == null ? "Días sin registrar" : `Día ${episode.hospital_days}`;
       const reason = episode.reason_for_admission || "Sin registrar";
       const location = episode.location || "Ubicación sin registrar";
-      const missing = episode.missing_count === 1 ? "1 dato pendiente" : `${episode.missing_count} datos pendientes`;
       const overdueCount = Number(episode.overdue_task_count || 0);
-      const taskRisk = episode.critical_task_count
-        ? `${episode.critical_task_count} crítica${episode.critical_task_count === 1 ? "" : "s"}`
-        : `${episode.open_task_count || 0} tarea${episode.open_task_count === 1 ? "" : "s"} abierta${episode.open_task_count === 1 ? "" : "s"}`;
+      const openCount = Number(episode.open_task_count || 0);
+      // Una sola línea de identidad: edad, día, tipo de ingreso y ubicación. Antes cada
+      // dato llevaba su propia etiqueta en versalita y la tarjeta medía el triple.
+      const identity = [
+        age,
+        days,
+        pathwayLabels[episode.care_pathway] || "Tipo sin registrar",
+        episode.location || "Ubicación sin registrar",
+      ].join(" · ");
+      const pill = episode.critical_task_count
+        ? `<span class="patient-card__pill is-critical">${episode.critical_task_count} crítica${episode.critical_task_count === 1 ? "" : "s"}</span>`
+        : overdueCount
+          ? `<span class="patient-card__pill is-overdue">${overdueCount} vencida${overdueCount === 1 ? "" : "s"}</span>`
+          : openCount
+            ? `<span class="patient-card__pill">${openCount} pendiente${openCount === 1 ? "" : "s"}</span>`
+            : "";
+      // El pie dice qué falta, no cuántas cosas faltan: es lo que decide a quién ver antes.
+      const nextDue = episode.next_task_due_at ? ` · ${escapeHtml(dueLabel(episode.next_task_due_at))}` : "";
+      const nextTask = episode.next_task_title
+        ? `<span class="patient-card__next${overdueCount ? " is-overdue" : ""}">${escapeHtml(episode.next_task_title)}${nextDue}</span>`
+        : '<span class="patient-card__next is-empty">Sin pendientes abiertos</span>';
       return `
         <article class="patient-card${state.activeEpisodeId === episode.id ? " is-selected" : ""}" data-episode-id="${escapeHtml(episode.id)}" data-priority="${escapeHtml(episode.priority)}">
           <div class="patient-card__top">
-            <div>
-              <h2 class="patient-card__name">${escapeHtml(episode.display_alias)}</h2>
-              <p class="patient-card__meta">${escapeHtml(age)} · ${escapeHtml(days)}</p>
+            <div class="patient-card__identity">
+              <h2 class="patient-card__name"><span class="patient-card__dot" aria-hidden="true"></span>${escapeHtml(episode.display_alias)}</h2>
+              <p class="patient-card__reason ${episode.reason_for_admission ? "" : "is-missing"}">${escapeHtml(reason)}</p>
+              <p class="patient-card__meta">${escapeHtml(identity)}</p>
             </div>
-            <div class="patient-card__badges">
-              <span class="status-badge" data-status="${escapeHtml(episode.status)}">${escapeHtml(episodeStatusLabels[episode.status])}</span>
-              <span class="priority-badge" data-priority="${escapeHtml(episode.priority)}">${escapeHtml(priorityLabels[episode.priority])}</span>
-              ${episode.critical_task_count ? `<span class="risk-badge is-critical">${episode.critical_task_count} crítica${episode.critical_task_count === 1 ? "" : "s"}</span>` : ""}
-              ${overdueCount ? `<span class="risk-badge is-overdue">${overdueCount} vencida${overdueCount === 1 ? "" : "s"}</span>` : ""}
-            </div>
-          </div>
-          <div class="patient-card__body">
-            <div class="patient-card__row">
-              <span class="patient-card__label">Hospitalización</span>
-              <span class="patient-card__value ${episode.reason_for_admission ? "" : "is-missing"}">${escapeHtml(reason)}</span>
-            </div>
-            <div class="patient-card__row">
-              <span class="patient-card__label">Ubicación</span>
-              <span class="patient-card__value ${episode.location ? "" : "is-missing"}">${escapeHtml(location)}</span>
-            </div>
+            ${pill}
           </div>
           ${priorityQuickControl(episode)}
           <footer class="patient-card__footer">
-            <span class="patient-card__pathway">${escapeHtml(pathwayLabels[episode.care_pathway] || "Tipo sin registrar")} · ${escapeHtml(missing)} · ${escapeHtml(taskRisk)} · Actualizada ${escapeHtml(relativeTime(episode.updated_at))}</span>
-            <button class="text-button" data-open-episode="${escapeHtml(episode.id)}" type="button" ${state.activeEpisodeId === episode.id ? 'aria-current="true"' : ""}>Abrir paciente →</button>
+            ${nextTask}
+            <button class="text-button" data-open-episode="${escapeHtml(episode.id)}" type="button" ${state.activeEpisodeId === episode.id ? 'aria-current="true"' : ""}>Abrir</button>
           </footer>
         </article>`;
     })
@@ -2605,8 +2614,11 @@ function renderEpisode(episode, management = state.activeManagement, clinical = 
   elements.patientDialogMeta.textContent = `${age} · ${days} · ${pathwayLabels[episode.care_pathway] || "Tipo sin registrar"} · ${episodeStatusLabels[episode.status]}`;
   elements.patientDialogContent.innerHTML = `
     <div class="patient-header-card">
+      <!-- Al abrir la ficha se lee el estado y lo que falta. La versión del episodio y la
+           promesa de que cada corrección conserva el valor anterior son ciertas, pero no
+           son lo primero que hay que saber de un paciente: viven en el historial. -->
       <div class="episode-state-strip" data-status="${escapeHtml(episode.status)}">
-        <div><strong>${escapeHtml(episodeStatusLabels[episode.status])}</strong><span>Versión ${episode.version} · cada corrección conserva el valor anterior</span></div>
+        <strong>${escapeHtml(episodeStatusLabels[episode.status])}</strong>
         <span>${episode.missing_count} ${episode.missing_count === 1 ? "dato requiere atención" : "datos requieren atención"}</span>
         ${priorityQuickControl(episode, "patient")}
       </div>
@@ -2999,7 +3011,8 @@ function renderTasksCenter(response) {
   const counters = response.counters;
   const alertTotal = counters.critical_count + counters.overdue_count;
   elements.globalTaskAlerts.hidden = alertTotal === 0;
-  elements.globalTaskAlerts.textContent = `${counters.critical_count} críticas · ${counters.overdue_count} vencidas`;
+  const plural = (total, singular, muchos) => `${total} ${total === 1 ? singular : muchos}`;
+  elements.globalTaskAlerts.textContent = `${plural(counters.critical_count, "crítica", "críticas")} · ${plural(counters.overdue_count, "vencida", "vencidas")}`;
   elements.globalTaskAlerts.setAttribute("aria-label", `${counters.critical_count} tareas críticas y ${counters.overdue_count} vencidas. Abrir pendientes.`);
   elements.taskOpenCount.textContent = `${counters.open_count} abiertas`;
   elements.taskNewDefinition.textContent = response.newDefinition;
@@ -3181,6 +3194,20 @@ function formatDateTime(value) {
   return new Intl.DateTimeFormat("es-CL", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
+// El plazo de un pendiente se lee en palabras, no en marca ISO: «vence hoy» se entiende de
+// un vistazo y «2026-09-12T12:00:00+00:00» no. La fecha exacta sigue estando en la ficha.
+function dueLabel(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return "";
+  const hoy = new Date();
+  const dias = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate())
+    - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 86400000);
+  if (dias < 0) return dias === -1 ? "venció ayer" : `venció hace ${Math.abs(dias)} d`;
+  if (dias === 0) return "vence hoy";
+  if (dias === 1) return "vence mañana";
+  return `vence en ${dias} d`;
+}
+
 function relativeTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return "en un momento no disponible";
@@ -3249,14 +3276,6 @@ function toast(message, isError = false, action = null) {
   setTimeout(() => element.remove(), action ? 8000 : 4500);
 }
 
-function applyDarkTheme(enabled) {
-  document.body.classList.toggle("theme-dark", enabled);
-  elements.themeToggle?.setAttribute("aria-label", enabled ? "Desactivar alto contraste oscuro" : "Activar alto contraste oscuro");
-  elements.themeToggle?.setAttribute("aria-pressed", String(enabled));
-}
-
-applyDarkTheme(false);
-
 elements.loginForm.addEventListener("submit", handleLogin);
 elements.setupForm.addEventListener("submit", handleSetup);
 elements.logoutButton.addEventListener("click", handleLogout);
@@ -3265,16 +3284,15 @@ elements.censusFilters.addEventListener("submit", (event) => {
   event.preventDefault();
   loadCensus();
 });
-elements.clearCensusFilters.addEventListener("click", () => {
-  elements.censusFilters.reset();
+// El orden del censo se elige en el control segmentado; la respuesta llega al presionar.
+elements.censusSort?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-census-sort]");
+  if (!button) return;
+  elements.censusSort.querySelectorAll("[data-census-sort]").forEach((item) => {
+    item.setAttribute("aria-pressed", String(item === button));
+  });
+  elements.censusFilters.elements.sort.value = button.dataset.censusSort;
   loadCensus();
-});
-elements.toggleCensusFilters?.addEventListener("click", () => {
-  const willOpen = elements.censusFilters.hidden;
-  elements.censusFilters.hidden = !willOpen;
-  elements.toggleCensusFilters.setAttribute("aria-expanded", String(willOpen));
-  elements.toggleCensusFilters.textContent = willOpen ? "Ocultar filtros" : "Filtros";
-  if (willOpen) requestAnimationFrame(() => elements.censusFilters.elements.q?.focus());
 });
 elements.taskFilters?.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -3286,16 +3304,6 @@ elements.globalPatientSearch?.addEventListener("submit", (event) => {
   elements.censusFilters.reset();
   elements.censusFilters.elements.q.value = query;
   activateView("census");
-});
-elements.themeToggle?.addEventListener("click", () => {
-  const enabled = !document.body.classList.contains("theme-dark");
-  applyDarkTheme(enabled);
-});
-elements.roundModeToggle?.addEventListener("click", () => {
-  const enabled = !document.body.classList.contains("round-mode");
-  document.body.classList.toggle("round-mode", enabled);
-  elements.roundModeToggle.textContent = enabled ? "Salir de vista compacta" : "Vista compacta";
-  elements.roundModeToggle.setAttribute("aria-pressed", String(enabled));
 });
 elements.printCensus?.addEventListener("click", () => openPrintable("/api/round-sheet", "/api/round-sheet-exported"));
 document.addEventListener("keydown", (event) => {

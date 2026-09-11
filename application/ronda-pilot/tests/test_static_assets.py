@@ -195,9 +195,6 @@ class StaticAssetTests(unittest.TestCase):
         for marker in (
             'id="global-patient-search"',
             'id="global-task-alerts"',
-            'id="theme-toggle"',
-            'id="round-mode-toggle"',
-            'Vista compacta',
             'Sin asignación',
         ):
             self.assertIn(marker, self.html + self.javascript)
@@ -440,21 +437,46 @@ class StaticAssetTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.javascript)
 
-    def test_adaptive_census_keeps_filters_progressive_and_patient_selection_visible(self) -> None:
+    def test_census_orders_with_a_segmented_control_and_keeps_selection_visible(self) -> None:
+        """Bloque G: el censo se ordena, no se filtra.
+
+        El panel de filtros con cinco campos se retiró —decisión de Jorge del 11-09-2026,
+        y coincide con la mesa «Censo» del lienzo—. Queda un control segmentado con el
+        orden, y la búsqueda vive en la barra superior. El formulario sobrevive oculto
+        porque sigue siendo el estado del listado que se envía a la API.
+        """
         for marker in (
-            'id="toggle-census-filters"',
-            'aria-controls="census-filters"',
+            'id="census-sort" class="segmented"',
+            'data-census-sort="PRIORITY"',
+            'data-census-sort="STAY"',
+            'data-census-sort="NAME"',
             'id="census-filters" class="census-filters" role="search" hidden',
         ):
             self.assertIn(marker, self.html)
+        # Lo que se retiró no debe volver por descuido.
+        for ausente in ('id="toggle-census-filters"', 'id="round-mode-toggle"', 'id="theme-toggle"'):
+            self.assertNotIn(ausente, self.html)
         for marker in (
-            "toggleCensusFilters",
+            "censusSort",
             'class="patient-card${state.activeEpisodeId === episode.id ? " is-selected" : ""}"',
             'role", "tablist"',
             '"ArrowLeft", "ArrowRight", "Home", "End"',
             'patient-panel-open',
         ):
             self.assertIn(marker, self.javascript)
+        for ausente in ("toggleCensusFilters", "roundModeToggle", "theme-dark"):
+            self.assertNotIn(ausente, self.javascript)
+
+    def test_single_light_theme_without_a_colour_switch(self) -> None:
+        """Decisión de Jorge del 11-09-2026: un solo tema, claro. Sin interruptor."""
+        styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
+        self.assertNotIn("theme-dark", styles)
+        self.assertNotIn("prefers-color-scheme", styles)
+        self.assertIn("color-scheme: light", styles)
+        # Los comentarios del stylesheet quedaron con doble codificación en algún guardado
+        # anterior; que no vuelva a pasar es parte de que el archivo se pueda leer.
+        self.assertNotIn("Ã", styles)
+        self.assertNotIn("â€", styles)
 
     def test_session_expiry_closes_dialogs_and_saved_soap_state_remains_visible(self) -> None:
         for marker in (
@@ -495,7 +517,9 @@ class StaticAssetTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.html + self.javascript)
         self.assertIn(":focus-visible", styles)
-        self.assertIn("outline: 3px solid var(--blue-700)", styles)
+        # Mesa «Estados»: contorno de 2 px en el acento, con 2 px de separación.
+        self.assertIn("outline: 2px solid var(--blue-700)", styles)
+        self.assertIn("outline-offset: 2px", styles)
         self.assertEqual(1, self.html.count('tabindex="-1"'))
         self.assertIn('id="main-content" class="main-content" tabindex="-1"', self.html)
 

@@ -18,7 +18,7 @@ PRIORITY_ORDER = {
     "UNSET": 3,
 }
 VALID_PRIORITIES = frozenset(PRIORITY_ORDER)
-VALID_CENSUS_SORTS = frozenset({"PRIORITY", "NAME", "RECENT"})
+VALID_CENSUS_SORTS = frozenset({"PRIORITY", "NAME", "RECENT", "STAY"})
 VALID_PATHWAYS = frozenset({"URGENT", "ELECTIVE"})
 VALID_EPISODE_STATUSES = frozenset(
     {"DRAFT", "ACTIVE", "TRANSFER", "DISCHARGED", "CANCELLED"}
@@ -473,6 +473,9 @@ def list_episodes(
         "PRIORITY": "CASE COALESCE(rp.priority, 'UNSET') WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 WHEN 'LOW' THEN 2 ELSE 3 END, p.display_alias COLLATE NOCASE",
         "NAME": "p.display_alias COLLATE NOCASE",
         "RECENT": "e.updated_at DESC, p.display_alias COLLATE NOCASE",
+        # Por día de hospitalización: primero quien lleva más tiempo. Un ingreso sin fecha
+        # no se inventa ni se pone al principio; queda al final, declarado como lo que es.
+        "STAY": "e.admission_date IS NULL, e.admission_date, p.display_alias COLLATE NOCASE",
     }[normalized_sort]
 
     conditions = ["e.team_id = ?"]
@@ -528,7 +531,32 @@ def list_episodes(
                 WHERE ct.episode_id = e.id AND ct.team_id = e.team_id
                 AND ct.due_at IS NOT NULL AND ct.due_at < ?
                 AND ct.status IN ('DRAFT', 'PENDING', 'IN_PROGRESS', 'WAITING')
-            ) AS overdue_task_count
+            ) AS overdue_task_count,
+            -- El pendiente que viene: lo vencido primero, después lo crítico, después el
+            -- plazo más cercano. Un recuento dice cuánto falta; esto dice qué falta, que
+            -- es lo que se necesita para decidir a quién ver primero.
+            (
+                SELECT ct.title FROM clinical_tasks ct
+                WHERE ct.episode_id = e.id AND ct.team_id = e.team_id
+                AND ct.status IN ('DRAFT', 'PENDING', 'IN_PROGRESS', 'WAITING')
+                ORDER BY
+                    CASE WHEN ct.due_at IS NOT NULL AND ct.due_at < ? THEN 0 ELSE 1 END,
+                    CASE ct.priority WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1
+                                     WHEN 'ROUTINE' THEN 2 ELSE 3 END,
+                    ct.due_at IS NULL, ct.due_at, ct.created_at
+                LIMIT 1
+            ) AS next_task_title,
+            (
+                SELECT ct.due_at FROM clinical_tasks ct
+                WHERE ct.episode_id = e.id AND ct.team_id = e.team_id
+                AND ct.status IN ('DRAFT', 'PENDING', 'IN_PROGRESS', 'WAITING')
+                ORDER BY
+                    CASE WHEN ct.due_at IS NOT NULL AND ct.due_at < ? THEN 0 ELSE 1 END,
+                    CASE ct.priority WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1
+                                     WHEN 'ROUTINE' THEN 2 ELSE 3 END,
+                    ct.due_at IS NULL, ct.due_at, ct.created_at
+                LIMIT 1
+            ) AS next_task_due_at
         FROM hospital_episodes e
         JOIN patients p ON p.id = e.patient_id AND p.team_id = e.team_id
         JOIN team_memberships tm
@@ -540,7 +568,9 @@ def list_episodes(
         WHERE {' AND '.join(conditions)}
         ORDER BY {order_sql}
         """,
-        [utc_iso(), *parameters],
+        # Tres marcas «ahora»: vencidos, y el orden del pendiente que viene en sus dos
+        # subconsultas. Se pasa el mismo instante a las tres para que no se contradigan.
+        [utc_iso(), utc_iso(), utc_iso(), *parameters],
     ).fetchall()
     return [_episode_view(row) for row in rows]
 
