@@ -48,6 +48,11 @@ LABORATORY = [
     ("analyte-bilirubin-total", 4.7, "mg/dL"),
     ("analyte-inr", 1.6, None),
     ("analyte-lactate", 2.8, "mmol/L"),
+    # Par de líquido y su muestra de sangre: así la hoja imprime también los cálculos.
+    ("analyte-fluid-protein", 4.2, "g/dL"),
+    ("analyte-total-protein", 6.8, "g/dL"),
+    ("analyte-fluid-ldh", 320.0, "U/L"),
+    ("analyte-ldh", 210.0, "U/L"),
 ]
 
 

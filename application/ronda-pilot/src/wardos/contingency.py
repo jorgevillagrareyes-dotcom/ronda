@@ -293,6 +293,31 @@ def _lab_table(items: list[Any]) -> str:
     )
 
 
+def _fluid_calculation_list(items: list[Any]) -> str:
+    """Los cálculos pareados van impresos junto a sus dos orígenes.
+
+    El número solo, sin los dos valores que lo formaron ni sus fechas, no se puede
+    auditar en papel. Ronda calcula; no concluye.
+    """
+    if not items:
+        return ""
+    filas = []
+    for item in items:
+        valor = f"{item['value']:.2f}".replace(".", ",")
+        unidad = f" {escape(item['unit'])}" if item.get("unit") else ""
+        aviso = "" if item.get("pairedSample") else ' <em class="warn">muestras separadas</em>'
+        filas.append(
+            f"<li><strong>{escape(item['label'])}: {valor}{unidad}</strong>{aviso}"
+            f"<br><span class=\"source\">{escape(item['fluidResult']['analyteName'])} "
+            f"{item['fluidResult']['value']} {escape(item['fluidResult']['unit'] or '')} "
+            f"({escape(_fecha(item['fluidResult']['sampleAt']))}) · "
+            f"{escape(item['bloodResult']['analyteName'])} {item['bloodResult']['value']} "
+            f"{escape(item['bloodResult']['unit'] or '')} ({escape(_fecha(item['bloodResult']['sampleAt']))})"
+            f"</span></li>"
+        )
+    return f'<h3>Cálculos pareados</h3><ul class="calculations">{"".join(filas)}</ul>'
+
+
 def _task_list(items: list[Any]) -> str:
     """Un pendiente crítico o vencido se marca; el resto queda en tinta normal."""
     if not items:
@@ -410,7 +435,7 @@ def render_round_sheet(
             <section><h2>1 · Identificación y tiempo</h2><h3>Antimicrobianos</h3>{_list(courses, lambda item: f"{escape(item['agentName'])}: día {escape(str(item['dayCount']))}", 'Días de antimicrobiano: Sin registrar')}</section>
             <section><h2>2 · Contexto clínico</h2><h3>Problemas de hospitalización</h3>{_list(two['hospitalizationProblems'], lambda item: escape(item['title']))}<h3>Patologías de base</h3>{_list(two['basePathologies'], lambda item: escape(item['title']))}</section>
             <section class="span"><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p>{_list(three['encounters'], lambda item: f"<span class=\"date\">{escape(_fecha(item['periodStart']))}</span> {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
-            <section class="span"><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_lab_table(four['laboratory'])}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"<strong>{escape(item['study_type'])}</strong>: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
+            <section class="span"><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_lab_table(four['laboratory'])}{_fluid_calculation_list(four.get('fluidCalculations') or [])}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"<strong>{escape(item['study_type'])}</strong>: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
             <section class="span"><h2>5 · Tratamiento y procedimientos</h2><h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
             <section class="span"><h2>6 · Acción</h2><h3>Plan escrito por el profesional</h3><div class="human-plan">{_list(five['humanPlans'], _plan_line, 'Plan profesional: Sin registrar')}</div><h3>Pendientes</h3>{_task_list(five['openTasks'])}<h3>Objetivos</h3>{_list(five['activeObjectives'], lambda item: escape(item['formulation']), 'Objetivos: Sin registrar')}<div class="suggestions"><strong>Sugerencias Ronda</strong> · Biblioteca desactivada; no mezcladas con el plan humano.</div></section>
           </div>

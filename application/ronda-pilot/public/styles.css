@@ -963,6 +963,25 @@ body.theme-dark .mobile-nav { border-color: var(--line); background: rgb(8 21 34
 .lab-draft-card { margin-top: 10px; }
 .lab-draft-card form { display: grid; gap: 10px; margin-top: 10px; }
 .panel-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Cálculo pareado de líquido: el número grande y, debajo, los dos valores que lo
+   formaron. Sin sus orígenes el número no se puede auditar. */
+.fluid-calculations { display: grid; gap: 8px; margin: 0 0 14px; }
+.fluid-calculation {
+  display: grid;
+  gap: 4px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--blue-700);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.fluid-calculation > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fluid-calculation > header strong { font-size: .84rem; font-weight: 600; }
+.fluid-calculation__value { color: var(--blue-700); font-size: 1.25rem; font-weight: 640; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.fluid-calculation__sources { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.fluid-calculation__reference { margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.4; }
+.fluid-calculation__warn { margin: 0; color: var(--amber-900); font-size: .73rem; }
+
 .extraction-lines { display: grid; gap: 7px; }
 .extraction-lines label { display: flex; gap: 9px; align-items: flex-start; padding: 9px 10px; border: 1px solid #add3e8; border-radius: 8px; background: var(--green-50); font-size: .8rem; }
 .extraction-lines input,

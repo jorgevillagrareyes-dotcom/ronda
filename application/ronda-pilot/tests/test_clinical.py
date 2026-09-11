@@ -404,6 +404,73 @@ class ClinicalI3Tests(unittest.TestCase):
             self.assertNotIn("exudado", str(item).lower())
             self.assertNotIn("trasudado", str(item).lower())
 
+    def test_fluid_calculations_divide_and_subtract_without_concluding(self) -> None:
+        """Ronda calcula las razones y el gradiente; no dice exudado ni trasudado.
+
+        Cada cálculo viaja con los dos valores que lo formaron y sus fechas, porque un
+        número solo no se puede auditar. Si las unidades no coinciden no se calcula: una
+        división entre unidades distintas produce una cifra falsa.
+        """
+        with self.database.transaction() as connection:
+            for analyte_id, value, unit in (
+                ("analyte-fluid-protein", 4.2, "g/dL"),
+                ("analyte-total-protein", 6.8, "g/dL"),
+                ("analyte-fluid-ldh", 320, "U/L"),
+                ("analyte-ldh", 210, "U/L"),
+                ("analyte-fluid-albumin", 1.4, "g/dL"),
+                ("analyte-albumin", 3.1, "g/dL"),
+            ):
+                create_lab_result(connection, self.user_a, self.episode["id"], {
+                    "analyteId": analyte_id, "valueNumeric": value, "unit": unit,
+                    "sampleDatetime": "2026-09-11T08:00:00+00:00", "humanConfirmed": True,
+                }, f"calc-{analyte_id}")
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        calculos = {item["id"]: item for item in bundle["fluidCalculations"]}
+        self.assertEqual({"pleural-protein-ratio", "pleural-ldh-ratio", "albumin-gradient"}, set(calculos))
+        self.assertEqual(0.62, calculos["pleural-protein-ratio"]["value"])
+        self.assertEqual(1.52, calculos["pleural-ldh-ratio"]["value"])
+        self.assertEqual(1.7, calculos["albumin-gradient"]["value"])
+        self.assertEqual("g/dL", calculos["albumin-gradient"]["unit"])
+        # Cada número carga sus dos orígenes y la muestra pareada queda declarada.
+        origen = calculos["pleural-protein-ratio"]
+        self.assertEqual(4.2, origen["fluidResult"]["value"])
+        self.assertEqual(6.8, origen["bloodResult"]["value"])
+        self.assertTrue(origen["pairedSample"])
+        self.assertEqual(0.0, origen["hoursApart"])
+        # Ninguna conclusión clínica: ni el veredicto ni una evaluación automática.
+        for item in bundle["fluidCalculations"]:
+            self.assertIsNone(item["automaticClinicalAssessment"])
+            self.assertNotIn("exudado", str(item["label"]).lower())
+
+    def test_fluid_calculation_refuses_mismatched_units_and_distant_samples(self) -> None:
+        with self.database.transaction() as connection:
+            create_lab_result(connection, self.user_a, self.episode["id"], {
+                "analyteId": "analyte-fluid-glucose", "valueNumeric": 45, "unit": "mg/dL",
+                "sampleDatetime": "2026-09-11T08:00:00+00:00", "humanConfirmed": True,
+            }, "calc-csf-glucose")
+            create_lab_result(connection, self.user_a, self.episode["id"], {
+                "analyteId": "analyte-glucose", "valueNumeric": 5.0, "unit": "mmol/L",
+                "sampleDatetime": "2026-09-11T08:00:00+00:00", "humanConfirmed": True,
+            }, "calc-blood-glucose")
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        self.assertEqual([], bundle["fluidCalculations"])
+        # Con la misma unidad sí se calcula, y una muestra lejana queda advertida. Ronda
+        # usa siempre el resultado más reciente de cada examen: no busca uno más antiguo
+        # con la unidad que le sirva, porque eso emparejaría un valor vencido en silencio.
+        with self.database.transaction() as connection:
+            create_lab_result(connection, self.user_a, self.episode["id"], {
+                "analyteId": "analyte-glucose", "valueNumeric": 90, "unit": "mg/dL",
+                "sampleDatetime": "2026-09-13T08:00:00+00:00", "humanConfirmed": True,
+            }, "calc-blood-glucose-2")
+        with self.database.connect() as connection:
+            bundle = get_clinical_bundle(connection, self.user_a, self.episode["id"])
+        razon = bundle["fluidCalculations"][0]
+        self.assertEqual(0.5, razon["value"])
+        self.assertFalse(razon["pairedSample"])
+        self.assertEqual(48.0, razon["hoursApart"])
+
     def test_panel_confirm_saves_current_fields_in_one_transaction(self) -> None:
         with self.database.transaction() as connection:
             draft = create_panel_draft(connection, self.user_a, self.episode["id"],

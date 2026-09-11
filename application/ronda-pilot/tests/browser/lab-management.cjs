@@ -68,27 +68,43 @@ module.exports = async ({ page, base, episodeId, viewport, step, fill, reveal, s
     const created = await submit('#panel-create-form', '/lab-panel-drafts');
     const fluidPanelId = created.item.id;
     const card = page.locator(`[data-panel-draft="${fluidPanelId}"]`);
-    // Proteínas y LDH séricas viajan dentro del perfil, señaladas como muestra de sangre:
-    // sin ese par, los criterios de Light no se pueden aplicar después.
-    await expect(card.locator('.panel-entry--blood')).toHaveCount(2);
+    // Proteínas, albúmina y LDH séricas viajan dentro del perfil, señaladas como muestra
+    // de sangre: sin ese par, Light y el gradiente no se pueden calcular después.
+    await expect(card.locator('.panel-entry--blood')).toHaveCount(3);
     await expect(card.locator('.panel-entry__sample').first()).toHaveText('en sangre');
     // El perfil se mira, no solo se afirma: la captura queda para revisarla.
     await reveal(card);
     await card.locator('.panel-entry--blood').first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: `test-results/browser/perfil-liquido-${viewport.width}.png`, fullPage: false });
     const antes = (await clinical()).results;
-    // Índice 4: proteínas en el líquido. Índice 8: proteínas totales en sangre.
-    await fill(`[data-panel-draft="${fluidPanelId}"] [name=panelNumeric__4]`, '4.2');
-    await fill(`[data-panel-draft="${fluidPanelId}"] [name=panelNumeric__8]`, '6.8');
+    // El orden del perfil es el del informe. Índice 4: proteínas del líquido.
+    // Índice 10: proteínas totales en sangre, la otra mitad de la razón de Light.
+    const campo = async (index, value) => {
+      const legend = await card.locator(`[data-panel-entry="${index}"] legend`).textContent();
+      await fill(`[data-panel-draft="${fluidPanelId}"] [name=panelNumeric__${index}]`, value);
+      return legend;
+    };
+    expect(await campo(4, '4.2')).toContain('Proteínas en líquido');
+    expect(await campo(10, '6.8')).toContain('Proteínas totales');
     const confirmar = page.locator(`[data-confirm-panel="${fluidPanelId}"]`);
     await reveal(confirmar); await confirmar.click();
     await expect(card).toHaveCount(0);
     const results = (await clinical()).results;
-    // Solo dos campos llenos: los otros dieciséis no se registran como «sin valor».
+    // Solo dos campos llenos: los otros dieciocho no se registran como «sin valor».
     expect(results.length - antes.length).toBe(2);
     const previos = new Set(antes.map(item => item.id));
     const nuevos = results.filter(item => !previos.has(item.id)).map(item => item.analyte_id).sort();
     expect(nuevos).toEqual(['analyte-fluid-protein', 'analyte-total-protein']);
+  });
+  await step('El cálculo pareado muestra la razón con sus dos orígenes y sin conclusión', async () => {
+    const calculo = page.locator('.fluid-calculation').first();
+    await reveal(calculo);
+    // 4,2 / 6,8 = 0,62. Ronda muestra el número y sus dos valores; no dice «exudado».
+    await expect(calculo.locator('.fluid-calculation__value')).toHaveText('0,62');
+    await expect(calculo.locator('.fluid-calculation__sources')).toContainText('Proteínas en líquido');
+    await expect(calculo.locator('.fluid-calculation__sources')).toContainText('Proteínas totales');
+    await expect(calculo).toContainText('Criterios de Light');
+    expect(await page.locator('.fluid-calculations').first().innerText()).not.toMatch(/es un exudado|es un trasudado/i);
   });
   await step('Problema y objetivo explícitos visibles en visita', async () => {
     await fill('#problem-create-form [name=title]', 'Problema ficticio en evaluación');

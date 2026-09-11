@@ -59,8 +59,8 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-perfiles-liquido-36', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-ventana-app-35', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-calculos-pareados-37', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-perfiles-liquido-36', self.service_worker)
 
     def test_fluid_profile_marks_the_paired_blood_sample_without_hardcoding_analytes(self) -> None:
         """La marca sale de la categoría del catálogo, no de una lista escrita a mano.

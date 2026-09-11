@@ -157,6 +157,11 @@ table.lab tbody:first-of-type tr.group th { padding-top: 3pt; }
 table.lab .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 table.lab .unit, table.lab .date { white-space: nowrap; }
 
+ul.calculations { margin: 4pt 0 0; padding: 0; list-style: none; }
+ul.calculations li { padding: 3pt 0 3pt 7pt; border-left: 2pt solid #0a6ba8; }
+ul.calculations .source { color: #56657a; font-size: 7.5pt; }
+ul.calculations .warn { color: #a3231c; font-size: 7.5pt; }
+
 ul.tasks { margin: 3pt 0; padding: 0; list-style: none; }
 ul.tasks li {
   display: flex;

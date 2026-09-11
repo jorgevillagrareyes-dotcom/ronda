@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = "ronda-pilot-v0.9.0-perfiles-liquido-36";
+﻿const CACHE_NAME = "ronda-pilot-v0.9.0-calculos-pareados-37";
 const STATIC_ASSETS = ["/", "/styles.css", "/print.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

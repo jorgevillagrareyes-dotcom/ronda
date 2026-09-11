@@ -1833,6 +1833,113 @@ def _lab_trends(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return trends
 
 
+# Cálculos pareados de líquidos.
+#
+# Son ARITMÉTICA sobre dos valores que el usuario registró, no una conclusión: Ronda
+# divide o resta y muestra el número junto a sus dos orígenes con su fecha. No dice
+# «exudado», «trasudado», «hipertensión portal» ni «meningitis bacteriana», y el umbral
+# se imprime como referencia de la guía, nunca como veredicto. La interpretación es del
+# médico tratante, y por eso cada cálculo viaja con los dos valores que lo formaron: si
+# uno está mal transcrito, se ve.
+#
+# Decisión de Jorge del 11-09-2026: quería los cálculos hechos porque de todas maneras es
+# él quien interpreta. Lo que no se hace es dar el paso siguiente por él.
+FLUID_CALCULATIONS = (
+    {
+        "id": "pleural-protein-ratio", "operation": "ratio",
+        "label": "Proteínas líquido/suero",
+        "fluid": "analyte-fluid-protein", "blood": "analyte-total-protein",
+        "reference": "Criterios de Light (BTS 2023): la razón > 0,5 acompaña a un exudado.",
+    },
+    {
+        "id": "pleural-ldh-ratio", "operation": "ratio",
+        "label": "LDH líquido/suero",
+        "fluid": "analyte-fluid-ldh", "blood": "analyte-ldh",
+        "reference": "Criterios de Light (BTS 2023): la razón > 0,6 acompaña a un exudado.",
+    },
+    # El gradiente de albúmina sale de los mismos dos exámenes en pleura y en ascitis. Es
+    # un solo número y se publica una vez, con las dos referencias, en vez de repetirlo.
+    {
+        "id": "albumin-gradient", "operation": "gradient",
+        "label": "Gradiente de albúmina suero − líquido",
+        "fluid": "analyte-fluid-albumin", "blood": "analyte-albumin",
+        "reference": "Ascitis (AASLD 2021): ≥ 1,1 g/dL acompaña a hipertensión portal. "
+                     "Pleura: ≤ 1,2 g/dL acompaña a un exudado, útil si hubo diuréticos.",
+    },
+    {
+        "id": "csf-glucose-ratio", "operation": "ratio",
+        "label": "Glucosa LCR/sangre",
+        "fluid": "analyte-fluid-glucose", "blood": "analyte-glucose",
+        "reference": "OMS 2025: la razón se informa junto a la glucosa del LCR.",
+    },
+)
+PAIRED_SAMPLE_HOURS = 24
+
+
+def _sample_moment(result: dict[str, Any]) -> str:
+    return str(result.get("sample_datetime") or result.get("result_datetime") or result.get("created_at") or "")
+
+
+def _hours_between(first: str, second: str) -> float | None:
+    """Horas entre dos marcas. Una fecha sin hora vale como el inicio de ese día."""
+    try:
+        left = datetime.fromisoformat(first.replace("Z", "+00:00"))
+        right = datetime.fromisoformat(second.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if (left.tzinfo is None) != (right.tzinfo is None):
+        left, right = left.replace(tzinfo=None), right.replace(tzinfo=None)
+    return abs((left - right).total_seconds()) / 3600
+
+
+def _latest_quantitative(results: list[dict[str, Any]], analyte_id: str) -> dict[str, Any] | None:
+    """El resultado más reciente de un examen. La lista ya llega ordenada de nuevo a viejo."""
+    for result in results:
+        if result["analyte_id"] == analyte_id and result.get("value_numeric") is not None:
+            return result
+    return None
+
+
+def _fluid_calculations(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for definition in FLUID_CALCULATIONS:
+        fluid = _latest_quantitative(results, definition["fluid"])
+        blood = _latest_quantitative(results, definition["blood"])
+        if not fluid or not blood:
+            continue
+        # Comparar números en unidades distintas produciría una cifra falsa: no se calcula.
+        if _normalize(fluid["unit"] or "") != _normalize(blood["unit"] or ""):
+            continue
+        fluid_value, blood_value = float(fluid["value_numeric"]), float(blood["value_numeric"])
+        if definition["operation"] == "ratio":
+            if blood_value == 0:
+                continue
+            value, unit = fluid_value / blood_value, None
+        else:
+            value, unit = blood_value - fluid_value, blood["unit"]
+        horas = _hours_between(_sample_moment(fluid), _sample_moment(blood))
+        items.append({
+            "id": definition["id"],
+            "label": definition["label"],
+            "value": round(value, 2),
+            "unit": unit,
+            "reference": definition["reference"],
+            "fluidResult": {
+                "analyteId": fluid["analyte_id"], "analyteName": fluid["analyte_name"],
+                "value": fluid_value, "unit": fluid["unit"], "sampleAt": _sample_moment(fluid),
+            },
+            "bloodResult": {
+                "analyteId": blood["analyte_id"], "analyteName": blood["analyte_name"],
+                "value": blood_value, "unit": blood["unit"], "sampleAt": _sample_moment(blood),
+            },
+            "hoursApart": None if horas is None else round(horas, 1),
+            # Una muestra lejana no invalida el número, pero cambia cuánto vale: se avisa.
+            "pairedSample": horas is not None and horas <= PAIRED_SAMPLE_HOURS,
+            "automaticClinicalAssessment": None,
+        })
+    return items
+
+
 def get_clinical_bundle(
     connection: sqlite3.Connection,
     principal: SessionPrincipal,
@@ -1925,6 +2032,7 @@ def get_clinical_bundle(
         "panelTemplates": panels,
         "results": results,
         "trends": _lab_trends(results),
+        "fluidCalculations": _fluid_calculations(results),
         "panelDrafts": panel_drafts,
         "textDrafts": text_drafts,
         "contracts": {
