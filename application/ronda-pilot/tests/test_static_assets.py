@@ -59,8 +59,23 @@ class StaticAssetTests(unittest.TestCase):
     def test_service_worker_never_caches_api(self) -> None:
         self.assertIn('url.pathname.startsWith("/api/")', self.service_worker)
         self.assertNotIn('"/api/', self.service_worker.split("STATIC_ASSETS", 1)[1].split("];", 1)[0])
-        self.assertIn('ronda-pilot-v0.9.0-hoja-impresa-34', self.service_worker)
-        self.assertNotIn('ronda-pilot-v0.9.0-foco-completo-33', self.service_worker)
+        self.assertIn('ronda-pilot-v0.9.0-ventana-app-35', self.service_worker)
+        self.assertNotIn('ronda-pilot-v0.9.0-hoja-impresa-34', self.service_worker)
+
+    def test_desktop_entry_point_opens_without_a_console_window(self) -> None:
+        """El acceso directo del escritorio y el .cmd tienen que abrir lo mismo.
+
+        La ventana negra de consola detrás de la aplicación era lo contrario de una
+        experiencia de escritorio; .pyw la evita porque Windows lo ejecuta con pythonw.
+        """
+        launcher = PROJECT_ROOT / "scripts" / "app.pyw"
+        self.assertTrue(launcher.is_file(), "Falta el punto de entrada de escritorio")
+        source = launcher.read_text(encoding="utf-8")
+        self.assertIn("--app=", source, "La ventana debe abrirse en modo aplicación")
+        self.assertIn("--user-data-dir=", source, "La ventana necesita su propio perfil")
+        self.assertIn("MessageBoxW", source, "Sin consola, los errores necesitan un aviso")
+        shortcut = (PROJECT_ROOT / "ABRIR_COMO_APP.cmd").read_text(encoding="utf-8")
+        self.assertIn("scripts\\app.pyw", shortcut)
 
     def test_client_does_not_persist_patient_data_in_browser_storage(self) -> None:
         combined = f"{self.javascript}\n{self.service_worker}"

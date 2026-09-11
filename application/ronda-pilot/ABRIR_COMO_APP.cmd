@@ -2,38 +2,21 @@
 setlocal
 cd /d "%~dp0"
 
-rem Abre Ronda en una ventana sin barra de direcciones ni pestanas, como una
-rem aplicacion de escritorio. No cambia el servidor: sigue siendo local y en loopback.
+rem Abre Ronda como aplicacion: una ventana propia, sin pestanas ni barra de
+rem direcciones y sin consola detras. Toda la logica vive en scripts\app.pyw,
+rem que es tambien lo que ejecuta el acceso directo del escritorio: una sola
+rem puerta de entrada, para que no se separen con el tiempo.
 
-set "WARDOS_URL=http://127.0.0.1:8042/"
-set "EDGE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
-if not exist "%EDGE%" set "EDGE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
-
-if not exist "%EDGE%" (
-  echo No se encontro Microsoft Edge en este computador.
-  echo Abre Ronda manualmente en %WARDOS_URL%
-  pause
-  exit /b 1
-)
-
-rem Comprueba que el servidor este arriba antes de abrir la ventana.
-py -3.12 -c "import urllib.request,sys; urllib.request.urlopen('%WARDOS_URL%', timeout=3)" >nul 2>nul
+where pyw >nul 2>nul
 if errorlevel 1 (
   echo.
-  echo Ronda no esta corriendo todavia. Iniciandolo...
-  start "" "%~dp0INICIAR_RONDA.cmd"
-  echo Esperando a que responda...
-  for /l %%i in (1,1,20) do (
-    timeout /t 1 /nobreak >nul
-    py -3.12 -c "import urllib.request,sys; urllib.request.urlopen('%WARDOS_URL%', timeout=2)" >nul 2>nul
-    if not errorlevel 1 goto abrir
-  )
-  echo No respondio a tiempo. Revisa la ventana del servidor.
+  echo Ronda necesita Python 3.12.
+  echo Instalalo desde https://www.python.org/downloads/ y vuelve a abrir este archivo.
+  echo.
   pause
   exit /b 1
 )
 
-:abrir
-start "" "%EDGE%" --app=%WARDOS_URL% --window-size=1440,960
+start "" pyw -3.12 "%~dp0scripts\app.pyw"
 endlocal
 exit /b 0
