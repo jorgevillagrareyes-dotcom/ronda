@@ -82,7 +82,10 @@ async function run() {
           await submit('#encounter-create-form', '/encounters');
           await fill('[data-encounter-draft] [name=subjectiveText]', 'Subjetivo ficticio de la jornada.');
           const confirm = page.locator('[data-confirm-encounter]'); await reveal(confirm); await confirm.click();
-          await expect(page.locator('[data-evolution-draft]')).toBeVisible();
+          // Las secciones del paciente funcionan como acordeón: abrir una cierra las demás,
+          // así que el borrador SOAP se revela abriendo su propia sección.
+          const draft = page.locator('[data-evolution-draft]'); await reveal(draft);
+          await expect(draft).toBeVisible();
           await expect.poll(async () => JSON.stringify((await composition()).evolutionDrafts)).toContain('Subjetivo ficticio');
         });
         await step('Laboratorio identificado, unidad y fecha automáticas', async () => {
@@ -182,7 +185,10 @@ async function run() {
           await expect(page.locator('#patient-dialog-content [data-set-episode-priority=MEDIUM]')).toHaveAttribute('aria-pressed', 'true');
           await expect(page.locator('#plan-create-form [name=text]')).toHaveValue('Plan sintético aún no guardado');
           await expect(page.locator('#task-create-form [name=title]')).toHaveValue('Pendiente sintético aún no guardado');
-          await expect(page.locator('#plan-create-form .draft-recovery-status')).toBeVisible();
+          // El acordeón dejó cerrada la sección del plan al escribir en la de pendientes;
+          // el borrador sigue ahí, y al abrirla se anuncia como recuperado.
+          const status = page.locator('#plan-create-form .draft-recovery-status'); await reveal(status);
+          await expect(status).toBeVisible();
         });
         await step('Plan y pendiente visibles en visita', async () => {
           await fill('#plan-create-form [name=text]', 'Plan profesional ficticio: reevaluar según hallazgos registrados.');

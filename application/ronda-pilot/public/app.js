@@ -902,7 +902,7 @@ function renderClinicalWorkspace(episode, clinical) {
     return `<article class="encounter-card" data-status="${escapeHtml(encounter.status)}"><header><div><strong>${escapeHtml(encounterTypeLabels[encounter.encounter_type])}</strong><span>${escapeHtml(encounterMoment)} · ${escapeHtml(encounter.author_name)} · v${encounter.version}</span></div><span class="status-badge">${escapeHtml(encounterStatusLabels[encounter.status])}</span></header><ul class="encounter-summary">${summary}</ul><button class="text-button" data-encounter-history="${escapeHtml(encounter.id)}" type="button">Ver versiones</button><div data-encounter-history-output="${escapeHtml(encounter.id)}" hidden></div>${editor}</article>`;
   }).join("") : '<p class="missing">No hay encuentros. Crear uno genera un borrador completamente vacío.</p>';
   const deviceCards = devices.length ? devices.map((device) => `<article class="device-card"><div><strong>${escapeHtml(device.custom_label || device.device_type_name)}</strong><span>${escapeHtml(device.location || "Ubicación sin registrar")} · ${escapeHtml(deviceStatusLabels[device.status])} · v${device.version}</span></div><form data-device-update="${escapeHtml(device.id)}" data-version="${device.version}" class="device-update-form"><select name="status">${Object.entries(deviceStatusLabels).map(([value, label]) => `<option value="${value}" ${device.status === value ? "selected" : ""}>${label}</option>`).join("")}</select><input name="changeReason" minlength="3" maxlength="500" placeholder="Motivo del cambio" required /><p class="form-error" hidden></p><button class="button button--ghost" type="submit">Actualizar</button></form></article>`).join("") : '<p class="missing">Sin dispositivos registrados.</p>';
-  const trendCards = (clinical.trends || []).length ? clinical.trends.map((trend) => { const latest = trend.points.at(-1); return `<article class="trend-card"><header><strong>${escapeHtml(trend.analyteName)}</strong><span>${escapeHtml(trend.unit || "Sin unidad")}</span></header>${renderTrendSvg(trend)}<p>Actual: <strong>${escapeHtml(latest.value)}</strong>${latest.delta == null ? "" : ` · cambio ${latest.delta > 0 ? "+" : ""}${escapeHtml(latest.delta.toFixed(2))} (${latest.percentDelta == null ? "% no calculable" : `${latest.percentDelta > 0 ? "+" : ""}${escapeHtml(latest.percentDelta.toFixed(1))}%`}) · ${escapeHtml({INCREASED:"aumentó",DECREASED:"disminuyó",UNCHANGED:"se mantuvo"}[latest.direction])}`}</p><small>Comparación numérica dentro de la misma unidad. Sin calificación clínica automática.</small></article>`; }).join("") : '<p class="missing">Aún no hay series cuantitativas comparables.</p>';
+  const trendCards = (clinical.trends || []).length ? clinical.trends.map((trend) => { const latest = trend.points.at(-1); return `<details class="trend-card"><summary><strong>${escapeHtml(trend.analyteName)}</strong><span class="trend-card__value">${escapeHtml(latest.value)}<small>${escapeHtml(trend.unit || "sin unidad")}</small></span>${latest.delta == null ? "" : `<span class="trend-card__delta">${latest.delta > 0 ? "+" : ""}${escapeHtml(latest.delta.toFixed(2))}</span>`}</summary><div class="trend-card__chart">${renderTrendSvg(trend)}<p>Actual: <strong>${escapeHtml(latest.value)}</strong>${latest.delta == null ? "" : ` · cambio ${latest.delta > 0 ? "+" : ""}${escapeHtml(latest.delta.toFixed(2))} (${latest.percentDelta == null ? "% no calculable" : `${latest.percentDelta > 0 ? "+" : ""}${escapeHtml(latest.percentDelta.toFixed(1))}%`}) · ${escapeHtml({INCREASED:"aumentó",DECREASED:"disminuyó",UNCHANGED:"se mantuvo"}[latest.direction])}`}</p><small>Comparación numérica dentro de la misma unidad. Sin calificación clínica automática.</small></div></details>`; }).join("") : '<p class="missing">Aún no hay series cuantitativas comparables.</p>';
   const resultCards = results.length ? results.map((result) => {
     const value = result.result_type === "QUANTITATIVE" ? result.value_numeric : result.value_text;
     const humanAssessmentOptions = [["", "Sin evaluación clínica"], ["IMPROVED", "Mejoró · evaluación humana"], ["WORSENED", "Empeoró · evaluación humana"], ["STABLE", "Estable · evaluación humana"], ["UNCERTAIN", "Incierto · evaluación humana"]]
@@ -2332,6 +2332,18 @@ function createPatientSectionDisclosure(node, index) {
   node.classList.add("workspace-section-content");
   node.before(details);
   details.append(summary, node);
+  // Acordeón: abrir una sección cierra las demás del mismo grupo. Con cuatro desplegadas
+  // hay que recorrer media pantalla para llegar a la siguiente.
+  //
+  // Va en el clic y no en el evento `toggle` a propósito: al reconstruir la ficha, cada
+  // sección restaura su estado asignando `open`, y eso también dispara `toggle`. Cerrando
+  // ahí, una restauración de dos secciones abiertas se cerraba sola a sí misma.
+  summary.addEventListener("click", () => {
+    if (details.open) return;
+    details.parentElement?.querySelectorAll(":scope > details[data-patient-section][open]").forEach((other) => {
+      if (other !== details) other.open = false;
+    });
+  });
   details.addEventListener("toggle", () => {
     if (!metric) status.textContent = details.open ? "Cerrar" : "Abrir";
     if (details.open) state.openPatientSections.add(id);
