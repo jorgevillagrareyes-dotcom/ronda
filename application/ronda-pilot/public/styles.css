@@ -1051,6 +1051,13 @@ p { line-height: 1.55; }
 .indication-row textarea:hover { border-color: var(--line); }
 .indication-row textarea:focus { outline: none; border-color: var(--blue-700); background: var(--surface); box-shadow: 0 0 0 3px rgb(10 107 168 / 14%); }
 .indication-row textarea:disabled { opacity: .6; }
+/* Confirmación de guardado: la etiqueta se marca un segundo y vuelve. Catorce avisos
+   flotantes por una hoja de indicaciones serían peor que no avisar. */
+.indication-row.is-saved .indication-row__label { color: var(--success-700); }
+.indication-row.is-saved .indication-row__label::after { content: " ✓"; }
+@media (prefers-reduced-motion: no-preference) {
+  .indication-row__label { transition: color .18s ease; }
+}
 
 /* En Modo visita y en el papel, la hoja se lee: etiqueta y texto, nada más. */
 .visit-indications { margin: 14px 0; }

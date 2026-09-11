@@ -1,0 +1,66 @@
+{
+  "etapas": [
+    {
+      "etapa": "Abrir la aplicación",
+      "interacciones": 0,
+      "segundos": 3.4,
+      "captura": "1-abrir-la-aplicaci-n.png"
+    },
+    {
+      "etapa": "Ingresar un paciente nuevo",
+      "interacciones": 9,
+      "segundos": 1.9,
+      "captura": "2-ingresar-un-paciente-nuevo.png"
+    },
+    {
+      "etapa": "Completar el ingreso clínico",
+      "interacciones": 12,
+      "segundos": 2.1,
+      "captura": "3-completar-el-ingreso-cl-nico.png"
+    },
+    {
+      "etapa": "Registrar el problema principal",
+      "interacciones": 4,
+      "segundos": 0.7,
+      "captura": "4-registrar-el-problema-principal.png"
+    },
+    {
+      "etapa": "Dictar las indicaciones del día",
+      "interacciones": 9,
+      "segundos": 1.2,
+      "captura": "5-dictar-las-indicaciones-del-d-a.png"
+    },
+    {
+      "etapa": "Registrar laboratorio de ingreso",
+      "interacciones": 13,
+      "segundos": 1.9,
+      "captura": "6-registrar-laboratorio-de-ingreso.png"
+    },
+    {
+      "etapa": "Evolucionar y confirmar el encuentro",
+      "interacciones": 4,
+      "segundos": 1.4,
+      "captura": "7-evolucionar-y-confirmar-el-encuentro.png"
+    },
+    {
+      "etapa": "Dejar un pendiente y el plan",
+      "interacciones": 6,
+      "segundos": 1.1,
+      "captura": "8-dejar-un-pendiente-y-el-plan.png"
+    },
+    {
+      "etapa": "Leer el Modo visita",
+      "interacciones": 1,
+      "segundos": 0.6,
+      "captura": "9-leer-el-modo-visita.png"
+    },
+    {
+      "etapa": "Volver a la sala y revisar pendientes",
+      "interacciones": 2,
+      "segundos": 0.5,
+      "captura": "10-volver-a-la-sala-y-revisar-pendientes.png"
+    }
+  ],
+  "interaccionesTotales": 60,
+  "erroresDeConsola": []
+}

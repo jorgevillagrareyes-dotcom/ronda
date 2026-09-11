@@ -384,9 +384,18 @@ function bindIndicationSheet(root, episode) {
           }),
         });
         field.dataset.version = String(saved.item.version || 0);
-        field.closest(".indication-row")?.classList.toggle("is-written", Boolean(text));
+        const row = field.closest(".indication-row");
+        row?.classList.toggle("is-written", Boolean(text));
+        // Guardar sin avisar deja la duda de si se guardó. Un aviso flotante por cada una
+        // de catorce secciones sería peor: la fila se marca un segundo y vuelve a su sitio.
+        row?.classList.add("is-saved");
+        setTimeout(() => row?.classList.remove("is-saved"), 1200);
         error.hidden = true;
-        await refreshEpisode(episode.id, "indications");
+        // No se recarga la ficha entera. Con catorce secciones eso son catorce
+        // reconstrucciones del espacio del paciente, y una de ellas alcanzó a reemplazar el
+        // campo siguiente mientras se escribía: el guardado de esa sección se perdía.
+        // Se actualiza el estado en memoria y, si Modo visita está a la vista, solo su lista.
+        applySavedIndication(saved.item, field.dataset.indicationSection, text);
       } catch (problem) {
         error.textContent = problem.message || "No fue posible guardar la indicación";
         error.hidden = false;
@@ -395,6 +404,29 @@ function bindIndicationSheet(root, episode) {
       }
     });
   });
+}
+
+// Mantiene la hoja en memoria al día tras guardar una sección, conservando el orden fijo,
+// y refresca Modo visita solo si está a la vista.
+function applySavedIndication(item, sectionCode, text) {
+  const hoja = state.activeIndications;
+  if (!hoja) return;
+  const orden = hoja.sections.map((section) => section.code);
+  const entries = (hoja.entries || []).filter((entry) => entry.section_code !== sectionCode);
+  if (text) {
+    entries.push({
+      id: item.id,
+      section_code: sectionCode,
+      sectionLabel: item.sectionLabel,
+      text,
+      version: item.version,
+    });
+  }
+  entries.sort((left, right) => orden.indexOf(left.section_code) - orden.indexOf(right.section_code));
+  hoja.entries = entries;
+  hoja.writtenCount = entries.length;
+  const visita = document.querySelector(".visit-indications");
+  if (visita) visita.outerHTML = renderIndicationsForVisit(hoja);
 }
 
 function bindPriorityQuickControls(root) {
@@ -3603,6 +3635,13 @@ function toast(message, isError = false, action = null) {
     element.append(button);
   }
   elements.toastRegion.append(element);
+  // Trabajando rápido —ocho indicaciones seguidas, tres exámenes— los avisos se apilaban
+  // hasta tapar media pantalla. Se conservan los tres últimos: el cuarto ya no se lee, y
+  // el que trae una acción para deshacer nunca se descarta por uno más nuevo.
+  const vivos = [...elements.toastRegion.children];
+  vivos.slice(0, Math.max(0, vivos.length - 3))
+    .filter((item) => !item.querySelector(".toast__action"))
+    .forEach((item) => item.remove());
   setTimeout(() => element.remove(), action ? 8000 : 4500);
 }
 
