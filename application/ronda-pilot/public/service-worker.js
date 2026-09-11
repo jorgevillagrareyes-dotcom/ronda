@@ -1,5 +1,5 @@
-const CACHE_NAME = "ronda-pilot-v0.9.0-foco-completo-33";
-const STATIC_ASSETS = ["/", "/styles.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
+const CACHE_NAME = "ronda-pilot-v0.9.0-hoja-impresa-34";
+const STATIC_ASSETS = ["/", "/styles.css", "/print.css", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)));

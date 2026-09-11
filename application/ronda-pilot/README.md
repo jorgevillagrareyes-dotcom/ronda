@@ -162,6 +162,7 @@ ronda-pilot/
 ├── public/
 │   ├── index.html               Estructura accesible de la interfaz
 │   ├── styles.css               Diseño responsivo
+│   ├── print.css                Diseño de la hoja impresa (A4)
 │   ├── app.js                   Cliente web y llamadas a la API
 │   ├── manifest.webmanifest     Metadatos PWA
 │   ├── service-worker.js        Caché exclusiva de archivos estáticos
@@ -171,6 +172,7 @@ ronda-pilot/
 │   ├── check.py                 Verifica runtime, migraciones e integridad
 │   ├── validate_synthetic_flow.py Valida I1/I2 sin tocar la base activa
 │   ├── catalog_evidence_library.py Cataloga fichas por ruta, versión, fecha y hash
+│   ├── print_preview.py         Rinde la hoja impresa en PNG y PDF A4, en base temporal
 │   ├── launch.py                Inicia y abre el navegador
 │   ├── serve.py                 Inicia sin abrir pestañas, para reinicios controlados
 │   └── run.py                   Inicia el servidor local

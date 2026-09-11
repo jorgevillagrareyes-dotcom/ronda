@@ -103,6 +103,11 @@ def _boolean(value: Any, label: str) -> bool:
     raise ValueError(f"{label} debe ser verdadero o falso")
 
 
+def _cuenta(total: int, singular: str, plural: str) -> str:
+    """«1 imágenes registradas» se lee como descuido, y esta línea se imprime."""
+    return f"{total} {singular if total == 1 else plural}"
+
+
 def _treatment_classification(
     payload: dict[str, Any], current: dict[str, Any] | None = None
 ) -> tuple[str, str]:
@@ -1372,8 +1377,11 @@ def _visit_summary(
     summary["briefPresentation"] = [
         f"{episode['display_alias']} · {episode['age_years'] if episode['age_years'] is not None else 'Edad sin registrar'} · {episode['hospital_days'] if episode['hospital_days'] is not None else 'Días hospitalizado sin registrar'}.",
         episode["reason_for_admission"] or "Causa de hospitalización: Sin registrar.",
-        f"{len(trajectory)} encuentros confirmados · {len(lab_latest)} laboratorios actuales · {len(imaging)} imágenes registradas.",
-        f"{len(active_tasks)} pendientes abiertos · {len(objectives)} objetivos activos.",
+        f"{_cuenta(len(trajectory), 'encuentro confirmado', 'encuentros confirmados')}"
+        f" · {_cuenta(len(lab_latest), 'laboratorio actual', 'laboratorios actuales')}"
+        f" · {_cuenta(len(imaging), 'imagen registrada', 'imágenes registradas')}.",
+        f"{_cuenta(len(active_tasks), 'pendiente abierto', 'pendientes abiertos')}"
+        f" · {_cuenta(len(objectives), 'objetivo activo', 'objetivos activos')}.",
     ]
     return summary
 

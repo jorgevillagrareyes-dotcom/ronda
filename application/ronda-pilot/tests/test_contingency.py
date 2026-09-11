@@ -14,7 +14,7 @@ from wardos.contingency import complete_visit_preparation, get_contingency_bundl
 from wardos.database import Database  # noqa: E402
 from wardos.management import create_plan_entry, create_problem, create_task  # noqa: E402
 from wardos.perioperative import create_perioperative_record  # noqa: E402
-from wardos.repository import create_episode  # noqa: E402
+from wardos.repository import create_episode, get_episode, update_episode  # noqa: E402
 from wardos.security import SessionPrincipal  # noqa: E402
 
 
@@ -59,7 +59,59 @@ class ContingencyI6Tests(unittest.TestCase):
         self.assertIn("Ronda 0.7.0 · episodio v1", document)
         self.assertGreaterEqual(document.count("Sin registrar"), 8)
         self.assertIn("no es ficha clínica oficial", document.lower())
-        self.assertIn("@media print", document)
+
+    def test_printed_sheet_styles_survive_the_security_policy(self) -> None:
+        """La hoja se imprimía sin ningún formato y ninguna prueba de texto lo veía.
+
+        La política declara style-src 'self': un <style> incrustado se bloquea en silencio
+        y el documento sale como texto plano. El estilo tiene que venir de un archivo
+        servido, así que aquí se comprueban las dos mitades: que la hoja lo enlace sin
+        llevar estilo en línea, y que ese archivo exista con las reglas de papel.
+        """
+        with self.database.connect() as connection:
+            document = render_round_sheet(connection, self.principal, self.episode["id"], version="0.9.0")
+        self.assertIn('<link rel="stylesheet" href="/print.css">', document)
+        self.assertNotIn("<style", document)
+        self.assertNotIn("style=", document.split("<body", 1)[1])
+        hoja = (PROJECT_ROOT / "public" / "print.css").read_text(encoding="utf-8")
+        self.assertIn("@media print", hoja)
+        self.assertIn("@page", hoja)
+        self.assertIn("size: A4", hoja)
+        for selector in (".patient-page", ".masthead", ".allergy--known", "table.lab", "ul.tasks"):
+            self.assertIn(selector, hoja, msg=f"La hoja usa {selector} pero print.css no lo define")
+
+    def test_every_printed_page_identifies_the_patient(self) -> None:
+        """Las hojas se separan sobre la mesa: una página sin alias no se puede devolver."""
+        with self.database.connect() as connection:
+            document = render_round_sheet(connection, self.principal, self.episode["id"], version="0.9.0")
+        # El navegador solo repite en cada página un thead y un tfoot de tabla.
+        self.assertIn('<table class="sheet">', document)
+        self.assertIn('<thead><tr><th>', document)
+        self.assertIn('<tfoot><tr><td>', document)
+        self.assertIn('class="masthead__alias">Paciente imprimible ficticio', document)
+        hoja = (PROJECT_ROOT / "public" / "print.css").read_text(encoding="utf-8")
+        self.assertIn("table.sheet > thead { display: table-header-group; }", hoja)
+        self.assertIn("table.sheet > tfoot { display: table-footer-group; }", hoja)
+
+    def test_printed_dates_are_readable_and_allergies_come_from_the_record(self) -> None:
+        """Una marca ISO no es una fecha para quien lee en papel, y la alergia debe salir."""
+        with self.database.transaction() as connection:
+            episode = get_episode(connection, self.principal, self.episode["id"])
+            update_episode(connection, self.principal, self.episode["id"], {
+                "expectedVersion": episode["version"],
+                "allergiesWithReactions": "Penicilina: exantema ficticio documentado.",
+            }, "i6-allergy")
+            create_task(connection, self.principal, self.episode["id"], {
+                "title": "Pendiente ficticio con plazo", "ownerUserId": self.principal.user_id,
+                "priority": "CRITICAL", "priorityReason": "Riesgo ficticio visible",
+                "dueAt": "2026-08-15T06:00:00+00:00",
+            }, "i6-task-due")
+        with self.database.connect() as connection:
+            document = render_round_sheet(connection, self.principal, self.episode["id"], version="0.9.0")
+        self.assertIn("ALERGIA CONOCIDA", document)
+        self.assertIn("Penicilina: exantema ficticio documentado.", document)
+        self.assertIn("vence 15-08-2026 06:00", document)
+        self.assertNotIn("2026-08-15T06:00", document)
 
     def test_printed_sheet_carries_treatment_procedures_and_the_human_plan(self) -> None:
         """H4: la hoja debe ser el equivalente impreso de la visita, no una versión antigua."""

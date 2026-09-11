@@ -9,6 +9,7 @@ from typing import Any
 
 from .audit import append_audit_event
 from .composition import get_composition_bundle
+from .repository import get_episode
 from .security import SessionPrincipal
 
 
@@ -213,6 +214,101 @@ def _list(items: list[Any], formatter, empty: str = "Sin registrar") -> str:
     return "<ul>" + "".join(f"<li>{formatter(item)}</li>" for item in items) + "</ul>"
 
 
+def _fecha(value: Any, *, con_hora: bool = True) -> str:
+    """Las marcas ISO son para máquinas; en papel se lee 14-08-2026 06:30.
+
+    Si el texto no es una fecha reconocible se imprime tal cual: la hoja transcribe lo
+    registrado y nunca descarta un dato por no poder darle formato.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    return parsed.strftime("%d-%m-%Y %H:%M") if con_hora else parsed.strftime("%d-%m-%Y")
+
+
+def _allergy_band(value: Any) -> str:
+    """Las alergias encabezan la hoja igual que encabezan la ficha.
+
+    Rojo solo cuando hay una alergia conocida. «Sin registrar» es ausencia de dato, se
+    imprime en gris y sigue siendo visible: nunca se omite ni se interpreta como negada.
+    El valor viene del perfil de ingreso del episodio, que es lo mismo que muestra la
+    pantalla: antes se leía de un campo que el resumen no trae, así que la hoja decía
+    «Sin registrar» incluso con una alergia documentada.
+    """
+    value = str(value or "").strip()
+    if not value:
+        return '<div class="allergy allergy--unknown"><strong>Alergias</strong><span>Sin registrar</span></div>'
+    if value.lower().startswith("niega alergias"):
+        return f'<div class="allergy allergy--none"><strong>Alergias</strong><span>{escape(value)}</span></div>'
+    return f'<div class="allergy allergy--known"><strong>ALERGIA CONOCIDA</strong><span>{escape(value)}</span></div>'
+
+
+LAB_GROUPS = (
+    ("HEMOGRAMA", "Hemograma"),
+    ("ELECTROLITOS", "Electrolitos"),
+    ("INFLAMACION", "Parámetros inflamatorios"),
+    ("HEPATICO", "Perfil hepático"),
+    ("RENAL", "Perfil renal"),
+    ("OTHER", "Otros"),
+)
+
+
+def _lab_table(items: list[Any]) -> str:
+    """Los resultados se leen mejor en columnas alineadas que en una lista corrida.
+
+    El orden por grupo clínico es el mismo de Modo visita: quien lee la hoja ya sabe
+    dónde está cada examen porque lo busca en el mismo sitio que en pantalla.
+    """
+    if not items:
+        return '<p class="missing">Laboratorio: Sin registrar</p>'
+    conocidos = {category for category, _ in LAB_GROUPS}
+    cuerpos = []
+    for category, label in LAB_GROUPS:
+        grupo = [
+            item for item in items
+            if (item.get("category") if item.get("category") in conocidos else "OTHER") == category
+        ]
+        if not grupo:
+            continue
+        filas = "".join(
+            "<tr>"
+            f"<td>{escape(item['analyte_name'])}</td>"
+            f"<td class=\"num\">{_missing(item['value_numeric'] if item['value_numeric'] is not None else item['value_text'])}</td>"
+            f"<td class=\"unit\">{escape(item['unit'] or '')}</td>"
+            f"<td class=\"date\">{escape(_fecha(item.get('sample_datetime')))}</td>"
+            "</tr>"
+            for item in grupo
+        )
+        cuerpos.append(
+            f'<tbody><tr class="group"><th colspan="4">{escape(label)}</th></tr>{filas}</tbody>'
+        )
+    return (
+        '<table class="lab"><thead><tr><th>Examen</th><th class="num">Valor</th>'
+        '<th class="unit">Unidad</th><th class="date">Muestra</th></tr></thead>'
+        f"{''.join(cuerpos)}</table>"
+    )
+
+
+def _task_list(items: list[Any]) -> str:
+    """Un pendiente crítico o vencido se marca; el resto queda en tinta normal."""
+    if not items:
+        return '<p class="missing">Pendientes: Sin registrar</p>'
+    filas = []
+    for item in items:
+        urgente = str(item.get("priority") or "").upper() in {"CRITICAL", "HIGH"}
+        marca = ' class="urgent"' if urgente else ""
+        plazo = f" · vence {escape(_fecha(item['due_at']))}" if item.get("due_at") else ""
+        filas.append(
+            f"<li{marca}><strong>{escape(item['title'])}</strong>"
+            f"<span>{escape(item['owner_name'] or 'Sin asignación')}{plazo}</span></li>"
+        )
+    return f'<ul class="tasks">{"".join(filas)}</ul>'
+
+
 def _treatment_line(item: dict[str, Any]) -> str:
     detail = " · ".join(
         escape(str(value)) for value in (item.get("dose"), item.get("route"), item.get("frequency")) if value
@@ -272,23 +368,61 @@ def render_round_sheet(
         # impreso. Nada se interpreta aquí: se transcribe lo registrado.
         treatments = [item for item in bundle["hospitalTreatments"] if item["status"] == "ACTIVE"]
         procedures = bundle["perioperativeRecords"]
+        episode = get_episode(connection, principal, current_id) or {}
+        allergies = _allergy_band((episode.get("admission_profile") or {}).get("allergiesWithReactions"))
+        # La hoja es una tabla porque el navegador solo repite en cada página impresa un
+        # thead y un tfoot. Así el alias del paciente y la advertencia viajan en todas las
+        # hojas: sobre la mesa las páginas se separan, y una hoja 2 sin identificación es
+        # un riesgo, no un detalle de maquetación.
         pages.append(f"""
         <article class="patient-page">
-          <header><div><p>RONDA · HOJA DE CONTINGENCIA FICTICIA</p><h1>{escape(one['displayAlias'])}</h1></div><div class="stamp">Exportado {escape(exported_at)}<br>Ronda {escape(version)} · episodio v{episode_row['version']}<br>Datos actualizados {escape(episode_row['updated_at'])}</div></header>
-          <section class="brief"><h2>Presentación breve</h2>{_list(summary['briefPresentation'], lambda item: escape(item))}</section>
-          <div class="blocks">
-            <section><h2>1 · Identificación y tiempo</h2><p>Edad: {_missing(one['ageYears'], ' años')} · Hospitalización: {_missing(one['hospitalDays'], ' días')}</p><h3>Antimicrobianos</h3>{_list(courses, lambda item: f"{escape(item['agentName'])}: día {escape(str(item['dayCount']))}", 'Días de antimicrobiano: Sin registrar')}</section>
-            <section><h2>2 · Contexto clínico</h2><p>Causa: {_missing(two['reasonForAdmission'])}</p><h3>Problemas de hospitalización</h3>{_list(two['hospitalizationProblems'], lambda item: escape(item['title']))}<h3>Patologías de base</h3>{_list(two['basePathologies'], lambda item: escape(item['title']))}</section>
-            <section><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p>{_list(three['encounters'], lambda item: f"{escape(item['periodStart'])}: {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
-            <section><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_list(four['laboratory'], lambda item: f"{escape(item['analyte_name'])}: {_missing(item['value_numeric'] if item['value_numeric'] is not None else item['value_text'])} {escape(item['unit'] or '')}", 'Laboratorio: Sin registrar')}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"{escape(item['study_type'])}: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
-            <section><h2>5 · Tratamiento y procedimientos</h2><h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
-            <section><h2>6 · Acción</h2><h3>Plan escrito por el profesional</h3>{_list(five['humanPlans'], _plan_line, 'Plan profesional: Sin registrar')}<h3>Pendientes</h3>{_list(five['openTasks'], lambda item: f"{escape(item['title'])} · {escape(item['owner_name'] or 'Sin asignación')}", 'Pendientes: Sin registrar')}<h3>Objetivos</h3>{_list(five['activeObjectives'], lambda item: escape(item['formulation']), 'Objetivos: Sin registrar')}<div class="suggestions"><strong>Sugerencias Ronda</strong><br>Biblioteca desactivada; no mezcladas con el plan humano.</div></section>
+        <table class="sheet">
+          <thead><tr><th>
+            <div class="masthead">
+              <div class="masthead__brand">
+                <svg viewBox="0 0 64 64" width="17" height="17" aria-hidden="true"><path d="M32 8a24 24 0 1 1-17 7" fill="none" stroke="#0b2b47" stroke-width="9" stroke-linecap="round"/><circle cx="32" cy="8" r="7" fill="#0b2b47"/></svg>
+                <span>Ronda</span>
+                <span class="masthead__kind">Hoja de visita · caso ficticio</span>
+                <span class="masthead__alias">{escape(one['displayAlias'])}</span>
+              </div>
+              <div class="stamp">Exportado {escape(_fecha(exported_at))}<br>Ronda {escape(version)} · episodio v{episode_row['version']}<br>Datos actualizados {escape(_fecha(episode_row['updated_at']))}</div>
+            </div>
+          </th></tr></thead>
+
+          <tfoot><tr><td>
+            <footer>
+              <span>Solo simulación · No usar datos reales · Esta hoja no es ficha clínica oficial.</span>
+              <span class="footer__alias">{escape(one['displayAlias'])}</span>
+            </footer>
+          </td></tr></tfoot>
+
+          <tbody><tr><td>
+          <div class="identity">
+            <h1>{escape(one['displayAlias'])}</h1>
+            <p class="identity__meta">{_missing(one['ageYears'], ' años')} · {_missing(one['hospitalDays'], ' días')} de hospitalización · {_missing(two['reasonForAdmission'])}</p>
           </div>
-          <footer>Solo simulación · No usar datos reales · Esta hoja no es ficha clínica oficial.</footer>
+
+          {allergies}
+
+          <section class="brief"><h2>Presentación breve</h2>{_list(summary['briefPresentation'], lambda item: escape(item))}</section>
+
+          <div class="blocks">
+            <section><h2>1 · Identificación y tiempo</h2><h3>Antimicrobianos</h3>{_list(courses, lambda item: f"{escape(item['agentName'])}: día {escape(str(item['dayCount']))}", 'Días de antimicrobiano: Sin registrar')}</section>
+            <section><h2>2 · Contexto clínico</h2><h3>Problemas de hospitalización</h3>{_list(two['hospitalizationProblems'], lambda item: escape(item['title']))}<h3>Patologías de base</h3>{_list(two['basePathologies'], lambda item: escape(item['title']))}</section>
+            <section class="span"><h2>3 · Historia y trayectoria</h2><p>Ingreso: {_missing(three['admissionContext'])}</p>{_list(three['encounters'], lambda item: f"<span class=\"date\">{escape(_fecha(item['periodStart']))}</span> {_missing(item['subjective'])}", 'Evolución confirmada: Sin registrar')}</section>
+            <section class="span"><h2>4 · Resultados y tendencias</h2><h3>Laboratorio</h3>{_lab_table(four['laboratory'])}<h3>Imágenes</h3>{_list(four['imaging'], lambda item: f"<strong>{escape(item['study_type'])}</strong>: {_missing(item['human_summary'] or item['report_text'])}", 'Imágenes: Sin registrar')}<p class="notice">La tendencia es numérica; Ronda no concluye mejoría ni deterioro.</p></section>
+            <section class="span"><h2>5 · Tratamiento y procedimientos</h2><h3>Tratamiento hospitalario</h3>{_list(treatments, _treatment_line, 'Tratamiento hospitalario: Sin registrar')}<h3>Procedimientos</h3>{_list(procedures, _procedure_line, 'Procedimientos: Sin registrar')}</section>
+            <section class="span"><h2>6 · Acción</h2><h3>Plan escrito por el profesional</h3><div class="human-plan">{_list(five['humanPlans'], _plan_line, 'Plan profesional: Sin registrar')}</div><h3>Pendientes</h3>{_task_list(five['openTasks'])}<h3>Objetivos</h3>{_list(five['activeObjectives'], lambda item: escape(item['formulation']), 'Objetivos: Sin registrar')}<div class="suggestions"><strong>Sugerencias Ronda</strong> · Biblioteca desactivada; no mezcladas con el plan humano.</div></section>
+          </div>
+          </td></tr></tbody>
+        </table>
         </article>
         """)
     if not pages:
         pages.append('<article class="patient-page"><h1>Censo sin episodios activos</h1><p class="missing">Sin registrar</p></article>')
-    return f"""<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ronda · Hoja de ronda</title><style>
-    *{{box-sizing:border-box}} body{{margin:0;color:#10161f;background:#f5f7f9;font:12px/1.45 Arial,sans-serif}} .patient-page{{width:210mm;min-height:297mm;margin:10mm auto;padding:12mm;background:white;page-break-after:always}} header{{display:flex;justify-content:space-between;gap:15px;border-bottom:2px solid #0b2b47}} header p{{margin:0;color:#0a6ba8;font-weight:bold;letter-spacing:.08em}} h1{{margin:4px 0 10px;font-size:25px}} h2{{margin:0 0 7px;color:#0b2b47;font-size:14px}} h3{{margin:8px 0 3px;font-size:11px;color:#56657a;text-transform:uppercase;letter-spacing:.05em}} .stamp{{font-size:9px;text-align:right}} .brief{{margin:10px 0;padding:9px 11px;background:#eef4fa;border:1px solid #d9e9f6}} .blocks{{display:grid;grid-template-columns:1fr 1fr;gap:8px}} .blocks section{{padding:9px;border:1px solid #dce3ea;border-radius:5px}} .blocks section:last-child{{grid-column:1/-1}} ul{{margin:4px 0;padding-left:17px}} p{{margin:4px 0}} em{{color:#56657a;font-style:normal}} .missing{{color:#56657a}} .notice,.suggestions{{margin-top:7px;padding:6px;background:#f5f7f9;border-left:3px solid #dce3ea}} footer{{margin-top:10px;padding-top:8px;border-top:1px solid #dce3ea;font-size:9px;text-align:center}} @media print{{body{{background:white}}.patient-page{{margin:0;box-shadow:none}}}} @page{{size:A4;margin:0}}
-    </style></head><body>{''.join(pages)}</body></html>"""
+    # La hoja enlaza public/print.css en vez de llevar un <style> incrustado: la política
+    # de seguridad declara style-src 'self', que bloquea el estilo en línea sin avisar. Así
+    # se imprimió sin ningún formato desde que se escribió, y las pruebas de texto no
+    # podían verlo. El enlace satisface la política sin debilitarla para el resto de la
+    # aplicación.
+    return f"""<!doctype html><html lang="es-CL"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Ronda · Hoja de ronda</title><link rel="stylesheet" href="/print.css"></head><body>{''.join(pages)}</body></html>"""
