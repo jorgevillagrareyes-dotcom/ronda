@@ -1,11 +1,11 @@
 {
   "patients": 30,
   "encounters": 90,
-  "laboratoryResults": 90,
-  "censusSeconds": 0.001,
-  "singleVisitSummarySeconds": 0.003,
-  "fullCensusPrintSeconds": 0.0187,
-  "printBytes": 66972,
+  "laboratoryResults": 6000,
+  "censusSeconds": 0.0014,
+  "singleVisitSummarySeconds": 0.015,
+  "fullCensusPrintSeconds": 0.2106,
+  "printBytes": 155528,
   "summaryHasFiveBlocks": true,
   "integrity": "ok",
   "thresholdsPassed": true

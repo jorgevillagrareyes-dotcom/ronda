@@ -182,6 +182,39 @@ class HttpFlowTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn("EPISODE_EXPORTED", [item["action"] for item in actividad["items"]])
 
+    def test_routes_match_by_shape_so_a_deeper_path_never_shadows_another(self) -> None:
+        """El enrutado comparaba prefijo y sufijo por separado, y eso deja una puerta abierta.
+
+        `/api/episodes/<id>/loquesea/indications` empieza por «/api/episodes/» y termina en
+        «/indications»: entraba en una rama que no le tocaba. Hoy la comparación exige la
+        forma completa —mismo número de segmentos, literales en su sitio— y un camino con
+        un segmento de más ya no corresponde a ninguna ruta.
+        """
+        cookie, csrf = self.login()
+        headers = {"Cookie": cookie, "X-CSRF-Token": csrf}
+        episode = self.create_episode(headers, alias="Forma de ruta ficticia")
+
+        # La ruta real responde.
+        status, _, _ = self.request("GET", f"/api/episodes/{episode['id']}/indications", headers={"Cookie": cookie})
+        self.assertEqual(200, status)
+
+        # Con un segmento de más deja de corresponder: cae al servidor de estáticos, que
+        # devuelve la aplicación, nunca los datos de otro paciente ni un error de servidor.
+        for intruso in (
+            f"/api/episodes/{episode['id']}/loquesea/indications",
+            f"/api/episodes/{episode['id']}/x/composition",
+            "/api/episodes/uno/dos/round-sheet",
+        ):
+            conexion = HTTPConnection("127.0.0.1", self.port, timeout=3)
+            conexion.request("GET", intruso, headers={"Cookie": cookie, "Origin": f"http://127.0.0.1:{self.port}"})
+            respuesta = conexion.getresponse()
+            cuerpo = respuesta.read().decode("utf-8")
+            tipo = respuesta.getheader("Content-Type", "")
+            conexion.close()
+            self.assertEqual(200, respuesta.status, msg=intruso)
+            self.assertNotIn("application/json", tipo, msg=intruso)
+            self.assertNotIn("display_alias", cuerpo, msg=intruso)
+
     def test_repeated_wrong_passwords_lock_the_account_for_a_while(self) -> None:
         """Sin límite, probar contraseñas contra la base local era gratis.
 

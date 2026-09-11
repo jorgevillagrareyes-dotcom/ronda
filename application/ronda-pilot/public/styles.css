@@ -1,4 +1,18 @@
-﻿:root {
+/* Capas de cascada.
+ *
+ * El orden de la línea siguiente decide quién gana un conflicto, y no la especificidad
+ * del selector: una regla de `vistas` gana a una de `componentes` aunque sea más
+ * simple. Antes eso se resolvía leyendo el archivo entero y contando selectores.
+ *
+ *   base        variables, tipografía y elementos desnudos
+ *   componentes botón, control segmentado, campo, tarjeta: piezas sin contexto
+ *   vistas      censo, ficha, visita, laboratorio: cada pantalla y lo suyo
+ *   adaptacion  teléfono, movimiento reducido, impresión: ajustes por contexto
+ */
+@layer base, componentes, vistas, adaptacion;
+
+@layer base {
+:root {
   --ink: #10161f;
   --ink-2: #3d4a5c;
   --muted: #56657a;
@@ -296,6 +310,9 @@ p { line-height: 1.55; }
 .empty-state__illustration { display: grid; width: 84px; height: 84px; place-items: center; margin-bottom: 24px; color: var(--green-700); background: var(--green-50); border: 1px dashed rgb(10 107 168 / 35%); border-radius: 50%; font-size: 2rem; }
 .empty-state h2 { margin-bottom: 12px; font-size: 1.6rem; font-weight: 620; letter-spacing: -.02em; }
 .empty-state > p:not(.eyebrow) { max-width: 580px; margin-bottom: 24px; color: var(--muted); }
+}
+
+@layer componentes {
 /* Control segmentado de la mesa «Fundamentos»: una sola pista y la opción elegida
    levantada sobre ella. Reemplaza a las filas de botones sueltos en todo el producto. */
 .segmented { display: inline-flex; flex: 0 0 auto; gap: 3px; padding: 3px; border-radius: 9px; background: var(--canvas-strong); }
@@ -315,6 +332,9 @@ p { line-height: 1.55; }
 .segmented button:not([aria-pressed="true"]):hover { color: var(--ink); }
 .segmented button:active { transform: scale(.985); }
 
+}
+
+@layer vistas {
 /* Censo, mesa «Censo» del lienzo. La tarjeta dice cuatro cosas y ninguna más: quién es,
    por qué está, en qué situación, y qué falta hacer con él. El punto de color a la
    izquierda del alias lleva la prioridad, así que la tarjeta no necesita ni marco de
@@ -1561,6 +1581,9 @@ p { line-height: 1.55; }
   .lab-essential-grid > :last-child { grid-column: auto; }
 }
 
+}
+
+@layer adaptacion {
 /* Diseño adaptativo v1: censo y ficha persistente en computador; ficha independiente en teléfono. */
 .perioperative-workspace { display: grid; gap: 12px; }
 .perioperative-list { display: grid; gap: 12px; margin-top: 14px; }
@@ -1886,3 +1909,5 @@ p { line-height: 1.55; }
   .mobile-nav { background: var(--surface) !important; backdrop-filter: none !important; }
 }
 
+
+}

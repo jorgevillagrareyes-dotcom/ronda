@@ -299,7 +299,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/tasks/") and path.endswith("/history"):
+        if self._route_params(path, "/api/tasks/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "management:read")
             task_id = path.removeprefix("/api/tasks/").removesuffix("/history")
@@ -307,7 +307,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 history = get_task_history(connection, principal, task_id)
             self._json(HTTPStatus.OK, history)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/history"):
+        if self._route_params(path, "/api/episodes/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "episode:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/history")
@@ -315,7 +315,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 history = get_episode_history(connection, principal, episode_id)
             self._json(HTTPStatus.OK, history)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/management"):
+        if self._route_params(path, "/api/episodes/{id}/management"):
             principal = self._principal()
             self._require_capability(principal, "management:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/management")
@@ -323,7 +323,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_management_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/clinical"):
+        if self._route_params(path, "/api/episodes/{id}/clinical"):
             principal = self._principal()
             self._require_capability(principal, "clinical:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/clinical")
@@ -331,7 +331,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_clinical_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/encounters/") and path.endswith("/history"):
+        if self._route_params(path, "/api/encounters/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "clinical:read")
             encounter_id = path.removeprefix("/api/encounters/").removesuffix("/history")
@@ -339,7 +339,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_encounter_history(connection, principal, encounter_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/lab-results/") and path.endswith("/history"):
+        if self._route_params(path, "/api/lab-results/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "clinical:read")
             lab_id = path.removeprefix("/api/lab-results/").removesuffix("/history")
@@ -347,7 +347,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_lab_result_history(connection, principal, lab_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/imaging/") and path.endswith("/history"):
+        if self._route_params(path, "/api/imaging/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             imaging_id = path.removeprefix("/api/imaging/").removesuffix("/history")
@@ -355,7 +355,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_imaging_history(connection, principal, imaging_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/perioperative/") and path.endswith("/history"):
+        if self._route_params(path, "/api/perioperative/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "perioperative:read")
             record_id = path.removeprefix("/api/perioperative/").removesuffix("/history")
@@ -363,7 +363,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_perioperative_history(connection, principal, record_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/hospital-treatments/") and path.endswith("/history"):
+        if self._route_params(path, "/api/hospital-treatments/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/history")
@@ -371,7 +371,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_hospital_treatment_history(connection, principal, treatment_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/medication-reconciliations/") and path.endswith("/history"):
+        if self._route_params(path, "/api/medication-reconciliations/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             reconciliation_id = path.removeprefix("/api/medication-reconciliations/").removesuffix("/history")
@@ -381,7 +381,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/perioperative"):
+        if self._route_params(path, "/api/episodes/{id}/perioperative"):
             principal = self._principal()
             self._require_capability(principal, "perioperative:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/perioperative")
@@ -392,7 +392,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 return
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/export"):
+        if self._route_params(path, "/api/episodes/{id}/export"):
             # Traspaso: al terminar la rotación, llevarse un paciente completo en un archivo
             # que otra instancia de Ronda pueda leer. Es un volcado de lo registrado, no un
             # resumen: nada se interpreta ni se omite por criterio del sistema.
@@ -425,7 +425,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, bundle)
             return
-        if path.startswith("/api/indications/") and path.endswith("/history"):
+        if self._route_params(path, "/api/indications/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             entry_id = path.removeprefix("/api/indications/").removesuffix("/history")
@@ -433,7 +433,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 items = list_indication_revisions(connection, principal, entry_id)
             self._json(HTTPStatus.OK, {"items": items})
             return
-        if path.startswith("/api/episodes/") and path.endswith("/indications"):
+        if self._route_params(path, "/api/episodes/{id}/indications"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/indications")
@@ -441,7 +441,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_indication_sheet(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/composition"):
+        if self._route_params(path, "/api/episodes/{id}/composition"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/composition")
@@ -449,7 +449,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_composition_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/continuity"):
+        if self._route_params(path, "/api/episodes/{id}/continuity"):
             principal = self._principal()
             self._require_capability(principal, "continuity:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/continuity")
@@ -457,7 +457,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_continuity_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/contingency"):
+        if self._route_params(path, "/api/episodes/{id}/contingency"):
             principal = self._principal()
             self._require_capability(principal, "contingency:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/contingency")
@@ -465,7 +465,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_contingency_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/evidence"):
+        if self._route_params(path, "/api/episodes/{id}/evidence"):
             principal = self._principal()
             self._require_capability(principal, "evidence:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/evidence")
@@ -473,7 +473,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_evidence_bundle(connection, principal, episode_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/") and path.endswith("/round-sheet"):
+        if self._route_params(path, "/api/episodes/{id}/round-sheet"):
             principal = self._principal()
             self._require_capability(principal, "contingency:read")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/round-sheet")
@@ -488,7 +488,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 document = render_round_sheet(connection, principal, version="0.9.0")
             self._html(HTTPStatus.OK, document)
             return
-        if path.startswith("/api/evolutions/") and path.endswith("/history"):
+        if self._route_params(path, "/api/evolutions/{id}/history"):
             principal = self._principal()
             self._require_capability(principal, "composition:read")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/history")
@@ -496,10 +496,12 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 result = get_evolution_history(connection, principal, draft_id)
             self._json(HTTPStatus.OK, result)
             return
-        if path.startswith("/api/episodes/"):
+        # Va al final de la cadena a propósito: es el episodio a secas, después de que
+        # todas sus rutas con sufijo tuvieron su oportunidad.
+        if (parametros := self._route_params(path, "/api/episodes/{id}")) is not None:
             principal = self._principal()
             self._require_capability(principal, "episode:read")
-            episode_id = path.removeprefix("/api/episodes/").split("/", 1)[0]
+            episode_id = parametros["id"]
             with self.app.database.connect() as connection:
                 episode = get_episode(connection, principal, episode_id)
             if not episode:
@@ -549,7 +551,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 item = create_episode(connection, principal, payload, self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/episodes/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/episodes/{id}"):
             self._require_capability(principal, "episode:update")
             episode_id = path.removeprefix("/api/episodes/")
             payload = self._read_json()
@@ -571,13 +573,9 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith(
-            "/transitions"
-        ):
+        if method == "POST" and (parametros := self._route_params(path, "/api/episodes/{id}/transitions")):
             self._require_capability(principal, "episode:update")
-            episode_id = path.removeprefix("/api/episodes/").removesuffix(
-                "/transitions"
-            )
+            episode_id = parametros["id"]
             payload = self._read_json()
             with self.app.database.transaction() as connection:
                 item = transition_episode(
@@ -585,13 +583,9 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/episodes/") and path.endswith(
-            "/priority"
-        ):
+        if method == "PATCH" and (parametros := self._route_params(path, "/api/episodes/{id}/priority")):
             self._require_capability(principal, "priority:update:self")
-            episode_id = path.removeprefix("/api/episodes/").removesuffix(
-                "/priority"
-            )
+            episode_id = parametros["id"]
             payload = self._read_json()
             with self.app.database.transaction() as connection:
                 item = update_priority(
@@ -599,7 +593,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/problems"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/problems"):
             self._require_capability(principal, "problem:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/problems")
             with self.app.database.transaction() as connection:
@@ -610,7 +604,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/problems/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/problems/{id}"):
             self._require_capability(principal, "problem:write")
             problem_id = path.removeprefix("/api/problems/")
             with self.app.database.transaction() as connection:
@@ -621,7 +615,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/problems/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/problems/{id}/transitions"):
             self._require_capability(principal, "problem:write")
             problem_id = path.removeprefix("/api/problems/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
@@ -632,21 +626,21 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/objectives"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/objectives"):
             self._require_capability(principal, "objective:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/objectives")
             with self.app.database.transaction() as connection:
                 item = create_objective(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/objectives/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/objectives/{id}"):
             self._require_capability(principal, "objective:write")
             objective_id = path.removeprefix("/api/objectives/")
             with self.app.database.transaction() as connection:
                 item = update_objective(connection, principal, objective_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/objectives/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/objectives/{id}/transitions"):
             self._require_capability(principal, "objective:write")
             objective_id = path.removeprefix("/api/objectives/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
@@ -677,7 +671,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": {"displayName": name}})
             return
-        if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/indications"):
+        if method == "PUT" and self._route_params(path, "/api/episodes/{id}/indications"):
             # Escribir indicaciones es indicar tratamiento: la misma capacidad, no una nueva.
             self._require_capability(principal, "treatment:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/indications")
@@ -685,7 +679,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 item = save_indication_entry(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/plans"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/plans"):
             self._require_capability(principal, "plan:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/plans")
             with self.app.database.transaction() as connection:
@@ -696,7 +690,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/plans/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/plans/{id}"):
             self._require_capability(principal, "plan:write")
             plan_id = path.removeprefix("/api/plans/")
             with self.app.database.transaction() as connection:
@@ -707,7 +701,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/tasks"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/tasks"):
             self._require_capability(principal, "task:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/tasks")
             with self.app.database.transaction() as connection:
@@ -727,56 +721,56 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/tasks/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/tasks/{id}"):
             self._require_capability(principal, "task:write")
             task_id = path.removeprefix("/api/tasks/")
             with self.app.database.transaction() as connection:
                 item = update_task(connection, principal, task_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/tasks/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/tasks/{id}/transitions"):
             self._require_capability(principal, "task:write")
             task_id = path.removeprefix("/api/tasks/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_task(connection, principal, task_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/tasks/") and path.endswith("/dependencies"):
+        if method == "POST" and self._route_params(path, "/api/tasks/{id}/dependencies"):
             self._require_capability(principal, "task:write")
             task_id = path.removeprefix("/api/tasks/").removesuffix("/dependencies")
             with self.app.database.transaction() as connection:
                 item = add_task_dependency(connection, principal, task_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/consultations"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/consultations"):
             self._require_capability(principal, "consultation:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/consultations")
             with self.app.database.transaction() as connection:
                 item = create_consultation(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/consultations/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/consultations/{id}/transitions"):
             self._require_capability(principal, "consultation:write")
             task_id = path.removeprefix("/api/consultations/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
                 item = transition_consultation(connection, principal, task_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/encounters"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/encounters"):
             self._require_capability(principal, "encounter:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/encounters")
             with self.app.database.transaction() as connection:
                 item = create_encounter(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/encounters/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/encounters/{id}"):
             self._require_capability(principal, "encounter:write")
             encounter_id = path.removeprefix("/api/encounters/")
             with self.app.database.transaction() as connection:
                 item = save_encounter_draft(connection, principal, encounter_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/encounters/") and path.endswith("/confirm"):
+        if method == "POST" and self._route_params(path, "/api/encounters/{id}/confirm"):
             self._require_capability(principal, "encounter:write")
             encounter_id = path.removeprefix("/api/encounters/").removesuffix("/confirm")
             payload = self._read_json()
@@ -802,7 +796,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     )
             self._json(HTTPStatus.OK, {"item": item, "evolutionDraft": evolution_draft})
             return
-        if method == "POST" and path.startswith("/api/encounters/") and path.endswith("/correct"):
+        if method == "POST" and self._route_params(path, "/api/encounters/{id}/correct"):
             self._require_capability(principal, "encounter:write")
             encounter_id = path.removeprefix("/api/encounters/").removesuffix("/correct")
             with self.app.database.transaction() as connection:
@@ -824,14 +818,14 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 item = create_device_type(connection, principal, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/devices"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/devices"):
             self._require_capability(principal, "encounter:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/devices")
             with self.app.database.transaction() as connection:
                 item = create_device(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/devices/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/devices/{id}"):
             self._require_capability(principal, "encounter:write")
             device_id = path.removeprefix("/api/devices/")
             with self.app.database.transaction() as connection:
@@ -852,7 +846,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"items": items})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-results"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/lab-results"):
             self._require_capability(principal, "lab:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-results")
             with self.app.database.transaction() as connection:
@@ -863,7 +857,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/lab-results/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/lab-results/{id}"):
             self._require_capability(principal, "lab:write")
             lab_id = path.removeprefix("/api/lab-results/")
             with self.app.database.transaction() as connection:
@@ -874,7 +868,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/lab-results/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/lab-results/{id}/transitions"):
             self._require_capability(principal, "lab:write")
             lab_id = path.removeprefix("/api/lab-results/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
@@ -885,21 +879,21 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-panel-drafts"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/lab-panel-drafts"):
             self._require_capability(principal, "lab:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-panel-drafts")
             with self.app.database.transaction() as connection:
                 item = create_panel_draft(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/lab-panel-drafts/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/lab-panel-drafts/{id}"):
             self._require_capability(principal, "lab:write")
             draft_id = path.removeprefix("/api/lab-panel-drafts/")
             with self.app.database.transaction() as connection:
                 item = save_panel_draft(connection, principal, draft_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/lab-panel-drafts/") and path.endswith("/confirm"):
+        if method == "POST" and self._route_params(path, "/api/lab-panel-drafts/{id}/confirm"):
             self._require_capability(principal, "lab:write")
             draft_id = path.removeprefix("/api/lab-panel-drafts/").removesuffix("/confirm")
             with self.app.database.transaction() as connection:
@@ -911,14 +905,14 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     )
             self._json(HTTPStatus.OK, result)
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/lab-text-drafts"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/lab-text-drafts"):
             self._require_capability(principal, "lab:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/lab-text-drafts")
             with self.app.database.transaction() as connection:
                 item = create_text_extraction_draft(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/lab-text-drafts/") and path.endswith("/confirm"):
+        if method == "POST" and self._route_params(path, "/api/lab-text-drafts/{id}/confirm"):
             self._require_capability(principal, "lab:write")
             draft_id = path.removeprefix("/api/lab-text-drafts/").removesuffix("/confirm")
             with self.app.database.transaction() as connection:
@@ -930,7 +924,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                     )
             self._json(HTTPStatus.OK, result)
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/antimicrobials"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/antimicrobials"):
             self._require_capability(principal, "treatment:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/antimicrobials")
             with self.app.database.transaction() as connection:
@@ -941,7 +935,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/antimicrobials/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/antimicrobials/{id}"):
             self._require_capability(principal, "treatment:write")
             course_id = path.removeprefix("/api/antimicrobials/")
             with self.app.database.transaction() as connection:
@@ -952,7 +946,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/hospital-treatments"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/hospital-treatments"):
             self._require_capability(principal, "treatment:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/hospital-treatments")
             with self.app.database.transaction() as connection:
@@ -963,7 +957,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/medication-reconciliations"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/medication-reconciliations"):
             self._require_capability(principal, "treatment:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/medication-reconciliations")
             with self.app.database.transaction() as connection:
@@ -972,7 +966,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/perioperative"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/perioperative"):
             self._require_capability(principal, "perioperative:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/perioperative")
             with self.app.database.transaction() as connection:
@@ -985,7 +979,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/perioperative/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/perioperative/{id}"):
             self._require_capability(principal, "perioperative:write")
             record_id = path.removeprefix("/api/perioperative/")
             with self.app.database.transaction() as connection:
@@ -998,7 +992,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/hospital-treatments/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/hospital-treatments/{id}"):
             self._require_capability(principal, "treatment:write")
             treatment_id = path.removeprefix("/api/hospital-treatments/")
             with self.app.database.transaction() as connection:
@@ -1009,7 +1003,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/hospital-treatments/") and path.endswith("/suspend"):
+        if method == "POST" and self._route_params(path, "/api/hospital-treatments/{id}/suspend"):
             self._require_capability(principal, "treatment:write")
             treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/suspend")
             with self.app.database.transaction() as connection:
@@ -1022,7 +1016,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/hospital-treatments/") and path.endswith("/resume"):
+        if method == "POST" and self._route_params(path, "/api/hospital-treatments/{id}/resume"):
             self._require_capability(principal, "treatment:write")
             treatment_id = path.removeprefix("/api/hospital-treatments/").removesuffix("/resume")
             with self.app.database.transaction() as connection:
@@ -1035,7 +1029,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/medication-reconciliations/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/medication-reconciliations/{id}"):
             self._require_capability(principal, "treatment:write")
             reconciliation_id = path.removeprefix("/api/medication-reconciliations/")
             with self.app.database.transaction() as connection:
@@ -1044,7 +1038,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/imaging"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/imaging"):
             self._require_capability(principal, "imaging:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging")
             with self.app.database.transaction() as connection:
@@ -1055,7 +1049,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PUT" and path.startswith("/api/episodes/") and path.endswith("/imaging-draft"):
+        if method == "PUT" and self._route_params(path, "/api/episodes/{id}/imaging-draft"):
             self._require_capability(principal, "imaging:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging-draft")
             with self.app.database.transaction() as connection:
@@ -1064,14 +1058,14 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "DELETE" and path.startswith("/api/episodes/") and path.endswith("/imaging-draft"):
+        if method == "DELETE" and self._route_params(path, "/api/episodes/{id}/imaging-draft"):
             self._require_capability(principal, "imaging:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/imaging-draft")
             with self.app.database.transaction() as connection:
                 discard_imaging_capture_draft(connection, principal, episode_id)
             self._json(HTTPStatus.OK, {"discarded": True})
             return
-        if method == "PATCH" and path.startswith("/api/imaging/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/imaging/{id}"):
             self._require_capability(principal, "imaging:write")
             imaging_id = path.removeprefix("/api/imaging/")
             with self.app.database.transaction() as connection:
@@ -1082,7 +1076,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/imaging/") and path.endswith("/transitions"):
+        if method == "POST" and self._route_params(path, "/api/imaging/{id}/transitions"):
             self._require_capability(principal, "imaging:write")
             imaging_id = path.removeprefix("/api/imaging/").removesuffix("/transitions")
             with self.app.database.transaction() as connection:
@@ -1093,21 +1087,21 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/evolutions/compose"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/evolutions/compose"):
             self._require_capability(principal, "evolution:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/evolutions/compose")
             with self.app.database.transaction() as connection:
                 item = compose_evolution_draft(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "PATCH" and path.startswith("/api/evolutions/") and path.count("/") == 3:
+        if method == "PATCH" and self._route_params(path, "/api/evolutions/{id}"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/")
             with self.app.database.transaction() as connection:
                 item = save_evolution_draft(connection, principal, draft_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "PUT" and path.startswith("/api/evolutions/") and path.endswith("/edit-buffer"):
+        if method == "PUT" and self._route_params(path, "/api/evolutions/{id}/edit-buffer"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/edit-buffer")
             with self.app.database.transaction() as connection:
@@ -1116,63 +1110,63 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 )
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "DELETE" and path.startswith("/api/evolutions/") and path.endswith("/edit-buffer"):
+        if method == "DELETE" and self._route_params(path, "/api/evolutions/{id}/edit-buffer"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/edit-buffer")
             with self.app.database.transaction() as connection:
                 discard_evolution_edit_buffer(connection, principal, draft_id)
             self._json(HTTPStatus.OK, {"discarded": True})
             return
-        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/register"):
+        if method == "POST" and self._route_params(path, "/api/evolutions/{id}/register"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/register")
             with self.app.database.transaction() as connection:
                 item = register_evolution_internal(connection, principal, draft_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/copy"):
+        if method == "POST" and self._route_params(path, "/api/evolutions/{id}/copy"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/copy")
             with self.app.database.transaction() as connection:
                 result = copy_evolution(connection, principal, draft_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, result)
             return
-        if method == "POST" and path.startswith("/api/evolutions/") and path.endswith("/correct"):
+        if method == "POST" and self._route_params(path, "/api/evolutions/{id}/correct"):
             self._require_capability(principal, "evolution:write")
             draft_id = path.removeprefix("/api/evolutions/").removesuffix("/correct")
             with self.app.database.transaction() as connection:
                 item = correct_evolution(connection, principal, draft_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/review"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/review"):
             self._require_capability(principal, "continuity:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/review")
             with self.app.database.transaction() as connection:
                 item = mark_episode_reviewed(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/handoffs"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/handoffs"):
             self._require_capability(principal, "continuity:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/handoffs")
             with self.app.database.transaction() as connection:
                 item = handoff_episode(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/visit-preparation/start"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/visit-preparation/start"):
             self._require_capability(principal, "metrics:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/visit-preparation/start")
             with self.app.database.transaction() as connection:
                 item = start_visit_preparation(connection, principal, episode_id, self.request_id)
             self._json(HTTPStatus.CREATED, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/visit-preparation/complete"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/visit-preparation/complete"):
             self._require_capability(principal, "metrics:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/visit-preparation/complete")
             with self.app.database.transaction() as connection:
                 item = complete_visit_preparation(connection, principal, episode_id, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/round-sheet-exported"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/round-sheet-exported"):
             self._require_capability(principal, "metrics:write")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/round-sheet-exported")
             with self.app.database.transaction() as connection:
@@ -1191,7 +1185,7 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
                 item = set_library_enabled(connection, principal, self._read_json(), self.request_id)
             self._json(HTTPStatus.OK, {"item": item})
             return
-        if method == "POST" and path.startswith("/api/episodes/") and path.endswith("/evidence/evaluate"):
+        if method == "POST" and self._route_params(path, "/api/episodes/{id}/evidence/evaluate"):
             self._require_capability(principal, "evidence:evaluate")
             episode_id = path.removeprefix("/api/episodes/").removesuffix("/evidence/evaluate")
             with self.app.database.transaction() as connection:
@@ -1377,6 +1371,32 @@ class RondaRequestHandler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             raise ValueError("El cuerpo JSON debe ser un objeto")
         return payload
+
+    # Enrutado por forma, no por prefijo y sufijo sueltos.
+    #
+    # La cadena de `if` comparaba con `startswith` y `endswith` por separado, y eso deja
+    # una puerta abierta: `/api/episodes/<id>/algo/indications` termina en «/indications» y
+    # empieza por «/api/episodes/», así que entraba en una rama que no le tocaba. Hoy no
+    # ocurre porque los identificadores son hexadecimales, pero es una trampa esperando a
+    # la próxima ruta que alguien agregue.
+    #
+    # `_route_params` exige la forma completa: mismo número de segmentos y los literales en
+    # su sitio. Devuelve los segmentos variables, o None si no corresponde.
+    @staticmethod
+    def _route_params(path: str, pattern: str) -> dict[str, str] | None:
+        partes = path.strip("/").split("/")
+        plantilla = pattern.strip("/").split("/")
+        if len(partes) != len(plantilla):
+            return None
+        valores: dict[str, str] = {}
+        for real, esperado in zip(partes, plantilla, strict=True):
+            if esperado.startswith("{") and esperado.endswith("}"):
+                if not real:
+                    return None
+                valores[esperado[1:-1]] = real
+            elif real != esperado:
+                return None
+        return valores
 
     def _principal(self, optional: bool = False):
         # Cada petición del usuario cuenta como actividad y corre el reloj de inactividad.

@@ -486,6 +486,25 @@ class StaticAssetTests(unittest.TestCase):
         for ausente in ("toggleCensusFilters", "roundModeToggle", "theme-dark"):
             self.assertNotIn(ausente, self.javascript)
 
+    def test_the_stylesheet_is_organised_in_cascade_layers(self) -> None:
+        """Las capas deciden quién gana un conflicto por orden, no por especificidad.
+
+        Antes había que leer el archivo entero contando selectores. También se comprueba
+        que no vuelva el marcador BOM: al repartir el archivo en capas quedó dentro del
+        primer bloque e invalidó toda la capa base; la aplicación salió sin estilos y la
+        comparación visual lo detectó en una ejecución.
+        """
+        crudo = (PROJECT_ROOT / "public" / "styles.css").read_bytes()
+        self.assertFalse(crudo.startswith(b"\xef\xbb\xbf"), "styles.css no debe llevar BOM")
+        styles = crudo.decode("utf-8")
+        self.assertNotIn("﻿", styles, "Un BOM dentro de una capa la invalida entera")
+        self.assertIn("@layer base, componentes, vistas, adaptacion;", styles)
+        for capa in ("base", "componentes", "vistas", "adaptacion"):
+            self.assertIn(f"@layer {capa} {{", styles)
+        # Toda regla vive dentro de una capa: una regla suelta ganaría siempre a todas.
+        fuera = styles.split("@layer base {", 1)[0]
+        self.assertNotIn("{", fuera.replace("@layer base, componentes, vistas, adaptacion;", ""))
+
     def test_single_light_theme_without_a_colour_switch(self) -> None:
         """Decisión de Jorge del 11-09-2026: un solo tema, claro. Sin interruptor."""
         styles = (PROJECT_ROOT / "public" / "styles.css").read_text(encoding="utf-8")
