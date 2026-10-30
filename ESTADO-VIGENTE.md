@@ -9,7 +9,9 @@
 
 **Última actualización:** 11 de septiembre de 2026
 **Aplicación:** `application/ronda-pilot`, versión 0.9.0
-**Repositorio:** rama `main`, **sin remoto** — la única copia vive en este computador
+**Repositorio:** rama `main`, en GitHub como `jorgevillagrareyes-dotcom/ronda`, **privado**
+desde el 29-10-2026. Cada envío ejecuta allí las comprobaciones de
+`.github/workflows/comprobaciones.yml`.
 **Política de datos:** exclusivamente casos ficticios y no identificables. Uso asistencial no autorizado.
 
 ---
@@ -361,10 +363,12 @@ Riesgos asumidos, con nombre:
 2. **La base no está cifrada.** `wardos.sqlite3` es un archivo legible por cualquiera que
    tenga acceso al perfil de Windows. Aceptable con casos ficticios; **inaceptable el día
    que alguien escriba un dato real**.
-3. **Una sola copia.** El repositorio no tiene remoto: un disco perdido es el proyecto
-   perdido. **`RESPALDAR_RONDA.cmd`** deja una copia verificada de la base en
-   `application/backups` y comprueba que se puede restaurar; queda por hacer lo único que
-   la convierte en respaldo, que es sacarla de este disco.
+3. **Los datos del piloto siguen en una sola copia.** Desde el 29-10-2026 el código y la
+   bóveda tienen copia en GitHub, en un repositorio **privado**. La base del piloto no: está
+   excluida por `.gitignore` a propósito, y así debe seguir, porque un repositorio no es
+   lugar para datos clínicos aunque sean ficticios. **`RESPALDAR_RONDA.cmd`** deja una copia
+   verificada de la base en `application/backups`; para que sea respaldo de verdad, esa
+   copia tiene que salir de este disco por otra vía.
 4. **El archivo de traspaso viaja sin cifrar.** `.wardos-handoff.json` es texto legible.
    La pantalla lo declara antes de exportar y el archivo exige llevar escrito «Solo
    pacientes ficticios» para poder importarse, pero nada impide copiarlo a otro disco.
