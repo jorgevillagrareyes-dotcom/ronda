@@ -43,7 +43,7 @@ Los **pacientes del piloto** no están en GitHub, a propósito: la base de datos
 respaldos y el archivo `.env` quedan fuera por `.gitignore`. Cada computador tiene su
 propia base. Para llevar pacientes de uno a otro:
 
-- **Un paciente:** ábrelo y, en *Más opciones*, usa *Exportar paciente*, y en el otro computador usa
+- **Un paciente:** en su ficha, *Más opciones → Exportar paciente*. En el otro computador,
   *Mi sala → Importar paciente*. Nunca sobrescribe a nadie: siempre crea un episodio nuevo.
 - **Todo:** con Ronda cerrada, copia `application\ronda-pilot\data\wardos.sqlite3` a la
   misma carpeta del otro computador. Si no recuerdas la contraseña de esa base, usa
