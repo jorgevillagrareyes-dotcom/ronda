@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Gestión del paciente hospitalizado para el internado. Los pacientes viven cifrados solo en tu dispositivo." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ronda" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="iconos/icono.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="iconos/icono-180.png" />
+    <title>Ronda</title>
+  </head>
+  <body>
+    <div id="app"><p class="cargando">Abriendo Ronda…</p></div>
+    <div id="aviso" hidden></div>
+    <noscript>Ronda necesita JavaScript.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

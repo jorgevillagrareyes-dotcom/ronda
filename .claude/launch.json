@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ronda-preview",
+      "runtimeExecutable": "/opt/homebrew/bin/npx",
+      "runtimeArgs": ["--prefix", "app", "vite", "preview", "app", "--port", "4173", "--strictPort"],
+      "port": 4173
+    }
+  ]
+}

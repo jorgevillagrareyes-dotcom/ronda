@@ -1,0 +1,44 @@
+# Publica Ronda instalable en GitHub Pages con cada cambio en main.
+# La página solo contiene la aplicación: los pacientes viven cifrados en cada dispositivo
+# y nunca pasan por GitHub.
+name: Publicar Ronda
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/publicar.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit && npx vitest run && npx vite build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+      - id: despliegue
+        uses: actions/deploy-pages@v4
