@@ -13,7 +13,9 @@ const PIN = "482915";
 const capturas = new URL("../test-results/", import.meta.url).pathname;
 mkdirSync(capturas, { recursive: true });
 
-const servidor = process.env.RONDA_URL ? null : spawn("npx", ["vite", "preview", "--port", String(PUERTO), "--strictPort"], { cwd: new URL("..", import.meta.url).pathname, stdio: "pipe" });
+// Grupo de procesos propio: npx lanza vite como hijo y matar solo a npx lo dejaba vivo,
+// con lo que el recorrido terminaba pero el proceso nunca salía (CI colgado).
+const servidor = process.env.RONDA_URL ? null : spawn("npx", ["vite", "preview", "--port", String(PUERTO), "--strictPort"], { cwd: new URL("..", import.meta.url).pathname, stdio: "pipe", detached: true });
 if (servidor) await new Promise((resolver, rechazar) => {
   servidor.stdout.on("data", (d) => String(d).includes(String(PUERTO)) && resolver());
   servidor.on("exit", () => rechazar(new Error("vite preview no arrancó")));
@@ -199,7 +201,7 @@ try {
   await recorrido(navegador, "telefono", { width: 390, height: 844 });
 } finally {
   await navegador.close();
-  servidor?.kill();
+  if (servidor) process.kill(-servidor.pid, "SIGTERM");
 }
 
 if (fallas.length) {
@@ -207,3 +209,4 @@ if (fallas.length) {
   process.exit(1);
 }
 console.log(`Recorrido: ${pasos} comprobaciones aprobadas en computador y teléfono.`);
+process.exit(0);
