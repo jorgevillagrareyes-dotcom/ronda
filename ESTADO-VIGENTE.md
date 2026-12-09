@@ -29,7 +29,7 @@ La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrare
 - Traspaso entre integrantes: archivo cifrado con un código de 12 caracteres que se dicta en persona; borrador de nota compuesto solo de lo registrado; quien recibe obtiene siempre un paciente nuevo, sin prioridad.
 - Comprobaciones: `tsc` limpio, 48 pruebas Vitest, recorrido de navegador con 50 comprobaciones en 1440×1000 y 390×844, sin errores de consola.
 
-**Semana 3 (rama `semana3`), 9-12-2026, verificada en local:**
+**Semana 3, 9-12-2026, publicada:**
 - Laboratorio (migración 3): 111 exámenes del piloto con abreviaturas de sala, exámenes propios, unidad editable que queda como predeterminada, registro por búsqueda o texto pegado revisado antes de guardar, último valor con el anterior y curva por examen y unidad. Sin rangos de referencia ni marcas de «alterado».
 - Evolución SOAP (migración 4): borrador solo con lo registrado (laboratorio del día, problemas, planes, antibiótico con su día, pendientes); el subjetivo siempre vacío; guardar, corregir con control de versión y copiar.
 - Modo visita: paciente por paciente en el orden de la sala, con pendientes, problemas y plan, laboratorio que cambió, antibiótico y evolución del día.
@@ -40,7 +40,13 @@ La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrare
 - Comprobaciones: `tsc` limpio, 70 pruebas Vitest, recorrido de navegador con 82 comprobaciones en 1440×1000 y 390×844, más PDF de la hoja impresa.
 - CI: el recorrido de `app/` dejaba vivo a vite y el trabajo nunca terminaba; corregido (grupo de procesos propio y salida explícita).
 
-**Siguiente (semana 4):** plantillas sin servicio fijo, importar pacientes del piloto 0.9.0, revisión de accesibilidad y seguridad, instalación en un teléfono real y 5 días de uso real.
+**Semana 4 (rama `semana4`), 9-12-2026, verificada en local:**
+- Accesibilidad: axe-core (WCAG 2.2 A y AA) en 12 pantallas y diálogos, en computador y teléfono, sin barreras; se comprobó que axe detecta un defecto plantado. Los diálogos devuelven el foco al control que los abrió; prueba de teclado con Enter y Escape.
+- Seguridad: cuatro botones usaban estilos en línea que la CSP bloqueaba (error de consola y alineación perdida); corregido y cubierto por el recorrido. El traspaso recibido se revalida entero (sin RUT ni ficha, enlaces solo a laficha) y se limita a 25 MB. `npm audit`: 0 vulnerabilidades. Límites conocidos documentados en `app/README.md`.
+- Importar pacientes del piloto 0.9.0: **no se construyó**. El piloto solo admite pacientes ficticios y su exportación lo declara; mezclarlos con pacientes reales en la sala sería un riesgo. Pregunta abierta para Jorge.
+- Comprobaciones: `tsc` limpio, 71 pruebas Vitest, recorrido de navegador con 134 comprobaciones en 1440×1000 y 390×844.
+
+**Siguiente:** instalación en un teléfono real y 5 días de uso real (requiere a Jorge).
 
 ---
 

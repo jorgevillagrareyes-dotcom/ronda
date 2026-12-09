@@ -107,7 +107,7 @@ export function registrar(e: Episodio, iniciales: FilaEditable[] = [], noReconoc
     const filas: FilaEditable[] = [...iniciales];
     const fecha = h("input", { type: "date", name: "fecha", value: hoy(), max: hoy(), required: true });
     const hora = h("input", { type: "time", name: "hora" });
-    const buscador = h("input", { type: "search", placeholder: "Hb, PCR, creatinina…", "aria-label": "Buscar examen", autocomplete: "off", id: "buscar-examen" });
+    const buscador = h("input", { type: "search", placeholder: "Hb, PCR, creatinina…", "aria-label": "Buscar examen", autocomplete: "off", id: "buscar-examen", autofocus: !iniciales.length });
     const resultados = h("div", { class: "chips", role: "group", "aria-label": "Exámenes encontrados" });
     const lista = h("div", { class: "toma" });
 

@@ -111,8 +111,7 @@ function escribir(ep: Episodio, existente: Evolucion | null): void {
               "button",
               {
                 type: "button",
-                class: "boton boton--peligro",
-                style: "margin-right:auto",
+                class: "boton boton--peligro boton--aparte",
                 onclick: async () => {
                   if (!confirm("¿Eliminar esta evolución?")) return;
                   await almacen.cambiar((b) => eliminarEvolucion(b, existente.id));

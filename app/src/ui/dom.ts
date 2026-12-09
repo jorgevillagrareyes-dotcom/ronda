@@ -74,23 +74,49 @@ export function campo(etiqueta: string, control: HTMLElement, ayuda?: string): H
   return h("label", { class: "campo" }, h("span", { class: "campo__etiqueta" }, etiqueta), control, ayuda ? h("small", { class: "campo__ayuda" }, ayuda) : null);
 }
 
+let dialogos = 0;
+
+/** El control equivalente en la pantalla redibujada: mismo tipo, texto y etiqueta. */
+function equivalente(original: HTMLElement): HTMLElement | null {
+  if (original.isConnected) return original;
+  const etiqueta = original.getAttribute("aria-label");
+  const texto = original.textContent;
+  return [...document.querySelectorAll<HTMLElement>(original.tagName)].find((el) => el.getAttribute("aria-label") === etiqueta && el.textContent === texto && !el.closest("dialog")) ?? null;
+}
+
+/**
+ * Diálogo modal nativo: atrapa el foco, se cierra con Escape y, al cerrarse, devuelve el
+ * foco al control que lo abrió (o a su equivalente si la pantalla se redibujó).
+ */
 export function abrirDialogo(titulo: string, contenido: (cerrar: () => void) => HTMLElement): void {
-  const dialogo = h("dialog", { class: "dialogo", "aria-labelledby": "dialogo-titulo" });
+  const id = `dialogo-titulo-${++dialogos}`;
+  const origen = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  const dialogo = h("dialog", { class: "dialogo", "aria-labelledby": id });
+  const devolverFoco = () => {
+    if (!origen || document.querySelector("dialog[open]")) return;
+    const destino = equivalente(origen) ?? document.querySelector<HTMLElement>("main h1");
+    if (destino?.tagName === "H1") destino.tabIndex = -1;
+    destino?.focus({ preventScroll: true });
+  };
   const cerrar = () => {
-    dialogo.close();
+    if (dialogo.open) dialogo.close();
     dialogo.remove();
   };
   dialogo.append(
     h(
       "div",
       { class: "dialogo__cabecera" },
-      h("h2", { id: "dialogo-titulo" }, titulo),
+      h("h2", { id }, titulo),
       h("button", { type: "button", class: "boton-icono", "aria-label": "Cerrar", onclick: cerrar }, "×"),
     ),
     contenido(cerrar),
   );
-  dialogo.addEventListener("close", () => dialogo.remove());
+  dialogo.addEventListener("close", () => {
+    dialogo.remove();
+    // Tras el cierre la interfaz puede redibujarse; se espera un cuadro antes de enfocar.
+    requestAnimationFrame(devolverFoco);
+  });
   document.body.append(dialogo);
   dialogo.showModal();
-  dialogo.querySelector<HTMLElement>("input, select, textarea")?.focus();
+  (dialogo.querySelector<HTMLElement>("[autofocus]") ?? dialogo.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea"))?.focus();
 }

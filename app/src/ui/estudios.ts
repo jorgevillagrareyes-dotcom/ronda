@@ -132,8 +132,7 @@ export function formularioEstudio(e: Episodio, x: Estudio | null): void {
               "button",
               {
                 type: "button",
-                class: "boton boton--peligro",
-                style: "margin-right:auto",
+                class: "boton boton--peligro boton--aparte",
                 onclick: async () => {
                   if (!confirm(`¿Eliminar «${x.nombre}»?`)) return;
                   if (await hacer((b) => eliminarEstudio(b, x.id))) cerrar();

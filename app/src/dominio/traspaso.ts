@@ -110,6 +110,7 @@ export async function importarPaciente(base: Base, archivo: string, codigo: stri
     throw error;
   }
   if (paquete.esquema > VERSION_ESQUEMA) throw new ErrorDeDatos("El traspaso viene de una versión más nueva de Ronda. Actualiza la aplicación.");
+  revisarPaquete(paquete);
 
   return base.transaccion(() => {
     const nuevo = nuevoId();
@@ -151,6 +152,37 @@ export async function importarPaciente(base: Base, archivo: string, codigo: stri
     });
     base.ejecutar(`INSERT INTO ${tabla} (${claves.join(", ")}) VALUES (${claves.map(() => "?").join(", ")})`, valores);
   }
+}
+
+const LAFICHA = "https://jorgevillagrareyes-dotcom.github.io/laficha/";
+
+/**
+ * El archivo viene de otro dispositivo: no se confía en él. Se vuelven a aplicar las reglas
+ * de escritura (sin RUT ni número de ficha en ningún texto) y se descartan los enlaces que
+ * no sean a laficha, para que un archivo manipulado no meta datos identificables ni
+ * enlaces a otros sitios.
+ */
+function revisarPaquete(paquete: Paquete): void {
+  if (typeof paquete !== "object" || paquete === null || typeof paquete.episodio !== "object" || paquete.episodio === null) {
+    throw new ErrorDeDatos("El traspaso está incompleto.");
+  }
+  const textos: Record<string, unknown> = { Nota: paquete.nota?.resumen, Persona: paquete.nota?.persona };
+  const revisarFila = (tabla: string, fila: Fila) => {
+    for (const [columna, valor] of Object.entries(fila)) if (typeof valor === "string" && columna !== "id" && !columna.endsWith("_id")) textos[`${tabla}.${columna}`] = valor;
+  };
+  revisarFila("paciente", paquete.episodio);
+  for (const [tabla, filas] of Object.entries(paquete.tablas ?? {})) {
+    if (!Array.isArray(filas)) throw new ErrorDeDatos("El traspaso está dañado.");
+    for (const fila of filas) {
+      if (typeof fila !== "object" || fila === null) throw new ErrorDeDatos("El traspaso está dañado.");
+      if (typeof fila.laficha_url === "string" && !fila.laficha_url.startsWith(LAFICHA)) {
+        fila.laficha_url = null;
+        fila.laficha_titulo = null;
+      }
+      revisarFila(tabla, fila);
+    }
+  }
+  exigirSinIdentificadores(textos);
 }
 
 export interface Traspaso {

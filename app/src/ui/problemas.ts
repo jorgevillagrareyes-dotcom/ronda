@@ -134,8 +134,7 @@ export function formularioProblema(e: Episodio, existente: Problema | null): voi
               "button",
               {
                 type: "button",
-                class: "boton boton--peligro",
-                style: "margin-right:auto",
+                class: "boton boton--peligro boton--aparte",
                 onclick: async () => {
                   if (!confirm(`¿Eliminar «${existente.titulo}»? Si ya no está activo, márcalo como resuelto.`)) return;
                   await almacen.cambiar((b) => eliminarProblema(b, existente.id));

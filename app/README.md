@@ -18,6 +18,23 @@ Abre la dirección publicada en GitHub Pages y:
 
 Cada dispositivo tiene su propia base. Para pasar pacientes de uno a otro, descarga un respaldo en el primero y restáuralo en el segundo con el mismo PIN.
 
+## Seguridad: qué protege y qué no
+
+Revisión del 9 de diciembre de 2026 (semana 4).
+
+**Protege:**
+- Los datos viven solo en el dispositivo, cifrados con AES-GCM y una clave derivada del PIN (PBKDF2-SHA-256, 600 000 iteraciones). Sin servidor, sin analítica, sin recursos de terceros.
+- Bloqueo tras 5 minutos sin uso o al recargar; espera creciente tras PIN incorrectos.
+- Ningún campo acepta un RUT válido ni un número de ficha, tampoco al importar un traspaso.
+- El texto del usuario nunca se interpreta como HTML (no se usa `innerHTML`); la política de seguridad (CSP) prohíbe scripts y estilos en línea, y el recorrido falla si algo la viola.
+- El traspaso viaja cifrado con un código de un solo uso; al recibirlo se revalida todo y se descartan enlaces que no sean a laficha.
+
+**No protege (límites conocidos):**
+- Un PIN de 6 dígitos tiene un millón de combinaciones. Si alguien copia los datos del navegador de un dispositivo desbloqueado, puede probarlas fuera de línea; con un computador potente tardaría horas o días. Usa un PIN largo (hasta 12 dígitos) y el bloqueo del propio teléfono.
+- Lo que copias (hoja de indicaciones, evolución) queda en el portapapeles del sistema, y la hoja impresa es papel: destrúyela al terminar el turno.
+- El respaldo `.ronda` se abre con el PIN vigente al descargarlo: guárdalo en un lugar tuyo.
+- Ronda no reemplaza el registro oficial ni valida decisiones clínicas.
+
 ## Desarrollo
 
 Requiere Node 20 o superior.
