@@ -46,6 +46,108 @@ const MIGRACIONES: string[] = [
     valor TEXT NOT NULL
   ) STRICT;
   `,
+  // 2 · estado ENTREGADO (traspaso), problemas con plan, pendientes e interconsultas,
+  //     indicaciones y plantillas
+  `
+  CREATE TABLE episodios_nueva (
+    id TEXT PRIMARY KEY,
+    alias TEXT NOT NULL CHECK (length(trim(alias)) BETWEEN 1 AND 60),
+    edad INTEGER CHECK (edad IS NULL OR edad BETWEEN 0 AND 120),
+    sexo TEXT CHECK (sexo IS NULL OR sexo IN ('F', 'M', 'X')),
+    ubicacion TEXT,
+    servicio TEXT,
+    via TEXT CHECK (via IS NULL OR via IN ('URGENCIA', 'ELECTIVO')),
+    fecha_ingreso TEXT,
+    motivo TEXT,
+    tratante TEXT,
+    estado TEXT NOT NULL DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO', 'TRASLADO', 'ALTA', 'ANULADO', 'ENTREGADO')),
+    fecha_egreso TEXT,
+    prioridad TEXT CHECK (prioridad IS NULL OR prioridad IN ('ALTA', 'MEDIA', 'BAJA')),
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)
+  ) STRICT;
+  INSERT INTO episodios_nueva SELECT * FROM episodios;
+  DROP TABLE episodios;
+  ALTER TABLE episodios_nueva RENAME TO episodios;
+  CREATE INDEX episodios_estado_idx ON episodios(estado, prioridad);
+  CREATE TABLE problemas (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    titulo TEXT NOT NULL CHECK (length(trim(titulo)) BETWEEN 2 AND 160),
+    tipo TEXT NOT NULL DEFAULT 'OTRO' CHECK (tipo IN ('PRINCIPAL', 'COMORBILIDAD', 'COMPLICACION', 'OTRO')),
+    estado TEXT NOT NULL DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO', 'EN_ESTUDIO', 'RESUELTO')),
+    resumen TEXT,
+    plan TEXT,
+    laficha_url TEXT,
+    laficha_titulo TEXT,
+    orden INTEGER NOT NULL DEFAULT 0,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  ) STRICT;
+  CREATE INDEX problemas_episodio_idx ON problemas(episodio_id, estado, orden);
+
+  CREATE TABLE pendientes (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    problema_id TEXT REFERENCES problemas(id) ON DELETE SET NULL,
+    titulo TEXT NOT NULL CHECK (length(trim(titulo)) BETWEEN 2 AND 180),
+    detalle TEXT,
+    tipo TEXT NOT NULL DEFAULT 'GENERAL' CHECK (tipo IN ('GENERAL', 'INTERCONSULTA')),
+    urgente INTEGER NOT NULL DEFAULT 0 CHECK (urgente IN (0, 1)),
+    vence TEXT,
+    estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE', 'HECHO', 'CANCELADO')),
+    nota_cierre TEXT,
+    especialidad TEXT,
+    pregunta TEXT,
+    etapa_ic TEXT CHECK (etapa_ic IS NULL OR etapa_ic IN ('POR_ENVIAR', 'ENVIADA', 'RESPONDIDA')),
+    respuesta TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    cerrado TEXT,
+    version INTEGER NOT NULL DEFAULT 1,
+    CHECK (tipo = 'GENERAL' OR (especialidad IS NOT NULL AND etapa_ic IS NOT NULL))
+  ) STRICT;
+  CREATE INDEX pendientes_episodio_idx ON pendientes(episodio_id, estado, vence);
+  CREATE INDEX pendientes_abiertos_idx ON pendientes(estado, urgente, vence);
+
+  CREATE TABLE indicaciones (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    seccion TEXT NOT NULL,
+    texto TEXT NOT NULL CHECK (length(trim(texto)) BETWEEN 1 AND 2000),
+    inicio TEXT,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (episodio_id, seccion)
+  ) STRICT;
+
+  CREATE TABLE plantillas (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 2 AND 160),
+    nombre_normal TEXT NOT NULL UNIQUE,
+    notas TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE plantilla_secciones (
+    plantilla_id TEXT NOT NULL REFERENCES plantillas(id) ON DELETE CASCADE,
+    seccion TEXT NOT NULL,
+    texto TEXT NOT NULL CHECK (length(trim(texto)) BETWEEN 1 AND 2000),
+    PRIMARY KEY (plantilla_id, seccion)
+  ) STRICT;
+
+  CREATE TABLE traspasos (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    direccion TEXT NOT NULL CHECK (direccion IN ('ENVIADO', 'RECIBIDO')),
+    persona TEXT,
+    resumen TEXT NOT NULL,
+    ocurrido TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;
@@ -55,10 +157,21 @@ export function migrar(base: Base): void {
   if (actual > MIGRACIONES.length) {
     throw new Error("Esta base viene de una versión más nueva de Ronda. Actualiza la aplicación antes de abrirla.");
   }
-  for (let n = actual; n < MIGRACIONES.length; n++) {
-    base.transaccion(() => {
-      base.ejecutar(MIGRACIONES[n]!);
-      base.ejecutar(`PRAGMA user_version = ${n + 1}`);
-    });
+  if (actual === MIGRACIONES.length) return;
+  // Reconstruir una tabla (DROP + RENAME) con las claves foráneas activas borraría en
+  // cascada lo que depende de ella. Se apagan durante la migración y se verifica al final.
+  // PRAGMA foreign_keys no tiene efecto dentro de una transacción: va fuera.
+  base.ejecutar("PRAGMA foreign_keys = OFF");
+  try {
+    for (let n = actual; n < MIGRACIONES.length; n++) {
+      base.transaccion(() => {
+        base.ejecutar(MIGRACIONES[n]!);
+        const rotas = base.filas("PRAGMA foreign_key_check");
+        if (rotas.length) throw new Error(`La migración ${n + 1} dejó referencias rotas.`);
+        base.ejecutar(`PRAGMA user_version = ${n + 1}`);
+      });
+    }
+  } finally {
+    base.ejecutar("PRAGMA foreign_keys = ON");
   }
 }

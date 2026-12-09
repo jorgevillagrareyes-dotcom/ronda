@@ -11,7 +11,7 @@
 
 Decisión: [ADR-006](📁%2010.%20ADR/ADR-006%20-%20Ronda%20instalable%20sin%20servidor.md). Plan: `📁 09. Roadmap/Plan Ronda instalable - diciembre 2026.md`. Meta: usable en sala el 8 de enero de 2027.
 
-La aplicación nueva vive en `app/` (rama `ronda-pwa`): PWA sin servidor, SQLite en el navegador, base cifrada con PIN, pacientes reales no identificados y estilo de laficha. El piloto `application/ronda-pilot` 0.9.0 se conserva como referencia hasta que `app/` lo iguale; las secciones 1–7 siguientes describen ese piloto.
+La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrareyes-dotcom.github.io/ronda/ (repositorio público desde el 9-12-2026): PWA sin servidor, SQLite en el navegador, base cifrada con PIN, pacientes reales no identificados y estilo de laficha. El piloto `application/ronda-pilot` 0.9.0 se conserva como referencia hasta que `app/` lo iguale; las secciones 1–7 siguientes describen ese piloto.
 
 **Semana 1 (cimientos), 9-12-2026, verificada:**
 - PIN, cifrado AES-GCM, bóveda con dos copias anteriores y recuperación automática de una copia dañada, bloqueo a los 5 minutos, respaldo `.ronda` descargable y restaurable, cambio de PIN, borrado total.
@@ -19,9 +19,17 @@ La aplicación nueva vive en `app/` (rama `ronda-pwa`): PWA sin servidor, SQLite
 - Mi sala con prioridad de un toque y cuatro órdenes; ingreso para cualquier servicio; ficha con datos del ingreso, alta, traslado, anulación, egresados y eliminación.
 - Enlaces a laficha: 374 resúmenes indexados, sugeridos según el motivo y con buscador.
 - Comprobaciones: `tsc` limpio, 30 pruebas Vitest y recorrido de navegador con 24 comprobaciones en 1440×1000 y 390×844, sin errores de consola.
-- Publicación en GitHub Pages (`publicar.yml`) lista; se activa cuando el repositorio sea público y `app/` llegue a `main`.
+- Publicada en GitHub Pages; el recorrido también pasa contra la URL publicada (`RONDA_URL=…`) y la app abre sin conexión.
 
-**Siguiente (semana 2):** problemas con enlace a laficha, pendientes e interconsultas, traspaso entre integrantes por archivo, indicaciones con plantillas.
+**Semana 2 (gestión), 9-12-2026, verificada en local:**
+- Esquema v2: estado `ENTREGADO`, `problemas`, `pendientes`, `indicaciones`, `plantillas`, `traspasos`. La migración rehace `episodios` con claves foráneas apagadas y `foreign_key_check` al final; probada sobre una base v1 sin perder pacientes ni historial.
+- Problemas con plan escrito por el médico (objetivos diarios y plan separado del piloto se fundieron en un campo «plan»), un solo principal, enlace opcional a una página de laficha.
+- Pendientes: anotación rápida con Enter, urgente sí/no, fecha y hora opcionales, vencido al terminar el día si no hay hora, cancelar exige motivo; interconsultas por enviar → enviada → respondida con respuesta transcrita. Centro «Pendientes de la sala» y resumen en cada tarjeta.
+- Indicaciones: 17 secciones en orden fijo, guardado al salir del campo, vaciar borra, día de antibiótico desde la fecha de inicio, enlaces a «Indicaciones al hospitalizado» de laficha, copiar la hoja como texto. Plantillas propias que solo llenan secciones vacías.
+- Traspaso entre integrantes: archivo cifrado con un código de 12 caracteres que se dicta en persona; borrador de nota compuesto solo de lo registrado; quien recibe obtiene siempre un paciente nuevo, sin prioridad.
+- Comprobaciones: `tsc` limpio, 48 pruebas Vitest, recorrido de navegador con 50 comprobaciones en 1440×1000 y 390×844, sin errores de consola.
+
+**Siguiente (semana 3):** laboratorio con curvas, evolución SOAP desde lo registrado, procedimientos y estudios, perioperatorio condicional, modo visita e impresión.
 
 ---
 

@@ -4,7 +4,7 @@ import type { Base } from "../db/sqlite";
 import { exigirSinIdentificadores } from "../seguridad/identificadores";
 import { ahora, Conflicto, ErrorDeDatos, hoy, nuevoId, registrar, texto } from "./comun";
 
-export type Estado = "ACTIVO" | "TRASLADO" | "ALTA" | "ANULADO";
+export type Estado = "ACTIVO" | "TRASLADO" | "ALTA" | "ANULADO" | "ENTREGADO";
 export type Prioridad = "ALTA" | "MEDIA" | "BAJA";
 export type Via = "URGENCIA" | "ELECTIVO";
 
@@ -122,10 +122,11 @@ export function cambiarPrioridad(base: Base, id: string, prioridad: Prioridad | 
 }
 
 const TRANSICIONES: Record<Estado, Estado[]> = {
-  ACTIVO: ["TRASLADO", "ALTA", "ANULADO"],
-  TRASLADO: ["ACTIVO", "ALTA"],
+  ACTIVO: ["TRASLADO", "ALTA", "ANULADO", "ENTREGADO"],
+  TRASLADO: ["ACTIVO", "ALTA", "ENTREGADO"],
   ALTA: ["ACTIVO"],
   ANULADO: ["ACTIVO"],
+  ENTREGADO: ["ACTIVO"],
 };
 
 export function cambiarEstado(base: Base, id: string, version: number, estado: Estado, fecha?: string | null): Episodio {

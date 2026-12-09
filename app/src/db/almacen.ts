@@ -105,6 +105,17 @@ export async function cambiar<T>(trabajo: (base: Base) => T): Promise<T> {
   return resultado;
 }
 
+/**
+ * Para trabajo asíncrono que maneja su propia transacción (por ejemplo, el traspaso,
+ * que cifra antes de escribir): guarda y avisa a la interfaz.
+ */
+export async function trasCambiar<T>(trabajo: (base: Base) => Promise<T>): Promise<T> {
+  const resultado = await trabajo(base());
+  await guardar();
+  for (const oyente of oyentes) oyente();
+  return resultado;
+}
+
 export async function bloquear(): Promise<void> {
   await cola.catch(() => undefined);
   abierta?.base.cerrar();

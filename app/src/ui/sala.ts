@@ -5,6 +5,8 @@ import { cambiarPrioridad, crearEpisodio, diaHospitalizacion, listarSala, type E
 import { aviso, h, mensajeDeError, vaciar } from "./dom";
 import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
+import { resumenPorEpisodio, type ResumenPendientes } from "../dominio/pendientes";
+import { recibir } from "./traspaso";
 
 let orden: Orden = (localStorage.getItem("ronda-orden") as Orden | null) ?? "prioridad";
 
@@ -57,6 +59,7 @@ export function nuevoPaciente(): void {
 
 export function dibujarSala(contenedor: HTMLElement, seleccionado: string | null): void {
   const episodios = listarSala(almacen.base(), orden);
+  const pendientes = resumenPorEpisodio(almacen.base());
   const conteo = episodios.length;
   const ordenes: [Orden, string][] = [
     ["prioridad", "Prioridad"],
@@ -100,12 +103,19 @@ export function dibujarSala(contenedor: HTMLElement, seleccionado: string | null
           { class: "vacio" },
           h("p", {}, "Ingresa a tu primer paciente con un alias que no lo identifique: la cama, el diagnóstico o una sigla."),
           h("button", { type: "button", class: "boton boton--primario", onclick: nuevoPaciente }, "+ Nuevo paciente"),
+          h("button", { type: "button", class: "enlace", onclick: recibir }, "Recibir un paciente de otro integrante"),
         )
-      : h("ul", { class: "lista-pacientes" }, ...episodios.map((e) => tarjeta(e, e.id === seleccionado))),
+      : h("ul", { class: "lista-pacientes" }, ...episodios.map((e) => tarjeta(e, e.id === seleccionado, pendientes.get(e.id)))),
   );
 }
 
-function tarjeta(e: Episodio, activo: boolean): HTMLElement {
+function resumen(r: ResumenPendientes | undefined): HTMLElement | null {
+  if (!r) return null;
+  const partes = [`${r.abiertos} ${r.abiertos === 1 ? "pendiente" : "pendientes"}`, r.vencidos ? `${r.vencidos} ${r.vencidos === 1 ? "vencido" : "vencidos"}` : null, r.urgentes ? `${r.urgentes} ${r.urgentes === 1 ? "urgente" : "urgentes"}` : null];
+  return h("span", { class: `tarjeta-paciente__pendientes${r.vencidos || r.urgentes ? " alerta" : ""}` }, partes.filter(Boolean).join(" · "));
+}
+
+function tarjeta(e: Episodio, activo: boolean, pendientes?: ResumenPendientes): HTMLElement {
   const dia = diaHospitalizacion(e);
   const meta = [e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, e.ubicacion, e.servicio].filter(Boolean).join(" · ");
   return h(
@@ -123,6 +133,7 @@ function tarjeta(e: Episodio, activo: boolean): HTMLElement {
         h("span", { class: "tarjeta-paciente__alias" }, e.alias, e.estado === "TRASLADO" ? h("span", { class: "etiqueta" }, "Traslado") : null),
         h("span", { class: e.motivo ? "tarjeta-paciente__motivo" : "tarjeta-paciente__motivo falta" }, e.motivo ?? "Motivo sin registrar"),
         meta ? h("span", { class: "tarjeta-paciente__meta" }, meta) : null,
+        resumen(pendientes),
       ),
       controlPrioridad(e),
     ),

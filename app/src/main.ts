@@ -4,6 +4,8 @@ import { listarSala } from "./dominio/episodios";
 import { descargarRespaldo, diasDesdeRespaldo, dibujarAjustes } from "./ui/ajustes";
 import { fechaLarga, h, vaciar } from "./ui/dom";
 import { dibujarFicha } from "./ui/ficha";
+import { dibujarCentroPendientes } from "./ui/pendientes";
+import { pendientesDeLaSala } from "./dominio/pendientes";
 import { mostrarPin } from "./ui/pin";
 import { rutaActual } from "./ui/rutas";
 import { dibujarSala, nuevoPaciente } from "./ui/sala";
@@ -37,12 +39,13 @@ function cabecera(): HTMLElement {
   return h(
     "header",
     { class: "cabecera" },
-    h("a", { href: "#/", class: "cabecera__marca" }, h("img", { src: `${import.meta.env.BASE_URL}iconos/icono.svg`, alt: "", width: 28, height: 28 }), "Ronda"),
+    h("a", { href: "#/", class: "cabecera__marca", "aria-label": "Ronda, Mi sala" }, h("img", { src: `${import.meta.env.BASE_URL}iconos/icono.svg`, alt: "", width: 28, height: 28 }), h("span", { class: "solo-ancho" }, "Ronda")),
     h("span", { class: "cabecera__fecha" }, fechaLarga()),
     h(
       "nav",
       { class: "cabecera__acciones", "aria-label": "Acciones" },
       h("button", { type: "button", class: "boton boton--primario", onclick: nuevoPaciente }, h("span", { "aria-hidden": "true" }, "+ "), h("span", { class: "solo-ancho" }, "Nuevo paciente"), h("span", { class: "solo-angosto" }, "Nuevo")),
+      h("a", { href: "#/pendientes", class: "boton boton--tenue", id: "enlace-pendientes" }, "Pendientes"),
       h("a", { href: "#/ajustes", class: "boton boton--tenue" }, "Ajustes"),
       h("button", { type: "button", class: "boton boton--tenue", onclick: () => void bloquear(), title: "Bloquear ahora" }, "Bloquear"),
     ),
@@ -65,8 +68,25 @@ let principal: HTMLElement;
 let lateral: HTMLElement;
 let detalle: HTMLElement;
 
+/** Recuerda el campo con foco para devolverlo tras redibujar (se guarda al salir de un campo). */
+function recordarFoco(): (() => void) {
+  const activo = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+  const id = activo?.id;
+  if (!id || document.querySelector("dialog[open]")) return () => undefined;
+  const inicio = "selectionStart" in activo ? activo.selectionStart : null;
+  return () => {
+    const nuevo = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!nuevo || nuevo === activo) return;
+    nuevo.focus({ preventScroll: true });
+    if (inicio !== null && "setSelectionRange" in nuevo && nuevo.type !== "date" && nuevo.type !== "time") {
+      try { nuevo.setSelectionRange(inicio, inicio); } catch { /* campos sin selección */ }
+    }
+  };
+}
+
 function dibujar(): void {
   if (!almacen.estaAbierta()) return;
+  const restaurar = recordarFoco();
   const ruta = rutaActual();
   const seleccionado = ruta.vista === "paciente" ? ruta.id : null;
   principal.dataset.vista = ruta.vista;
@@ -74,12 +94,20 @@ function dibujar(): void {
   dibujarSala(lateral, seleccionado);
   if (ruta.vista === "paciente") dibujarFicha(detalle, ruta.id);
   else if (ruta.vista === "ajustes" || ruta.vista === "egresados") dibujarAjustes(detalle);
+  else if (ruta.vista === "pendientes") dibujarCentroPendientes(detalle);
   else
     vaciar(
       detalle,
       h("div", { class: "vacio vacio--detalle" }, h("p", {}, "Elige un paciente de Mi sala para ver su ficha.")),
     );
   if (ruta.vista === "egresados") document.getElementById("egresados")?.scrollIntoView();
+  const abiertos = pendientesDeLaSala(almacen.base()).length;
+  const enlace = document.getElementById("enlace-pendientes");
+  if (enlace) {
+    enlace.textContent = abiertos ? `Pendientes ${abiertos}` : "Pendientes";
+    enlace.setAttribute("aria-current", ruta.vista === "pendientes" ? "page" : "false");
+  }
+  restaurar();
 }
 
 let desuscribir: (() => void) | null = null;

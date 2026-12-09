@@ -3,7 +3,7 @@
 //
 //   npm run build && node scripts/recorrido.mjs
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const PUERTO = 4319;
@@ -65,6 +65,49 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.locator(".ficha .prioridad--alta[aria-pressed=\"true\"]").waitFor();
   await pagina.screenshot({ path: `${capturas}${nombre}-2-ficha.png`, fullPage: true });
 
+  // Semana 2 · pendiente rápido, interconsulta, problema enlazado a laficha, indicaciones.
+  const ficha = pagina.locator(".ficha");
+  await ficha.getByLabel("Nuevo pendiente").fill("Ecografía abdominal");
+  await ficha.getByLabel("Nuevo pendiente").press("Enter");
+  await ficha.getByText("Ecografía abdominal").waitFor();
+  comprobar(await ficha.getByLabel("Nuevo pendiente").evaluate((el) => el === document.activeElement), `${nombre}: tras anotar, el foco sigue en el pendiente rápido`);
+
+  await ficha.getByRole("button", { name: "+ Interconsulta" }).click();
+  await pagina.getByLabel("Especialidad").fill("Cirugía Digestiva");
+  await pagina.getByLabel("Pregunta al especialista").fill("¿Colecistectomía en esta hospitalización?");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.getByText("Interconsulta a Cirugía Digestiva").waitFor();
+  comprobar(await ficha.locator(".pendiente", { hasText: "Cirugía Digestiva" }).getByText("Por enviar").isVisible(), `${nombre}: la interconsulta parte por enviar`);
+
+  await ficha.getByRole("button", { name: "+ Problema" }).click();
+  await pagina.locator("dialog input[name=titulo]").fill("Pancreatitis aguda biliar");
+  await pagina.locator("dialog .chip").first().click();
+  await pagina.locator("dialog select[name=tipo]").selectOption("PRINCIPAL");
+  await pagina.locator("dialog textarea[name=plan]").fill("Régimen cero, analgesia y volemización. Ecografía para confirmar litiasis.");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  const problema = ficha.locator(".problema", { hasText: "Pancreatitis aguda biliar" });
+  await problema.waitFor();
+  const enlaceProblema = await problema.locator("a.enlace-externo").getAttribute("href");
+  comprobar(enlaceProblema?.startsWith("https://jorgevillagrareyes-dotcom.github.io/laficha/"), `${nombre}: el problema enlaza a laficha`);
+  comprobar(await problema.getByText("Principal").isVisible(), `${nombre}: el problema queda como principal`);
+
+  await ficha.locator("summary", { hasText: "Indicaciones" }).click();
+  await ficha.getByLabel("Régimen", { exact: true }).fill("Régimen cero");
+  await ficha.getByLabel("Régimen", { exact: true }).press("Tab");
+  await ficha.locator("summary", { hasText: "1 sección" }).waitFor();
+  comprobar(await ficha.getByLabel("Régimen", { exact: true }).inputValue() === "Régimen cero", `${nombre}: la indicación se guarda al salir del campo`);
+  comprobar(await ficha.locator("details.bloque--plegable[open]", { hasText: "Indicaciones" }).count() === 1, `${nombre}: la hoja sigue abierta tras guardar`);
+
+  await ficha.getByRole("button", { name: "Marcar hecho: Ecografía abdominal" }).click();
+  await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
+  comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2b-ficha-completa.png`, fullPage: true });
+
+  await pagina.goto(`${URL_APP}#/pendientes`);
+  await pagina.getByRole("heading", { name: "Pendientes de la sala" }).waitFor();
+  comprobar(await pagina.locator(".detalle").getByText("Interconsulta a Cirugía Digestiva").isVisible(), `${nombre}: el centro de pendientes muestra la interconsulta`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2c-pendientes.png`, fullPage: true });
+
   // Segundo paciente y orden por prioridad.
   await pagina.getByRole("button", { name: /Nuevo/ }).first().click();
   await pagina.getByLabel("Alias").fill("Sala 3 cama 2");
@@ -119,6 +162,32 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.goto(`${URL_APP}#/ajustes`);
   comprobar(await pagina.locator("#egresados").getByRole("link", { name: "Sala 3 cama 2" }).isVisible(), `${nombre}: el alta aparece en egresados`);
   await pagina.screenshot({ path: `${capturas}${nombre}-4-ajustes.png`, fullPage: true });
+
+  // Traspaso: entregar a Cama 12 y recibirlo como si fuera otro integrante.
+  await pagina.goto(`${URL_APP}#/`);
+  await pagina.getByRole("link", { name: /Cama 12/ }).click();
+  await pagina.locator(".ficha").getByRole("button", { name: "Entregar a otro integrante" }).click();
+  const nota = await pagina.locator("dialog textarea[name=resumen]").inputValue();
+  comprobar(nota.includes("Pancreatitis aguda biliar") && nota.includes("Interconsulta a Cirugía Digestiva"), `${nombre}: el borrador de la nota sale de lo registrado`);
+  await pagina.locator("dialog textarea[name=resumen]").fill(`${nota}dolor y diuresis.`);
+  const [descarga] = await Promise.all([pagina.waitForEvent("download"), pagina.getByRole("button", { name: "Preparar traspaso" }).click()]);
+  const codigo = (await pagina.locator(".codigo-traspaso").textContent())?.trim();
+  const ruta = `${capturas}${nombre}-traspaso.ronda-traspaso`;
+  await descarga.saveAs(ruta);
+  comprobar(!readFileSync(ruta, "utf8").includes("Pancreatitis"), `${nombre}: el archivo de traspaso va cifrado`);
+  await pagina.getByRole("button", { name: "Listo" }).click();
+  await pagina.getByText("Sin pacientes activos.").waitFor();
+  await pagina.goto(`${URL_APP}#/ajustes`);
+  await pagina.getByRole("button", { name: "Recibir traspaso" }).click();
+  await pagina.getByLabel("Archivo de traspaso").setInputFiles(ruta);
+  await pagina.getByLabel("Código").fill(codigo ?? "");
+  await pagina.locator("dialog").getByRole("button", { name: "Recibir" }).click();
+  await pagina.getByRole("heading", { name: "Cama 12", level: 1 }).waitFor();
+  comprobar(await pagina.locator(".nota-traspaso[open]").getByText("dolor y diuresis.").isVisible(), `${nombre}: la nota recibida se ve arriba`);
+  comprobar(await pagina.locator(".ficha .problema", { hasText: "Pancreatitis aguda biliar" }).isVisible(), `${nombre}: el paciente llega con sus problemas`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-5-recibido.png`, fullPage: true });
+  const desborde2 = await pagina.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  comprobar(!desborde2, `${nombre}: la ficha completa no desborda`);
 
   comprobar(errores.length === 0, `${nombre}: errores de consola: ${errores.join(" | ")}`);
   await contexto.close();
