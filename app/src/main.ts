@@ -6,6 +6,7 @@ import { fechaLarga, h, vaciar } from "./ui/dom";
 import { dibujarFicha } from "./ui/ficha";
 import { dibujarCentroPendientes } from "./ui/pendientes";
 import { dibujarVisita } from "./ui/visita";
+import { dibujarImpresion } from "./ui/imprimir";
 import { pendientesDeLaSala } from "./dominio/pendientes";
 import { mostrarPin } from "./ui/pin";
 import { rutaActual } from "./ui/rutas";
@@ -97,6 +98,7 @@ function dibujar(): void {
   else if (ruta.vista === "ajustes" || ruta.vista === "egresados") dibujarAjustes(detalle);
   else if (ruta.vista === "pendientes") dibujarCentroPendientes(detalle);
   else if (ruta.vista === "visita") dibujarVisita(detalle, ruta.id);
+  else if (ruta.vista === "imprimir") dibujarImpresion(detalle);
   else
     vaciar(
       detalle,

@@ -29,15 +29,18 @@ La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrare
 - Traspaso entre integrantes: archivo cifrado con un código de 12 caracteres que se dicta en persona; borrador de nota compuesto solo de lo registrado; quien recibe obtiene siempre un paciente nuevo, sin prioridad.
 - Comprobaciones: `tsc` limpio, 48 pruebas Vitest, recorrido de navegador con 50 comprobaciones en 1440×1000 y 390×844, sin errores de consola.
 
-**Semana 3 (en curso, rama `semana3`), 9-12-2026, verificada en local:**
+**Semana 3 (rama `semana3`), 9-12-2026, verificada en local:**
 - Laboratorio (migración 3): 111 exámenes del piloto con abreviaturas de sala, exámenes propios, unidad editable que queda como predeterminada, registro por búsqueda o texto pegado revisado antes de guardar, último valor con el anterior y curva por examen y unidad. Sin rangos de referencia ni marcas de «alterado».
 - Evolución SOAP (migración 4): borrador solo con lo registrado (laboratorio del día, problemas, planes, antibiótico con su día, pendientes); el subjetivo siempre vacío; guardar, corregir con control de versión y copiar.
 - Modo visita: paciente por paciente en el orden de la sala, con pendientes, problemas y plan, laboratorio que cambió, antibiótico y evolución del día.
-- Laboratorio y evoluciones viajan en el traspaso.
-- Comprobaciones: `tsc` limpio, 62 pruebas Vitest, recorrido de navegador con 72 comprobaciones en 1440×1000 y 390×844.
+- Estudios y procedimientos (migración 5): solicitado → realizado → informado, informe transcrito, hallazgo relevante marcado por el médico.
+- Cirugía condicional: solo aparece si se programa; lista preoperatoria de 8 ítems que registra lo informado (Ronda no declara apto), protocolo, suspensión con motivo y día postoperatorio (día 0 el de la cirugía) en ficha, tarjeta y visita.
+- Hoja de sala para imprimir en A4: alias, día, POP, problemas y plan, pendientes con casilla, laboratorio con el anterior, espacio para notas y aviso de destruirla.
+- Laboratorio, evoluciones, estudios y cirugías viajan en el traspaso.
+- Comprobaciones: `tsc` limpio, 70 pruebas Vitest, recorrido de navegador con 82 comprobaciones en 1440×1000 y 390×844, más PDF de la hoja impresa.
 - CI: el recorrido de `app/` dejaba vivo a vite y el trabajo nunca terminaba; corregido (grupo de procesos propio y salida explícita).
 
-**Falta de la semana 3:** procedimientos y estudios, perioperatorio condicional e impresión.
+**Siguiente (semana 4):** plantillas sin servicio fijo, importar pacientes del piloto 0.9.0, revisión de accesibilidad y seguridad, instalación en un teléfono real y 5 días de uso real.
 
 ---
 

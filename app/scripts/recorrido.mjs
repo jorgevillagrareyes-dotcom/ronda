@@ -191,6 +191,16 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.screenshot({ path: `${capturas}${nombre}-2e-visita.png`, fullPage: true });
   await pagina.getByRole("link", { name: "Terminar la visita" }).click();
   await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
+  await pagina.getByRole("link", { name: "Hoja para imprimir" }).click();
+  await pagina.getByRole("heading", { name: "Hoja de sala" }).waitFor();
+  comprobar(await pagina.locator(".impresion__paciente").count() === 2, `${nombre}: la hoja tiene a los dos pacientes`);
+  await pagina.emulateMedia({ media: "print" });
+  comprobar(!(await pagina.locator(".cabecera").isVisible()) && !(await pagina.getByRole("button", { name: "Imprimir" }).isVisible()), `${nombre}: al imprimir no salen la cabecera ni los botones`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2f-impresion.png`, fullPage: true });
+  if (nombre === "computador") await pagina.pdf({ path: `${capturas}hoja-de-sala.pdf`, format: "A4" });
+  await pagina.emulateMedia({ media: "screen" });
+  await pagina.goto(`${URL_APP}#/`);
+  await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
 
 
   // Bloquear y volver: los datos persisten cifrados.

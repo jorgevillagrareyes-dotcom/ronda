@@ -374,3 +374,34 @@ button.pendiente__marca:hover::before { background: var(--acento-suave); }
 .segmentado__opcion.preop--listo[aria-pressed="true"] { color: var(--baja); box-shadow: inset 0 -2px 0 var(--baja); }
 .segmentado__opcion.preop--pendiente[aria-pressed="true"] { color: var(--media); box-shadow: inset 0 -2px 0 var(--media); }
 .segmentado__opcion.preop--no_aplica[aria-pressed="true"] { color: var(--tenue); box-shadow: inset 0 -2px 0 var(--tenue); }
+
+/* Hoja de sala */
+.impresion { display: grid; gap: 0.75rem; }
+.impresion__controles { display: grid; gap: 0.5rem; justify-items: start; padding-bottom: 1rem; border-bottom: 1px solid var(--linea); }
+.impresion__cabecera { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; border-bottom: 2px solid var(--texto); padding-bottom: 0.25rem; }
+.impresion__paciente { break-inside: avoid; border-bottom: 1px solid var(--linea); padding-bottom: 0.6rem; font-size: 0.88rem; }
+.impresion__paciente h2 { margin: 0; font-family: var(--serif); font-size: 1.1rem; }
+.impresion__paciente h2 small { font-family: var(--sans); font-weight: 400; color: var(--tenue); font-size: 0.85rem; }
+.impresion__paciente h3 { margin: 0.35rem 0 0.1rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tenue); }
+.impresion__paciente p, .impresion__paciente ol, .impresion__paciente ul { margin: 0; }
+.impresion__paciente ol { padding-left: 1.1rem; }
+.impresion__motivo { color: var(--tenue); }
+.impresion__columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.impresion__casillas { list-style: none; padding: 0; }
+.impresion__casillas li::before { content: "☐ "; }
+.impresion__lab { font-variant-numeric: tabular-nums; }
+.impresion__notas { height: 1.6rem; border-bottom: 1px dotted var(--linea); }
+.impresion__pie { font-size: 0.75rem; color: var(--tenue); }
+@media (max-width: 760px) { .impresion__columnas { grid-template-columns: 1fr; gap: 0; } }
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; }
+  .cabecera, .franja-zona, .sala, .no-imprimir, #aviso, dialog { display: none !important; }
+  .columnas { display: block; }
+  .detalle { padding: 0; max-width: none; display: block !important; }
+  .impresion { font-size: 9pt; gap: 0.4rem; }
+  .impresion__paciente { font-size: 9pt; padding-bottom: 0.3rem; }
+  .impresion__columnas { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  a { color: inherit; text-decoration: none; }
+}
