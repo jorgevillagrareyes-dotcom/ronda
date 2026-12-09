@@ -74,6 +74,7 @@ export function dibujarSala(contenedor: HTMLElement, seleccionado: string | null
       { class: "sala__cabecera" },
       h("h1", { class: "titulo-seccion" }, "Mi sala"),
       h("p", { class: "tenue" }, conteo === 0 ? "Sin pacientes activos." : `${conteo} ${conteo === 1 ? "paciente" : "pacientes"}`),
+      conteo ? h("a", { href: `#/visita/${episodios[0]!.id}`, class: "boton boton--primario boton--chico sala__visita" }, "Iniciar visita") : null,
       conteo > 1
         ? h(
             "div",

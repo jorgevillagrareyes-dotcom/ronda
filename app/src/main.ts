@@ -5,6 +5,7 @@ import { descargarRespaldo, diasDesdeRespaldo, dibujarAjustes } from "./ui/ajust
 import { fechaLarga, h, vaciar } from "./ui/dom";
 import { dibujarFicha } from "./ui/ficha";
 import { dibujarCentroPendientes } from "./ui/pendientes";
+import { dibujarVisita } from "./ui/visita";
 import { pendientesDeLaSala } from "./dominio/pendientes";
 import { mostrarPin } from "./ui/pin";
 import { rutaActual } from "./ui/rutas";
@@ -88,13 +89,14 @@ function dibujar(): void {
   if (!almacen.estaAbierta()) return;
   const restaurar = recordarFoco();
   const ruta = rutaActual();
-  const seleccionado = ruta.vista === "paciente" ? ruta.id : null;
+  const seleccionado = ruta.vista === "paciente" || ruta.vista === "visita" ? ruta.id : null;
   principal.dataset.vista = ruta.vista;
   vaciar(principal.querySelector(".franja-zona")!, recordatorioRespaldo());
   dibujarSala(lateral, seleccionado);
   if (ruta.vista === "paciente") dibujarFicha(detalle, ruta.id);
   else if (ruta.vista === "ajustes" || ruta.vista === "egresados") dibujarAjustes(detalle);
   else if (ruta.vista === "pendientes") dibujarCentroPendientes(detalle);
+  else if (ruta.vista === "visita") dibujarVisita(detalle, ruta.id);
   else
     vaciar(
       detalle,

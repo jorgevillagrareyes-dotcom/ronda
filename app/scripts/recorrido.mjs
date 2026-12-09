@@ -157,6 +157,20 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(alias[0]?.startsWith("Cama 12"), `${nombre}: el de prioridad alta va primero (${alias})`);
   await pagina.screenshot({ path: `${capturas}${nombre}-3-sala.png`, fullPage: true });
 
+  // Semana 3 · modo visita.
+  await pagina.goto(`${URL_APP}#/`);
+  await pagina.getByRole("link", { name: "Iniciar visita" }).click();
+  await pagina.getByText("1 de 2").waitFor();
+  comprobar(await pagina.locator(".visita").getByRole("heading", { name: "Cama 12", level: 1 }).isVisible(), `${nombre}: la visita parte por el de mayor prioridad`);
+  comprobar(await pagina.locator(".visita .pendiente__titulo", { hasText: "Interconsulta a Cirugía Digestiva" }).isVisible(), `${nombre}: la visita muestra los pendientes`);
+  await pagina.getByRole("button", { name: "Siguiente →" }).click();
+  await pagina.getByText("2 de 2").waitFor();
+  comprobar(await pagina.locator(".visita").getByRole("heading", { name: "Sala 3 cama 2", level: 1 }).isVisible(), `${nombre}: Siguiente pasa al otro paciente`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2e-visita.png`, fullPage: true });
+  await pagina.getByRole("link", { name: "Terminar la visita" }).click();
+  await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
+
+
   // Bloquear y volver: los datos persisten cifrados.
   await pagina.getByRole("button", { name: "Bloquear" }).click();
   await pagina.getByLabel("PIN").fill("739164");
