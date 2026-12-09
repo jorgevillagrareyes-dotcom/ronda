@@ -7,6 +7,7 @@ import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
 import { resumenPorEpisodio, type ResumenPendientes } from "../dominio/pendientes";
 import { recibir } from "./traspaso";
+import { diaPostoperatorio } from "../dominio/cirugias";
 
 let orden: Orden = (localStorage.getItem("ronda-orden") as Orden | null) ?? "prioridad";
 
@@ -74,6 +75,14 @@ export function dibujarSala(contenedor: HTMLElement, seleccionado: string | null
       { class: "sala__cabecera" },
       h("h1", { class: "titulo-seccion" }, "Mi sala"),
       h("p", { class: "tenue" }, conteo === 0 ? "Sin pacientes activos." : `${conteo} ${conteo === 1 ? "paciente" : "pacientes"}`),
+      conteo
+        ? h(
+            "div",
+            { class: "botonera" },
+            h("a", { href: `#/visita/${episodios[0]!.id}`, class: "boton boton--primario boton--chico" }, "Iniciar visita"),
+            h("a", { href: "#/imprimir", class: "boton boton--chico" }, "Hoja para imprimir"),
+          )
+        : null,
       conteo > 1
         ? h(
             "div",
@@ -117,7 +126,8 @@ function resumen(r: ResumenPendientes | undefined): HTMLElement | null {
 
 function tarjeta(e: Episodio, activo: boolean, pendientes?: ResumenPendientes): HTMLElement {
   const dia = diaHospitalizacion(e);
-  const meta = [e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, e.ubicacion, e.servicio].filter(Boolean).join(" · ");
+  const pop = diaPostoperatorio(almacen.base(), e.id);
+  const meta = [e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, pop ? `POP ${pop.dia}` : null, e.ubicacion, e.servicio].filter(Boolean).join(" · ");
   return h(
     "li",
     {},

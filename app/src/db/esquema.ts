@@ -148,6 +148,85 @@ const MIGRACIONES: string[] = [
     ocurrido TEXT NOT NULL
   ) STRICT;
   `,
+  // 3 · laboratorio y exámenes propios
+  `
+  CREATE TABLE examenes_propios (
+    codigo TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 80),
+    nombre_normal TEXT NOT NULL UNIQUE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('N', 'T')),
+    unidad TEXT
+  ) STRICT;
+
+  CREATE TABLE laboratorio (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    examen TEXT NOT NULL,
+    nombre TEXT NOT NULL,
+    valor REAL,
+    texto TEXT,
+    unidad TEXT,
+    fecha TEXT NOT NULL,
+    hora TEXT,
+    creado TEXT NOT NULL,
+    CHECK ((valor IS NULL) != (texto IS NULL))
+  ) STRICT;
+  CREATE INDEX laboratorio_episodio_idx ON laboratorio(episodio_id, examen, fecha, hora);
+  `,
+  // 4 · evoluciones escritas por el médico
+  `
+  CREATE TABLE evoluciones (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL,
+    subjetivo TEXT,
+    objetivo TEXT,
+    analisis TEXT,
+    plan TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    CHECK (coalesce(subjetivo, objetivo, analisis, plan) IS NOT NULL)
+  ) STRICT;
+  CREATE INDEX evoluciones_episodio_idx ON evoluciones(episodio_id, fecha);
+  `,
+  // 5 · estudios y procedimientos; cirugías (perioperatorio condicional)
+  `
+  CREATE TABLE estudios (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('IMAGEN', 'PROCEDIMIENTO', 'OTRO')),
+    nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 2 AND 200),
+    estado TEXT NOT NULL DEFAULT 'SOLICITADO' CHECK (estado IN ('SOLICITADO', 'REALIZADO', 'INFORMADO', 'CANCELADO')),
+    fecha TEXT,
+    informe TEXT,
+    relevante INTEGER NOT NULL DEFAULT 0 CHECK (relevante IN (0, 1)),
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  ) STRICT;
+  CREATE INDEX estudios_episodio_idx ON estudios(episodio_id, estado);
+
+  CREATE TABLE cirugias (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    procedimiento TEXT NOT NULL CHECK (length(trim(procedimiento)) BETWEEN 2 AND 300),
+    caracter TEXT CHECK (caracter IS NULL OR caracter IN ('ELECTIVA', 'URGENTE')),
+    programada TEXT,
+    estado TEXT NOT NULL DEFAULT 'PROGRAMADA' CHECK (estado IN ('PROGRAMADA', 'REALIZADA', 'SUSPENDIDA')),
+    lista TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(lista)),
+    notas_preop TEXT,
+    realizada TEXT,
+    hallazgos TEXT,
+    drenajes TEXT,
+    indicaciones_postop TEXT,
+    motivo_suspension TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  ) STRICT;
+  CREATE INDEX cirugias_episodio_idx ON cirugias(episodio_id, estado);
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;

@@ -1,6 +1,5 @@
 // Ficha del paciente, en el orden de la visita: lo que falta hacer, los problemas con su
-// plan, las indicaciones y los datos del ingreso. Laboratorio y evolución llegan en la
-// semana 3.
+// plan, el laboratorio, la evolución del día, las indicaciones y los datos del ingreso.
 
 import * as almacen from "../db/almacen";
 import { actualizarEpisodio, cambiarEstado, diaHospitalizacion, eliminarEpisodio, obtenerEpisodio, type Episodio, type Estado } from "../dominio/episodios";
@@ -9,6 +8,10 @@ import { aviso, fechaCorta, h, mensajeDeError, vaciar } from "./dom";
 import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
 import { seccionIndicaciones } from "./indicaciones";
+import { seccionLaboratorio } from "./laboratorio";
+import { seccionEvolucion } from "./evolucion";
+import { programar, seccionCirugias, seccionEstudios } from "./estudios";
+import { diaPostoperatorio } from "../dominio/cirugias";
 import { seccionPendientes } from "./pendientes";
 import { seccionProblemas } from "./problemas";
 import { controlPrioridad } from "./sala";
@@ -28,10 +31,12 @@ export function dibujarFicha(contenedor: HTMLElement, id: string): void {
   }
   const dia = diaHospitalizacion(e);
   const problemas = listarProblemas(almacen.base(), e.id);
+  const pop = diaPostoperatorio(almacen.base(), e.id);
   const linea = [
     e.edad !== null ? `${e.edad} años` : null,
     e.sexo ? SEXO[e.sexo] : null,
     dia ? `Día ${dia} de hospitalización` : null,
+    pop ? `Postoperatorio día ${pop.dia}` : null,
     e.estado !== "ACTIVO" ? nombreEstado(e.estado) : null,
   ]
     .filter(Boolean)
@@ -53,6 +58,10 @@ export function dibujarFicha(contenedor: HTMLElement, id: string): void {
       seccionTraspasos(e),
       seccionPendientes(e, problemas),
       seccionProblemas(e, problemas),
+      seccionCirugias(e),
+      seccionLaboratorio(e),
+      seccionEstudios(e),
+      seccionEvolucion(e),
       seccionIndicaciones(e),
       h(
         "section",
@@ -142,7 +151,8 @@ function seccionEstado(e: Episodio): HTMLElement {
     );
   const acciones: HTMLElement[] = [];
   const botonEntregar = h("button", { type: "button", class: "boton", onclick: () => entregar(e) }, "Entregar a otro integrante");
-  if (e.estado === "ACTIVO") acciones.push(accion("Dar de alta", "ALTA", "boton boton--primario"), botonEntregar, accion("Traslado", "TRASLADO"), accion("Anular", "ANULADO", "boton boton--tenue"));
+  const botonCirugia = h("button", { type: "button", class: "boton", onclick: () => programar(e, null) }, "Programar cirugía");
+  if (e.estado === "ACTIVO") acciones.push(accion("Dar de alta", "ALTA", "boton boton--primario"), botonEntregar, botonCirugia, accion("Traslado", "TRASLADO"), accion("Anular", "ANULADO", "boton boton--tenue"));
   if (e.estado === "TRASLADO") acciones.push(accion("Dar de alta", "ALTA", "boton boton--primario"), botonEntregar, accion("Sigue en la sala", "ACTIVO"));
   if (e.estado === "ALTA" || e.estado === "ANULADO" || e.estado === "ENTREGADO") {
     acciones.push(

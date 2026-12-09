@@ -100,6 +100,63 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(await ficha.getByLabel("Régimen", { exact: true }).inputValue() === "Régimen cero", `${nombre}: la indicación se guarda al salir del campo`);
   comprobar(await ficha.locator("details.bloque--plegable[open]", { hasText: "Indicaciones" }).count() === 1, `${nombre}: la hoja sigue abierta tras guardar`);
 
+  // Semana 3 · laboratorio: texto pegado, registro por búsqueda y curva.
+  await ficha.getByRole("button", { name: "Pegar texto" }).click();
+  await pagina.getByLabel("Texto con resultados").fill("Hb 11,2  PCR 180  foo 3");
+  await pagina.getByRole("button", { name: "Revisar" }).click();
+  comprobar(await pagina.getByLabel("Valor de Proteína C reactiva").inputValue() === "180", `${nombre}: el texto pegado arma la lista`);
+  comprobar(await pagina.locator("dialog").getByText(/No se reconoció: foo 3/).isVisible(), `${nombre}: avisa lo que no reconoció`);
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".tabla-lab").getByText("Hemoglobina").waitFor();
+  await ficha.getByRole("button", { name: "+ Registrar" }).click();
+  await pagina.getByLabel("Buscar examen").fill("pcr");
+  await pagina.getByLabel("Buscar examen").press("Enter");
+  await pagina.getByLabel("Valor de Proteína C reactiva").fill("120");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  const filaPcr = ficha.locator(".tabla-lab tr", { hasText: "Proteína C reactiva" });
+  await filaPcr.getByText("↓ 180").waitFor();
+  comprobar(await filaPcr.locator(".tabla-lab__valor").textContent() === "120 mg/L", `${nombre}: la tabla muestra el último valor con su unidad`);
+  await ficha.getByRole("button", { name: "Ver evolución de Proteína C reactiva" }).click();
+  await pagina.locator("dialog svg.grafico").waitFor();
+  const caja = await pagina.locator("dialog svg.grafico").boundingBox();
+  await pagina.mouse.move(caja.x + caja.width * 0.9, caja.y + caja.height / 2);
+  comprobar((await pagina.locator(".grafico__globo").textContent())?.startsWith("120 mg/L"), `${nombre}: la curva muestra el valor al pasar`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2d-curva.png` });
+  await pagina.locator("dialog").getByRole("button", { name: "Cerrar" }).click();
+
+  // Semana 3 · evolución: borrador solo con lo registrado, subjetivo vacío.
+  await ficha.getByRole("button", { name: "Escribir la de hoy" }).click();
+  const dialogo = pagina.locator("dialog");
+  comprobar(await dialogo.locator("textarea[name=subjetivo]").inputValue() === "", `${nombre}: el subjetivo parte vacío`);
+  comprobar((await dialogo.locator("textarea[name=objetivo]").inputValue()).includes("Proteína C reactiva 120 mg/L"), `${nombre}: el objetivo trae el laboratorio de hoy`);
+  comprobar((await dialogo.locator("textarea[name=plan]").inputValue()).includes("Pancreatitis aguda biliar: Régimen cero"), `${nombre}: el plan trae el plan del problema`);
+  await dialogo.locator("textarea[name=subjetivo]").fill("Refiere menos dolor abdominal.");
+  await dialogo.getByRole("button", { name: "Guardar", exact: true }).click();
+  await ficha.locator(".soap").getByText("Refiere menos dolor abdominal.").waitFor();
+  comprobar(await ficha.getByRole("button", { name: "Copiar", exact: true }).isVisible(), `${nombre}: la evolución guardada se puede copiar`);
+
+  // Semana 3 · estudios y cirugía condicional.
+  comprobar(await ficha.getByRole("heading", { name: "Cirugía" }).count() === 0, `${nombre}: sin cirugía no aparece el perioperatorio`);
+  await ficha.getByRole("button", { name: "+ Estudio" }).click();
+  await pagina.locator("dialog input[name=nombre]").fill("Ecografía abdominal");
+  await pagina.locator("dialog select[name=estado]").selectOption("INFORMADO");
+  await pagina.locator("dialog textarea[name=informe]").fill("Colelitiasis múltiple, vía biliar no dilatada.");
+  await pagina.locator("dialog input[name=relevante]").check();
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".estudio", { hasText: "Ecografía abdominal" }).getByText("Relevante").waitFor();
+  await ficha.getByRole("button", { name: "Programar cirugía" }).click();
+  await pagina.locator("dialog input[name=procedimiento]").fill("Colecistectomía laparoscópica");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.getByRole("heading", { name: "Cirugía" }).waitFor();
+  comprobar(await ficha.getByText("Falta registrar 8 de 8").isVisible(), `${nombre}: la lista preoperatoria parte sin registrar`);
+  await ficha.getByRole("group", { name: "Consentimiento firmado" }).getByRole("button", { name: "Listo" }).click();
+  await ficha.getByText("Falta registrar 7 de 8").waitFor();
+  await ficha.getByRole("button", { name: "Registrar cirugía realizada" }).click();
+  await pagina.locator("dialog textarea[name=hallazgos]").fill("Vesícula con paredes engrosadas.");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.getByText("Postoperatorio día 0").waitFor();
+  comprobar(await ficha.getByText("Vesícula con paredes engrosadas.").isVisible(), `${nombre}: el protocolo queda en la ficha`);
+
   await ficha.getByRole("button", { name: "Marcar hecho: Ecografía abdominal" }).click();
   await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
   comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);
@@ -121,6 +178,30 @@ async function recorrido(navegador, nombre, viewport) {
   const alias = await pagina.locator(".tarjeta-paciente__alias").allTextContents();
   comprobar(alias[0]?.startsWith("Cama 12"), `${nombre}: el de prioridad alta va primero (${alias})`);
   await pagina.screenshot({ path: `${capturas}${nombre}-3-sala.png`, fullPage: true });
+
+  // Semana 3 · modo visita.
+  await pagina.goto(`${URL_APP}#/`);
+  await pagina.getByRole("link", { name: "Iniciar visita" }).click();
+  await pagina.getByText("1 de 2").waitFor();
+  comprobar(await pagina.locator(".visita").getByRole("heading", { name: "Cama 12", level: 1 }).isVisible(), `${nombre}: la visita parte por el de mayor prioridad`);
+  comprobar(await pagina.locator(".visita .pendiente__titulo", { hasText: "Interconsulta a Cirugía Digestiva" }).isVisible(), `${nombre}: la visita muestra los pendientes`);
+  await pagina.getByRole("button", { name: "Siguiente →" }).click();
+  await pagina.getByText("2 de 2").waitFor();
+  comprobar(await pagina.locator(".visita").getByRole("heading", { name: "Sala 3 cama 2", level: 1 }).isVisible(), `${nombre}: Siguiente pasa al otro paciente`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2e-visita.png`, fullPage: true });
+  await pagina.getByRole("link", { name: "Terminar la visita" }).click();
+  await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
+  await pagina.getByRole("link", { name: "Hoja para imprimir" }).click();
+  await pagina.getByRole("heading", { name: "Hoja de sala" }).waitFor();
+  comprobar(await pagina.locator(".impresion__paciente").count() === 2, `${nombre}: la hoja tiene a los dos pacientes`);
+  await pagina.emulateMedia({ media: "print" });
+  comprobar(!(await pagina.locator(".cabecera").isVisible()) && !(await pagina.getByRole("button", { name: "Imprimir" }).isVisible()), `${nombre}: al imprimir no salen la cabecera ni los botones`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2f-impresion.png`, fullPage: true });
+  if (nombre === "computador") await pagina.pdf({ path: `${capturas}hoja-de-sala.pdf`, format: "A4" });
+  await pagina.emulateMedia({ media: "screen" });
+  await pagina.goto(`${URL_APP}#/`);
+  await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
+
 
   // Bloquear y volver: los datos persisten cifrados.
   await pagina.getByRole("button", { name: "Bloquear" }).click();
