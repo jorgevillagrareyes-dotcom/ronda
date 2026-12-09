@@ -148,6 +148,31 @@ const MIGRACIONES: string[] = [
     ocurrido TEXT NOT NULL
   ) STRICT;
   `,
+  // 3 · laboratorio y exámenes propios
+  `
+  CREATE TABLE examenes_propios (
+    codigo TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 1 AND 80),
+    nombre_normal TEXT NOT NULL UNIQUE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('N', 'T')),
+    unidad TEXT
+  ) STRICT;
+
+  CREATE TABLE laboratorio (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    examen TEXT NOT NULL,
+    nombre TEXT NOT NULL,
+    valor REAL,
+    texto TEXT,
+    unidad TEXT,
+    fecha TEXT NOT NULL,
+    hora TEXT,
+    creado TEXT NOT NULL,
+    CHECK ((valor IS NULL) != (texto IS NULL))
+  ) STRICT;
+  CREATE INDEX laboratorio_episodio_idx ON laboratorio(episodio_id, examen, fecha, hora);
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;

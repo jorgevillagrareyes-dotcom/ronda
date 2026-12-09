@@ -100,6 +100,30 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(await ficha.getByLabel("Régimen", { exact: true }).inputValue() === "Régimen cero", `${nombre}: la indicación se guarda al salir del campo`);
   comprobar(await ficha.locator("details.bloque--plegable[open]", { hasText: "Indicaciones" }).count() === 1, `${nombre}: la hoja sigue abierta tras guardar`);
 
+  // Semana 3 · laboratorio: texto pegado, registro por búsqueda y curva.
+  await ficha.getByRole("button", { name: "Pegar texto" }).click();
+  await pagina.getByLabel("Texto con resultados").fill("Hb 11,2  PCR 180  foo 3");
+  await pagina.getByRole("button", { name: "Revisar" }).click();
+  comprobar(await pagina.getByLabel("Valor de Proteína C reactiva").inputValue() === "180", `${nombre}: el texto pegado arma la lista`);
+  comprobar(await pagina.locator("dialog").getByText(/No se reconoció: foo 3/).isVisible(), `${nombre}: avisa lo que no reconoció`);
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".tabla-lab").getByText("Hemoglobina").waitFor();
+  await ficha.getByRole("button", { name: "+ Registrar" }).click();
+  await pagina.getByLabel("Buscar examen").fill("pcr");
+  await pagina.getByLabel("Buscar examen").press("Enter");
+  await pagina.getByLabel("Valor de Proteína C reactiva").fill("120");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  const filaPcr = ficha.locator(".tabla-lab tr", { hasText: "Proteína C reactiva" });
+  await filaPcr.getByText("↓ 180").waitFor();
+  comprobar(await filaPcr.locator(".tabla-lab__valor").textContent() === "120 mg/L", `${nombre}: la tabla muestra el último valor con su unidad`);
+  await ficha.getByRole("button", { name: "Ver evolución de Proteína C reactiva" }).click();
+  await pagina.locator("dialog svg.grafico").waitFor();
+  const caja = await pagina.locator("dialog svg.grafico").boundingBox();
+  await pagina.mouse.move(caja.x + caja.width * 0.9, caja.y + caja.height / 2);
+  comprobar((await pagina.locator(".grafico__globo").textContent())?.startsWith("120 mg/L"), `${nombre}: la curva muestra el valor al pasar`);
+  await pagina.screenshot({ path: `${capturas}${nombre}-2d-curva.png` });
+  await pagina.locator("dialog").getByRole("button", { name: "Cerrar" }).click();
+
   await ficha.getByRole("button", { name: "Marcar hecho: Ecografía abdominal" }).click();
   await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
   comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);
