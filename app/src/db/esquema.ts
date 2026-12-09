@@ -190,6 +190,43 @@ const MIGRACIONES: string[] = [
   ) STRICT;
   CREATE INDEX evoluciones_episodio_idx ON evoluciones(episodio_id, fecha);
   `,
+  // 5 · estudios y procedimientos; cirugías (perioperatorio condicional)
+  `
+  CREATE TABLE estudios (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    tipo TEXT NOT NULL CHECK (tipo IN ('IMAGEN', 'PROCEDIMIENTO', 'OTRO')),
+    nombre TEXT NOT NULL CHECK (length(trim(nombre)) BETWEEN 2 AND 200),
+    estado TEXT NOT NULL DEFAULT 'SOLICITADO' CHECK (estado IN ('SOLICITADO', 'REALIZADO', 'INFORMADO', 'CANCELADO')),
+    fecha TEXT,
+    informe TEXT,
+    relevante INTEGER NOT NULL DEFAULT 0 CHECK (relevante IN (0, 1)),
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  ) STRICT;
+  CREATE INDEX estudios_episodio_idx ON estudios(episodio_id, estado);
+
+  CREATE TABLE cirugias (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    procedimiento TEXT NOT NULL CHECK (length(trim(procedimiento)) BETWEEN 2 AND 300),
+    caracter TEXT CHECK (caracter IS NULL OR caracter IN ('ELECTIVA', 'URGENTE')),
+    programada TEXT,
+    estado TEXT NOT NULL DEFAULT 'PROGRAMADA' CHECK (estado IN ('PROGRAMADA', 'REALIZADA', 'SUSPENDIDA')),
+    lista TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(lista)),
+    notas_preop TEXT,
+    realizada TEXT,
+    hallazgos TEXT,
+    drenajes TEXT,
+    indicaciones_postop TEXT,
+    motivo_suspension TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1
+  ) STRICT;
+  CREATE INDEX cirugias_episodio_idx ON cirugias(episodio_id, estado);
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;

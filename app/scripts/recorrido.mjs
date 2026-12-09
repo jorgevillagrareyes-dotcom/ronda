@@ -135,6 +135,28 @@ async function recorrido(navegador, nombre, viewport) {
   await ficha.locator(".soap").getByText("Refiere menos dolor abdominal.").waitFor();
   comprobar(await ficha.getByRole("button", { name: "Copiar", exact: true }).isVisible(), `${nombre}: la evolución guardada se puede copiar`);
 
+  // Semana 3 · estudios y cirugía condicional.
+  comprobar(await ficha.getByRole("heading", { name: "Cirugía" }).count() === 0, `${nombre}: sin cirugía no aparece el perioperatorio`);
+  await ficha.getByRole("button", { name: "+ Estudio" }).click();
+  await pagina.locator("dialog input[name=nombre]").fill("Ecografía abdominal");
+  await pagina.locator("dialog select[name=estado]").selectOption("INFORMADO");
+  await pagina.locator("dialog textarea[name=informe]").fill("Colelitiasis múltiple, vía biliar no dilatada.");
+  await pagina.locator("dialog input[name=relevante]").check();
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".estudio", { hasText: "Ecografía abdominal" }).getByText("Relevante").waitFor();
+  await ficha.getByRole("button", { name: "Programar cirugía" }).click();
+  await pagina.locator("dialog input[name=procedimiento]").fill("Colecistectomía laparoscópica");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.getByRole("heading", { name: "Cirugía" }).waitFor();
+  comprobar(await ficha.getByText("Falta registrar 8 de 8").isVisible(), `${nombre}: la lista preoperatoria parte sin registrar`);
+  await ficha.getByRole("group", { name: "Consentimiento firmado" }).getByRole("button", { name: "Listo" }).click();
+  await ficha.getByText("Falta registrar 7 de 8").waitFor();
+  await ficha.getByRole("button", { name: "Registrar cirugía realizada" }).click();
+  await pagina.locator("dialog textarea[name=hallazgos]").fill("Vesícula con paredes engrosadas.");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.getByText("Postoperatorio día 0").waitFor();
+  comprobar(await ficha.getByText("Vesícula con paredes engrosadas.").isVisible(), `${nombre}: el protocolo queda en la ficha`);
+
   await ficha.getByRole("button", { name: "Marcar hecho: Ecografía abdominal" }).click();
   await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
   comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);

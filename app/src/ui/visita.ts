@@ -8,6 +8,8 @@ import { diaDeTratamiento, listarIndicaciones } from "../dominio/indicaciones";
 import { formatoValor, ultimosPorExamen } from "../dominio/laboratorio";
 import { listarPendientes } from "../dominio/pendientes";
 import { listarProblemas } from "../dominio/problemas";
+import { diaPostoperatorio, faltantes, listarCirugias } from "../dominio/cirugias";
+import { listarEstudios, NOMBRE_ESTADO_ESTUDIO } from "../dominio/estudios";
 import { hoy } from "../dominio/comun";
 import { h, vaciar } from "./dom";
 import { itemPendiente } from "./pendientes";
@@ -58,7 +60,8 @@ export function dibujarVisita(contenedor: HTMLElement, id: string | null): void 
 
 function cabecera(e: Episodio): HTMLElement {
   const dia = diaHospitalizacion(e);
-  const linea = [e.ubicacion, e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, e.motivo].filter(Boolean).join(" · ");
+  const pop = diaPostoperatorio(almacen.base(), e.id);
+  const linea = [e.ubicacion, e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, pop ? `POP ${pop.dia} de ${pop.procedimiento}` : null, e.motivo].filter(Boolean).join(" · ");
   return h(
     "header",
     { class: "ficha__cabecera" },
@@ -78,6 +81,8 @@ function contenido(e: Episodio): HTMLElement {
   const atb = listarIndicaciones(base, e.id).get("ANTIBIOTICOS");
   const diaAtb = atb ? diaDeTratamiento(atb.inicio) : null;
   const evolucion = listarEvoluciones(base, e.id).find((x) => x.fecha === hoy());
+  const estudios = listarEstudios(base, e.id).filter((x) => x.estado === "SOLICITADO" || x.estado === "REALIZADO" || (x.relevante && x.estado === "INFORMADO"));
+  const programada = listarCirugias(base, e.id).find((c) => c.estado === "PROGRAMADA");
 
   const bloque = (titulo: string, ...hijos: (HTMLElement | null | false)[]) => h("section", { class: "bloque visita__bloque" }, h("h2", {}, titulo), ...hijos);
 
@@ -88,6 +93,13 @@ function contenido(e: Episodio): HTMLElement {
       `Pendientes${pendientes.length ? ` (${pendientes.length})` : ""}`,
       pendientes.length ? h("ul", { class: "lista-pendientes" }, ...pendientes.map((p) => itemPendiente(p, { problemas: nombres }))) : h("p", { class: "tenue" }, "Sin pendientes abiertos."),
     ),
+    programada
+      ? bloque(
+          "Cirugía programada",
+          h("p", {}, h("strong", {}, programada.procedimiento), programada.programada ? ` · ${programada.programada.replace("T", " ")}` : " · sin fecha"),
+          faltantes(programada).length ? h("p", { class: "alerta" }, `Falta registrar: ${faltantes(programada).join(", ")}.`) : h("p", { class: "tenue" }, "Lista preoperatoria registrada completa."),
+        )
+      : null,
     bloque(
       "Problemas y plan",
       problemas.length
@@ -117,6 +129,12 @@ function contenido(e: Episodio): HTMLElement {
         : h("p", { class: "tenue" }, "Sin exámenes nuevos ni para comparar."),
       atb ? h("p", {}, h("strong", {}, "Antibióticos: "), atb.texto, diaAtb ? ` (día ${diaAtb})` : h("span", { class: "falta" }, " (sin fecha de inicio)")) : null,
     ),
+    estudios.length
+      ? bloque(
+          "Estudios",
+          h("ul", { class: "visita__lab" }, ...estudios.map((x) => h("li", {}, h("span", {}, x.nombre), h("strong", {}, x.relevante ? "Relevante" : ""), h("span", { class: "tenue" }, NOMBRE_ESTADO_ESTUDIO[x.estado])))),
+        )
+      : null,
     bloque("Evolución de hoy", evolucion ? h("p", { class: "texto-libre" }, evolucionComoTexto(evolucion)) : h("p", { class: "tenue" }, "Aún no escrita.")),
   );
 }

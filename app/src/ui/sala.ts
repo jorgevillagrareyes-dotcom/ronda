@@ -7,6 +7,7 @@ import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
 import { resumenPorEpisodio, type ResumenPendientes } from "../dominio/pendientes";
 import { recibir } from "./traspaso";
+import { diaPostoperatorio } from "../dominio/cirugias";
 
 let orden: Orden = (localStorage.getItem("ronda-orden") as Orden | null) ?? "prioridad";
 
@@ -118,7 +119,8 @@ function resumen(r: ResumenPendientes | undefined): HTMLElement | null {
 
 function tarjeta(e: Episodio, activo: boolean, pendientes?: ResumenPendientes): HTMLElement {
   const dia = diaHospitalizacion(e);
-  const meta = [e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, e.ubicacion, e.servicio].filter(Boolean).join(" · ");
+  const pop = diaPostoperatorio(almacen.base(), e.id);
+  const meta = [e.edad !== null ? `${e.edad} años` : null, dia ? `Día ${dia}` : null, pop ? `POP ${pop.dia}` : null, e.ubicacion, e.servicio].filter(Boolean).join(" · ");
   return h(
     "li",
     {},
