@@ -1,6 +1,5 @@
 // Ficha del paciente, en el orden de la visita: lo que falta hacer, los problemas con su
-// plan, las indicaciones y los datos del ingreso. Laboratorio y evolución llegan en la
-// semana 3.
+// plan, el laboratorio, la evolución del día, las indicaciones y los datos del ingreso.
 
 import * as almacen from "../db/almacen";
 import { actualizarEpisodio, cambiarEstado, diaHospitalizacion, eliminarEpisodio, obtenerEpisodio, type Episodio, type Estado } from "../dominio/episodios";
@@ -10,6 +9,7 @@ import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
 import { seccionIndicaciones } from "./indicaciones";
 import { seccionLaboratorio } from "./laboratorio";
+import { seccionEvolucion } from "./evolucion";
 import { seccionPendientes } from "./pendientes";
 import { seccionProblemas } from "./problemas";
 import { controlPrioridad } from "./sala";
@@ -55,6 +55,7 @@ export function dibujarFicha(contenedor: HTMLElement, id: string): void {
       seccionPendientes(e, problemas),
       seccionProblemas(e, problemas),
       seccionLaboratorio(e),
+      seccionEvolucion(e),
       seccionIndicaciones(e),
       h(
         "section",

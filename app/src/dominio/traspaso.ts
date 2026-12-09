@@ -13,7 +13,7 @@ import { ahora, ErrorDeDatos, nuevoId, registrar, texto } from "./comun";
 import { cambiarEstado, obtenerEpisodio, type Episodio } from "./episodios";
 
 /** Tablas con columna episodio_id que viajan con el paciente, en orden de dependencia. */
-export const TABLAS_DEL_PACIENTE = ["problemas", "pendientes", "indicaciones", "laboratorio", "traspasos"] as const;
+export const TABLAS_DEL_PACIENTE = ["problemas", "pendientes", "indicaciones", "laboratorio", "evoluciones", "traspasos"] as const;
 
 const FORMATO = "RONDA-TRASPASO-1";
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sin 0/O, 1/I/L

@@ -173,6 +173,23 @@ const MIGRACIONES: string[] = [
   ) STRICT;
   CREATE INDEX laboratorio_episodio_idx ON laboratorio(episodio_id, examen, fecha, hora);
   `,
+  // 4 · evoluciones escritas por el médico
+  `
+  CREATE TABLE evoluciones (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL,
+    subjetivo TEXT,
+    objetivo TEXT,
+    analisis TEXT,
+    plan TEXT,
+    creado TEXT NOT NULL,
+    actualizado TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    CHECK (coalesce(subjetivo, objetivo, analisis, plan) IS NOT NULL)
+  ) STRICT;
+  CREATE INDEX evoluciones_episodio_idx ON evoluciones(episodio_id, fecha);
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;

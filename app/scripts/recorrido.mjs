@@ -124,6 +124,17 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.screenshot({ path: `${capturas}${nombre}-2d-curva.png` });
   await pagina.locator("dialog").getByRole("button", { name: "Cerrar" }).click();
 
+  // Semana 3 · evolución: borrador solo con lo registrado, subjetivo vacío.
+  await ficha.getByRole("button", { name: "Escribir la de hoy" }).click();
+  const dialogo = pagina.locator("dialog");
+  comprobar(await dialogo.locator("textarea[name=subjetivo]").inputValue() === "", `${nombre}: el subjetivo parte vacío`);
+  comprobar((await dialogo.locator("textarea[name=objetivo]").inputValue()).includes("Proteína C reactiva 120 mg/L"), `${nombre}: el objetivo trae el laboratorio de hoy`);
+  comprobar((await dialogo.locator("textarea[name=plan]").inputValue()).includes("Pancreatitis aguda biliar: Régimen cero"), `${nombre}: el plan trae el plan del problema`);
+  await dialogo.locator("textarea[name=subjetivo]").fill("Refiere menos dolor abdominal.");
+  await dialogo.getByRole("button", { name: "Guardar", exact: true }).click();
+  await ficha.locator(".soap").getByText("Refiere menos dolor abdominal.").waitFor();
+  comprobar(await ficha.getByRole("button", { name: "Copiar", exact: true }).isVisible(), `${nombre}: la evolución guardada se puede copiar`);
+
   await ficha.getByRole("button", { name: "Marcar hecho: Ecografía abdominal" }).click();
   await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
   comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);
