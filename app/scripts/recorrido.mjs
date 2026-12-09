@@ -7,13 +7,14 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 const PUERTO = 4319;
-const URL_APP = `http://localhost:${PUERTO}/`;
+// RONDA_URL permite recorrer la versión publicada en vez de la local.
+const URL_APP = process.env.RONDA_URL ?? `http://localhost:${PUERTO}/`;
 const PIN = "482915";
 const capturas = new URL("../test-results/", import.meta.url).pathname;
 mkdirSync(capturas, { recursive: true });
 
-const servidor = spawn("npx", ["vite", "preview", "--port", String(PUERTO), "--strictPort"], { cwd: new URL("..", import.meta.url).pathname, stdio: "pipe" });
-await new Promise((resolver, rechazar) => {
+const servidor = process.env.RONDA_URL ? null : spawn("npx", ["vite", "preview", "--port", String(PUERTO), "--strictPort"], { cwd: new URL("..", import.meta.url).pathname, stdio: "pipe" });
+if (servidor) await new Promise((resolver, rechazar) => {
   servidor.stdout.on("data", (d) => String(d).includes(String(PUERTO)) && resolver());
   servidor.on("exit", () => rechazar(new Error("vite preview no arrancó")));
   setTimeout(() => rechazar(new Error("vite preview tardó demasiado")), 20_000);
@@ -129,7 +130,7 @@ try {
   await recorrido(navegador, "telefono", { width: 390, height: 844 });
 } finally {
   await navegador.close();
-  servidor.kill();
+  servidor?.kill();
 }
 
 if (fallas.length) {
