@@ -1,4 +1,4 @@
-// Ajustes: respaldo cifrado, PIN, egresados y borrado.
+// Ajustes: respaldo cifrado, traspasos recibidos, plantillas, PIN, egresados y borrado.
 
 import * as almacen from "../db/almacen";
 import { diaHospitalizacion, listarSala } from "../dominio/episodios";
@@ -6,6 +6,8 @@ import { fechaIndice, totalPaginas } from "../dominio/laficha";
 import { hoy } from "../dominio/comun";
 import { sobreATexto } from "../seguridad/cripto";
 import { aviso, campo, fechaCorta, h, mensajeDeError, vaciar } from "./dom";
+import { seccionPlantillas } from "./indicaciones";
+import { recibir } from "./traspaso";
 
 export const CLAVE_ULTIMO_RESPALDO = "ronda-ultimo-respaldo";
 
@@ -50,6 +52,14 @@ export function dibujarAjustes(contenedor: HTMLElement): void {
         h("p", { class: dias === null || dias > 2 ? "alerta" : "tenue" }, dias === null ? "Aún no has descargado un respaldo." : `Último respaldo hace ${dias === 0 ? "menos de un día" : `${dias} días`}.`),
         h("button", { type: "button", class: "boton boton--primario", onclick: () => descargarRespaldo().catch((e) => aviso(mensajeDeError(e), "error")) }, "Descargar respaldo"),
       ),
+      h(
+        "section",
+        { class: "bloque" },
+        h("h2", {}, "Recibir un paciente"),
+        h("p", {}, "Si otro integrante te entrega un paciente, abre aquí el archivo con el código que te dictó."),
+        h("button", { type: "button", class: "boton", onclick: recibir }, "Recibir traspaso"),
+      ),
+      seccionPlantillas(),
       h(
         "section",
         { class: "bloque" },
@@ -106,7 +116,7 @@ export function dibujarAjustes(contenedor: HTMLElement): void {
 }
 
 function seccionEgresados(): HTMLElement {
-  const egresados = listarSala(almacen.base(), "dia", ["ALTA", "ANULADO"]).reverse();
+  const egresados = listarSala(almacen.base(), "dia", ["ALTA", "ANULADO", "ENTREGADO"]).reverse();
   return h(
     "section",
     { class: "bloque", id: "egresados" },
@@ -117,7 +127,7 @@ function seccionEgresados(): HTMLElement {
           { class: "lista-simple" },
           ...egresados.map((e) => {
             const dias = diaHospitalizacion(e);
-            const detalle = [e.estado === "ANULADO" ? "Anulado" : e.fecha_egreso ? `Alta ${fechaCorta(e.fecha_egreso)}` : "Alta", dias ? `${dias} días` : null, e.motivo]
+            const detalle = [e.estado === "ANULADO" ? "Anulado" : e.estado === "ENTREGADO" ? "Entregado" : e.fecha_egreso ? `Alta ${fechaCorta(e.fecha_egreso)}` : "Alta", dias ? `${dias} días` : null, e.motivo]
               .filter(Boolean)
               .join(" · ");
             return h("li", {}, h("a", { href: `#/p/${e.id}` }, e.alias), h("span", { class: "tenue" }, ` ${detalle}`));

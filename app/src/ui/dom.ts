@@ -73,3 +73,24 @@ export function fechaLarga(fecha = new Date()): string {
 export function campo(etiqueta: string, control: HTMLElement, ayuda?: string): HTMLLabelElement {
   return h("label", { class: "campo" }, h("span", { class: "campo__etiqueta" }, etiqueta), control, ayuda ? h("small", { class: "campo__ayuda" }, ayuda) : null);
 }
+
+export function abrirDialogo(titulo: string, contenido: (cerrar: () => void) => HTMLElement): void {
+  const dialogo = h("dialog", { class: "dialogo", "aria-labelledby": "dialogo-titulo" });
+  const cerrar = () => {
+    dialogo.close();
+    dialogo.remove();
+  };
+  dialogo.append(
+    h(
+      "div",
+      { class: "dialogo__cabecera" },
+      h("h2", { id: "dialogo-titulo" }, titulo),
+      h("button", { type: "button", class: "boton-icono", "aria-label": "Cerrar", onclick: cerrar }, "×"),
+    ),
+    contenido(cerrar),
+  );
+  dialogo.addEventListener("close", () => dialogo.remove());
+  document.body.append(dialogo);
+  dialogo.showModal();
+  dialogo.querySelector<HTMLElement>("input, select, textarea")?.focus();
+}

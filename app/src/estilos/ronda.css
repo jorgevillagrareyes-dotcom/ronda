@@ -227,3 +227,86 @@ input[type="search"] { background: var(--fondo-suave); }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Semana 2: pendientes, problemas, indicaciones y traspaso */
+.botonera { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.contador { display: inline-block; margin-left: 0.5rem; min-width: 1.6em; padding: 0 0.4em; border-radius: 999px; background: var(--acento-suave); color: var(--acento); font-family: var(--sans, inherit); font-size: 0.8rem; font-weight: 700; text-align: center; vertical-align: middle; }
+.casilla { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.casilla input { width: 1.15rem; height: 1.15rem; accent-color: var(--acento); }
+.texto-libre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.etiqueta--urgente { color: #fff; background: var(--peligro); border-color: var(--peligro); }
+.etiqueta--tenue { color: var(--tenue); }
+.cerrados summary { cursor: pointer; color: var(--tenue); min-height: 44px; display: flex; align-items: center; }
+.menu-acciones { display: grid; gap: 0.5rem; }
+.menu-acciones .boton { justify-content: center; }
+
+.pendiente-rapido { display: flex; gap: 0.5rem; }
+.pendiente-rapido input { flex: 1; min-width: 0; }
+.lista-pendientes { list-style: none; margin: 0; padding: 0; display: grid; }
+.pendiente { display: grid; grid-template-columns: 44px 1fr 44px; align-items: start; gap: 0.25rem; padding: 0.35rem 0; border-bottom: 1px solid var(--linea); }
+.pendiente:last-child { border-bottom: 0; }
+.pendiente__marca { width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; cursor: pointer; padding: 0; color: var(--acento); font-weight: 700; }
+button.pendiente__marca::before { content: ""; width: 1.25rem; height: 1.25rem; border: 2px solid var(--acento); border-radius: 6px; }
+button.pendiente__marca:hover::before { background: var(--acento-suave); }
+.pendiente[data-urgente="1"] button.pendiente__marca::before { border-color: var(--peligro); }
+.pendiente__cuerpo { display: grid; gap: 0.1rem; padding: 0.6rem 0 0.4rem; min-width: 0; }
+.pendiente__titulo { overflow-wrap: anywhere; }
+.pendiente__paciente { font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+.pendiente__detalle { font-size: 0.9rem; color: var(--tenue); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pendiente__meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.75rem; align-items: center; font-size: 0.85rem; color: var(--tenue); }
+.pendiente__meta .alerta { color: var(--peligro); font-weight: 600; }
+.pendiente--cerrado .pendiente__titulo { color: var(--tenue); text-decoration: line-through; }
+.pendiente--vencido { background: linear-gradient(90deg, var(--peligro-fondo), transparent 60%); }
+.pendiente__mas { color: var(--tenue); }
+
+.lista-problemas { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.problema { display: grid; gap: 0.5rem; padding: 0.9rem 1rem; border: 1px solid var(--linea); border-radius: var(--radio); background: #fff; }
+.problema[data-tipo="PRINCIPAL"] { border-left: 4px solid var(--acento); }
+.problema--resuelto { background: var(--fondo-suave); }
+.problema--resuelto .problema__titulo { color: var(--tenue); }
+.problema__cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.problema__titulo { margin: 0; font-family: var(--serif); font-size: 1.1rem; }
+.problema__editar { margin-left: auto; }
+.problema__resumen { margin: 0; color: var(--tenue); white-space: pre-wrap; }
+.problema__plan { display: grid; gap: 0.15rem; }
+.problema__pie { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; font-size: 0.9rem; }
+.enlace-externo { text-decoration: none; font-weight: 600; }
+.enlace-externo::after { content: " ↗"; }
+.enlace-externo--chico { font-size: 0.8rem; font-weight: 600; }
+.sugerencias-laficha:empty { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.88rem; }
+.chip { border: 1px solid var(--linea); background: var(--fondo-suave); border-radius: 999px; padding: 0.35rem 0.75rem; min-height: 36px; font: inherit; cursor: pointer; color: var(--acento); }
+
+.bloque--plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 0.75rem; min-height: 44px; }
+.bloque--plegable > summary::-webkit-details-marker { display: none; }
+.bloque--plegable > summary h2 { margin: 0; }
+.bloque--plegable > summary::before { content: "▸"; color: var(--tenue); width: 1em; }
+.bloque--plegable[open] > summary::before { content: "▾"; }
+.hoja { display: grid; gap: 1rem; }
+.hoja__grupo { border: 0; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.hoja__grupo legend { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tenue); margin-bottom: 0.25rem; }
+.hoja__seccion { display: grid; gap: 0.25rem; }
+.hoja__rotulo { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.92rem; }
+.hoja__rotulo a { margin-left: auto; }
+.hoja__seccion textarea { resize: vertical; }
+.hoja__seccion--llena textarea { border-color: var(--acento); background: #fff; }
+.hoja__inicio { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; color: var(--tenue); flex-wrap: wrap; }
+
+.nota-traspaso[open] { background: var(--alerta-fondo); margin: 0 -1rem; padding-left: 1rem; padding-right: 1rem; border-radius: var(--radio); }
+.nota-traspaso__item { display: grid; gap: 0.25rem; padding-top: 0.5rem; }
+.codigo-traspaso { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1.8rem; font-weight: 700; letter-spacing: 0.08em; text-align: center; padding: 1rem; margin: 0; background: var(--fondo-suave); border: 1px dashed var(--acento); border-radius: var(--radio); user-select: all; }
+.codigo-entrada { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.tarjeta-paciente__pendientes { font-size: 0.85rem; color: var(--acento); font-weight: 600; }
+.tarjeta-paciente__pendientes.alerta { color: var(--peligro); }
+.lista-simple--acciones li { min-height: 36px; }
+.cabecera__acciones a[aria-current="page"] { color: var(--acento); }
+
+@media (max-width: 760px) {
+  .cabecera__acciones { gap: 0; }
+  .cabecera__acciones .boton { padding: 0 0.55rem; }
+  .problema { padding: 0.75rem; }
+  .codigo-traspaso { font-size: 1.4rem; }
+  .nota-traspaso[open] { margin: 0 -0.9rem; padding-left: 0.9rem; padding-right: 0.9rem; border-radius: 0; }
+}
+.botonera select { width: auto; min-width: 12rem; max-width: 100%; }
+.hoja__inicio input { width: auto; }

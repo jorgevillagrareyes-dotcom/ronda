@@ -1,6 +1,8 @@
 // Formulario de datos del paciente: se usa para ingresar y para editar.
 
 import type { Episodio } from "../dominio/episodios";
+import { abrirDialogo } from "./dom";
+export { abrirDialogo };
 import { hoy } from "../dominio/comun";
 import { avisoDeNombre } from "../seguridad/identificadores";
 import { campo, h } from "./dom";
@@ -101,23 +103,3 @@ export function formularioEpisodio(episodio: Episodio | null, alEnviar: (datos: 
 }
 
 /** Diálogo modal nativo: Escape lo cierra y el foco vuelve a donde estaba. */
-export function abrirDialogo(titulo: string, contenido: (cerrar: () => void) => HTMLElement): void {
-  const dialogo = h("dialog", { class: "dialogo", "aria-labelledby": "dialogo-titulo" });
-  const cerrar = () => {
-    dialogo.close();
-    dialogo.remove();
-  };
-  dialogo.append(
-    h(
-      "div",
-      { class: "dialogo__cabecera" },
-      h("h2", { id: "dialogo-titulo" }, titulo),
-      h("button", { type: "button", class: "boton-icono", "aria-label": "Cerrar", onclick: cerrar }, "×"),
-    ),
-    contenido(cerrar),
-  );
-  dialogo.addEventListener("close", () => dialogo.remove());
-  document.body.append(dialogo);
-  dialogo.showModal();
-  dialogo.querySelector<HTMLElement>("input, select, textarea")?.focus();
-}
