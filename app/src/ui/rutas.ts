@@ -1,0 +1,15 @@
+// Rutas por hash: funcionan en GitHub Pages sin configurar el servidor.
+
+export type Ruta = { vista: "sala" } | { vista: "paciente"; id: string } | { vista: "ajustes" } | { vista: "egresados" };
+
+export function rutaActual(): Ruta {
+  const partes = location.hash.replace(/^#\/?/, "").split("/");
+  if (partes[0] === "p" && partes[1]) return { vista: "paciente", id: partes[1] };
+  if (partes[0] === "ajustes") return { vista: "ajustes" };
+  if (partes[0] === "egresados") return { vista: "egresados" };
+  return { vista: "sala" };
+}
+
+export function ir(ruta: string): void {
+  location.hash = `#${ruta}`;
+}

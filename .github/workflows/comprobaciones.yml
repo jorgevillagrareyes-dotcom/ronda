@@ -76,3 +76,35 @@ jobs:
             application/ronda-pilot/data/print-preview/
             application/ronda-pilot/data/recorrido-clinico/
           if-no-files-found: ignore
+
+  app-instalable:
+    name: Ronda instalable (app/)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npx tsc --noEmit
+      - name: Pruebas de dominio, cifrado e identificadores
+        run: npx vitest run
+      - name: Compilar
+        run: npx vite build
+      - name: Recorrido en computador y teléfono
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/recorrido.mjs
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-app
+          path: app/test-results/
+          if-no-files-found: ignore

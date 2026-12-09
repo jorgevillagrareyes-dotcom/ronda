@@ -20,9 +20,9 @@ Jorge quiere usar Ronda en sala dentro de un mes, en celular y computador, insta
 
 ## Decisión técnica
 
-- TypeScript compilado con Vite; HTML, CSS y módulos sin framework pesado, siguiendo los módulos actuales de `public/modules`.
-- SQLite en el navegador (sqlite-wasm oficial con OPFS). Permite reutilizar el esquema SQL depurado y las consultas del piloto.
-- La interfaz conserva su contrato `api(ruta)`; detrás responde un enrutador local en vez del servidor HTTP.
+- TypeScript compilado con Vite, sin framework. La interfaz se reescribe con un constructor de DOM (`h()`), sin `innerHTML`; las reglas clínicas del piloto se trasladan desde Python con sus pruebas.
+- SQLite en el navegador (sqlite-wasm oficial). Permite reutilizar el esquema SQL depurado y las consultas del piloto.
+- SQLite vive en memoria y, tras cada cambio, se guarda cifrado en IndexedDB (OPFS exige cabeceras que GitHub Pages no permite).
 - Diseño visual de laficha: Source Sans 3 y Source Serif 4 incluidas, blanco y grises con un acento `#1d5a66`.
 - Service worker con la aplicación completa en caché: funciona sin conexión.
 

@@ -1,0 +1,108 @@
+import "./estilos/ronda.css";
+import * as almacen from "./db/almacen";
+import { listarSala } from "./dominio/episodios";
+import { descargarRespaldo, diasDesdeRespaldo, dibujarAjustes } from "./ui/ajustes";
+import { fechaLarga, h, vaciar } from "./ui/dom";
+import { dibujarFicha } from "./ui/ficha";
+import { mostrarPin } from "./ui/pin";
+import { rutaActual } from "./ui/rutas";
+import { dibujarSala, nuevoPaciente } from "./ui/sala";
+
+const raiz = document.getElementById("app")!;
+const BLOQUEO_MS = 5 * 60_000; // ADR-006: bloqueo tras 5 minutos sin uso
+
+let ultimaActividad = Date.now();
+
+async function bloquear(): Promise<void> {
+  if (!almacen.estaAbierta()) return;
+  document.querySelectorAll("dialog").forEach((d) => d.remove());
+  await almacen.bloquear();
+  await mostrarPin(raiz, montar);
+}
+
+function vigilarInactividad(): void {
+  const marcar = () => (ultimaActividad = Date.now());
+  for (const evento of ["pointerdown", "keydown", "scroll", "touchstart"]) addEventListener(evento, marcar, { passive: true, capture: true });
+  setInterval(() => {
+    if (almacen.estaAbierta() && Date.now() - ultimaActividad > BLOQUEO_MS) void bloquear();
+  }, 15_000);
+  // Al volver a la app después de dejarla en segundo plano, el tiempo también cuenta.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - ultimaActividad > BLOQUEO_MS) void bloquear();
+    if (document.visibilityState === "hidden") void almacen.guardar();
+  });
+}
+
+function cabecera(): HTMLElement {
+  return h(
+    "header",
+    { class: "cabecera" },
+    h("a", { href: "#/", class: "cabecera__marca" }, h("img", { src: `${import.meta.env.BASE_URL}iconos/icono.svg`, alt: "", width: 28, height: 28 }), "Ronda"),
+    h("span", { class: "cabecera__fecha" }, fechaLarga()),
+    h(
+      "nav",
+      { class: "cabecera__acciones", "aria-label": "Acciones" },
+      h("button", { type: "button", class: "boton boton--primario", onclick: nuevoPaciente }, h("span", { "aria-hidden": "true" }, "+ "), h("span", { class: "solo-ancho" }, "Nuevo paciente"), h("span", { class: "solo-angosto" }, "Nuevo")),
+      h("a", { href: "#/ajustes", class: "boton boton--tenue" }, "Ajustes"),
+      h("button", { type: "button", class: "boton boton--tenue", onclick: () => void bloquear(), title: "Bloquear ahora" }, "Bloquear"),
+    ),
+  );
+}
+
+function recordatorioRespaldo(): HTMLElement | null {
+  const dias = diasDesdeRespaldo();
+  const hayPacientes = listarSala(almacen.base()).length > 0;
+  if (!hayPacientes || (dias !== null && dias < 3)) return null;
+  return h(
+    "div",
+    { class: "franja", role: "status" },
+    h("span", {}, dias === null ? "Aún no tienes un respaldo de tus pacientes." : `Tu último respaldo es de hace ${dias} días.`),
+    h("button", { type: "button", class: "boton boton--chico", onclick: () => descargarRespaldo().then(dibujar) }, "Descargar respaldo"),
+  );
+}
+
+let principal: HTMLElement;
+let lateral: HTMLElement;
+let detalle: HTMLElement;
+
+function dibujar(): void {
+  if (!almacen.estaAbierta()) return;
+  const ruta = rutaActual();
+  const seleccionado = ruta.vista === "paciente" ? ruta.id : null;
+  principal.dataset.vista = ruta.vista;
+  vaciar(principal.querySelector(".franja-zona")!, recordatorioRespaldo());
+  dibujarSala(lateral, seleccionado);
+  if (ruta.vista === "paciente") dibujarFicha(detalle, ruta.id);
+  else if (ruta.vista === "ajustes" || ruta.vista === "egresados") dibujarAjustes(detalle);
+  else
+    vaciar(
+      detalle,
+      h("div", { class: "vacio vacio--detalle" }, h("p", {}, "Elige un paciente de Mi sala para ver su ficha.")),
+    );
+  if (ruta.vista === "egresados") document.getElementById("egresados")?.scrollIntoView();
+}
+
+let desuscribir: (() => void) | null = null;
+
+function montar(): void {
+  ultimaActividad = Date.now();
+  lateral = h("section", { class: "sala", "aria-label": "Mi sala" });
+  detalle = h("section", { class: "detalle", "aria-live": "polite" });
+  principal = h("main", { class: "principal" }, h("div", { class: "franja-zona" }), h("div", { class: "columnas" }, lateral, detalle));
+  vaciar(raiz, cabecera(), principal);
+  desuscribir?.();
+  desuscribir = almacen.alCambiar(dibujar);
+  dibujar();
+}
+
+addEventListener("hashchange", () => {
+  dibujar();
+  if (rutaActual().vista !== "sala") window.scrollTo({ top: 0 });
+});
+
+vigilarInactividad();
+void mostrarPin(raiz, montar);
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+}

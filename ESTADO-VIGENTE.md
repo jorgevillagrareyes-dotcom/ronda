@@ -7,7 +7,25 @@
 > describen lo que era cierto el día que se escribieron y se conservan como historia.
 > No los uses para saber si algo está abierto hoy.
 
-**Última actualización:** 11 de septiembre de 2026
+## 0. Ronda instalable — en construcción desde el 9 de diciembre de 2026
+
+Decisión: [ADR-006](📁%2010.%20ADR/ADR-006%20-%20Ronda%20instalable%20sin%20servidor.md). Plan: `📁 09. Roadmap/Plan Ronda instalable - diciembre 2026.md`. Meta: usable en sala el 8 de enero de 2027.
+
+La aplicación nueva vive en `app/` (rama `ronda-pwa`): PWA sin servidor, SQLite en el navegador, base cifrada con PIN, pacientes reales no identificados y estilo de laficha. El piloto `application/ronda-pilot` 0.9.0 se conserva como referencia hasta que `app/` lo iguale; las secciones 1–7 siguientes describen ese piloto.
+
+**Semana 1 (cimientos), 9-12-2026, verificada:**
+- PIN, cifrado AES-GCM, bóveda con dos copias anteriores y recuperación automática de una copia dañada, bloqueo a los 5 minutos, respaldo `.ronda` descargable y restaurable, cambio de PIN, borrado total.
+- Rechazo de RUT (con dígito verificador) y de número de ficha en todos los campos; aviso si el alias parece nombre y apellido.
+- Mi sala con prioridad de un toque y cuatro órdenes; ingreso para cualquier servicio; ficha con datos del ingreso, alta, traslado, anulación, egresados y eliminación.
+- Enlaces a laficha: 374 resúmenes indexados, sugeridos según el motivo y con buscador.
+- Comprobaciones: `tsc` limpio, 30 pruebas Vitest y recorrido de navegador con 24 comprobaciones en 1440×1000 y 390×844, sin errores de consola.
+- Publicación en GitHub Pages (`publicar.yml`) lista; se activa cuando el repositorio sea público y `app/` llegue a `main`.
+
+**Siguiente (semana 2):** problemas con enlace a laficha, pendientes e interconsultas, traspaso entre integrantes por archivo, indicaciones con plantillas.
+
+---
+
+**Última actualización del piloto:** 11 de septiembre de 2026
 **Aplicación:** `application/ronda-pilot`, versión 0.9.0
 **Repositorio:** rama `main`, en GitHub como `jorgevillagrareyes-dotcom/ronda`, **privado**
 desde el 29-10-2026. Cada envío ejecuta allí las comprobaciones de
