@@ -1,5 +1,5 @@
 // Evolución SOAP. La evolución es del médico: Ronda solo arma un borrador con lo que ya
-// está registrado (laboratorio del día, problemas, planes, pendientes, indicaciones con
+// está registrado (signos y laboratorio del día, problemas, planes, pendientes, indicaciones con
 // día de antibiótico) y deja vacío lo que no puede saber, como el subjetivo y el examen
 // físico. Nada se infiere ni se completa por su cuenta.
 
@@ -9,6 +9,7 @@ import { ahora, Conflicto, ErrorDeDatos, hoy, nuevoId, registrar, texto } from "
 import { diaHospitalizacion, obtenerEpisodio } from "./episodios";
 import { diaDeTratamiento, listarIndicaciones } from "./indicaciones";
 import { resumenDelDia } from "./laboratorio";
+import { signosComoTexto, signosDelDia } from "./signos";
 import { listarPendientes } from "./pendientes";
 import { listarProblemas } from "./problemas";
 
@@ -48,7 +49,13 @@ export function componerBorrador(base: Base, episodioId: string, fecha = hoy()):
   const lab = resumenDelDia(base, episodioId, fecha);
   const antibioticos = listarIndicaciones(base, episodioId).get("ANTIBIOTICOS");
 
-  const objetivo = lab ? `Laboratorio: ${lab}` : "";
+  const signos = signosDelDia(base, episodioId, fecha);
+  const objetivo = [
+    signos ? `Signos vitales${signos.hora ? ` (${signos.hora})` : ""}: ${signosComoTexto(signos, ", ")}` : null,
+    lab ? `Laboratorio: ${lab}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const dia = diaHospitalizacion(e, fecha);
   const analisis = [

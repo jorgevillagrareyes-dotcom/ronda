@@ -22,7 +22,8 @@ describe("se retira «Protección gástrica»", () => {
     insertar(soloGastrica, "Omeprazol 20 mg VO/día");
     const plantilla = guardarPlantilla(vieja, { nombre: "Postoperatorio", secciones: { REPOSO: "Relativo" } });
     vieja.ejecutar("INSERT INTO plantilla_secciones (plantilla_id, seccion, texto) VALUES (?, 'PROTECCION_GASTRICA', 'Omeprazol')", [plantilla.id]);
-    vieja.ejecutar(`PRAGMA user_version = ${VERSION_ESQUEMA - 1}`);
+    // Vuelve a la versión 5, antes de retirar la sección (deshace la 7: egresado y signos).
+    vieja.ejecutar("ALTER TABLE episodios DROP COLUMN egresado; DROP TABLE signos; PRAGMA user_version = 5;");
 
     const nueva = await Base.abrir(vieja.exportar());
     expect(nueva.valor<number>("PRAGMA user_version")).toBe(VERSION_ESQUEMA);

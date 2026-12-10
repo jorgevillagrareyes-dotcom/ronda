@@ -134,6 +134,26 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(await ficha.getByLabel("Régimen", { exact: true }).inputValue() === "Régimen cero", `${nombre}: la indicación se guarda al salir del campo`);
   comprobar(await ficha.locator("details.bloque--plegable[open]", { hasText: "Indicaciones" }).count() === 1, `${nombre}: la hoja sigue abierta tras guardar`);
 
+  // Signos vitales: dos tomas, la segunda entra a la evolución.
+  await ficha.getByRole("button", { name: "Registrar signos vitales" }).click();
+  await pagina.locator("dialog input[name=hora]").fill("08:00");
+  await pagina.locator("dialog input[name=pa]").fill("100/60");
+  await pagina.locator("dialog input[name=fc]").fill("104");
+  await accesible(pagina, nombre, "dialogo-signos");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".signos__ultima").getByText("FC 104 lpm", { exact: false }).waitFor();
+  await ficha.getByRole("button", { name: "Registrar signos vitales" }).click();
+  await pagina.locator("dialog input[name=hora]").fill("12:00");
+  await pagina.locator("dialog input[name=pa]").fill("118/72");
+  await pagina.locator("dialog input[name=fc]").fill("92");
+  await pagina.locator("dialog input[name=temp]").fill("37,8");
+  await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
+  await ficha.locator(".signos__anterior").waitFor();
+  comprobar((await ficha.locator(".signos__ultima").textContent())?.includes("PA 118/72 mmHg · FC 92 lpm · T° 37,8 °C"), `${nombre}: la última toma se ve arriba`);
+  await ficha.getByRole("button", { name: "Curvas de signos vitales" }).click();
+  comprobar(await pagina.locator("dialog svg.grafico").count() === 3, `${nombre}: hay curva de PAS, PAD y FC`);
+  await pagina.locator("dialog").getByRole("button", { name: "Cerrar" }).click();
+
   // Semana 3 · laboratorio: texto pegado, registro por búsqueda y curva.
   await ficha.getByRole("button", { name: "Pegar texto" }).click();
   await pagina.getByLabel("Texto con resultados").fill("Hb 11,2  PCR 180  foo 3");
@@ -142,7 +162,7 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(await pagina.locator("dialog").getByText(/No se reconoció: foo 3/).isVisible(), `${nombre}: avisa lo que no reconoció`);
   await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
   await ficha.locator(".tabla-lab").getByText("Hemoglobina").waitFor();
-  await ficha.getByRole("button", { name: "+ Registrar" }).click();
+  await ficha.getByRole("button", { name: "Registrar exámenes" }).click();
   await pagina.getByLabel("Buscar examen").fill("pcr");
   await pagina.getByLabel("Buscar examen").press("Enter");
   await pagina.getByLabel("Valor de Proteína C reactiva").fill("120");
@@ -165,6 +185,7 @@ async function recorrido(navegador, nombre, viewport) {
   const dialogo = pagina.locator("dialog");
   comprobar(await dialogo.locator("textarea[name=subjetivo]").inputValue() === "", `${nombre}: el subjetivo parte vacío`);
   comprobar((await dialogo.locator("textarea[name=objetivo]").inputValue()).includes("Proteína C reactiva 120 mg/L"), `${nombre}: el objetivo trae el laboratorio de hoy`);
+  comprobar((await dialogo.locator("textarea[name=objetivo]").inputValue()).startsWith("Signos vitales (12:00): PA 118/72 mmHg"), `${nombre}: el objetivo trae los signos de hoy`);
   comprobar((await dialogo.locator("textarea[name=plan]").inputValue()).includes("Pancreatitis aguda biliar: Régimen cero"), `${nombre}: el plan trae el plan del problema`);
   await dialogo.locator("textarea[name=subjetivo]").fill("Refiere menos dolor abdominal.");
   await dialogo.getByRole("button", { name: "Guardar", exact: true }).click();
@@ -286,6 +307,8 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar((await pagina.locator(".tarjeta-paciente").count()) === 1, `${nombre}: el alta deja 1 paciente en la sala`);
   await pagina.goto(`${URL_APP}#/ajustes`);
   comprobar(await pagina.locator("#egresados").getByRole("link", { name: "Sala 3 cama 2" }).isVisible(), `${nombre}: el alta aparece en egresados`);
+  comprobar(await pagina.locator("#egresados").getByText(/se borra el/).isVisible(), `${nombre}: egresados muestra cuándo se borra`);
+  comprobar(await pagina.getByLabel("Días que se conservan los egresados").inputValue() === "5", `${nombre}: el plazo de borrado parte en 5 días`);
   await pagina.screenshot({ path: `${capturas}${nombre}-4-ajustes.png`, fullPage: true });
   await accesible(pagina, nombre, "4-ajustes");
 

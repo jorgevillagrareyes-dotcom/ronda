@@ -46,7 +46,12 @@ El piloto `application/ronda-pilot` quedó **archivado** el 10-12-2026 (etiqueta
 - Importar pacientes del piloto 0.9.0: **descartado por Jorge el 10-12-2026**. El piloto solo admite pacientes ficticios; mezclarlos con pacientes reales en la sala sería un riesgo.
 - Comprobaciones: `tsc` limpio, 71 pruebas Vitest, recorrido de navegador con 134 comprobaciones en 1440×1000 y 390×844.
 
-**Siguiente:** instalación en un teléfono real y 5 días de uso real (requiere a Jorge).
+**Después de la semana 4, 10-12-2026, verificado en local:**
+- Borrado automático de egresados (control del ADR-006): alta, anulados y entregados se conservan 5 días desde que salen de la sala y se borran al abrir Ronda el sexto, con todo lo suyo. Plazo elegible en Ajustes (2, 5, 7, 14 o 30 días; 5 por defecto); Egresados muestra la fecha de borrado. Los respaldos ya descargados no cambian.
+- Signos vitales (migración 7): PA como 120/80, FC, FR, T°, SatO₂ y oxígeno; solo lo que se tenga; límites que atajan errores de tipeo sin marcar valores alterados. Última toma con la anterior, curvas por parámetro; entran al objetivo de la evolución, a la visita, a la hoja impresa y al traspaso.
+- Comprobaciones: `tsc` limpio, 82 pruebas Vitest, recorrido de navegador con 148 comprobaciones en 1440×1000 y 390×844 (axe incluido).
+
+Jorge instaló Ronda en su teléfono el 10-12-2026. **Siguiente:** 5 días de uso real.
 
 ---
 

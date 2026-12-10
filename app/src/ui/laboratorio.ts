@@ -22,7 +22,7 @@ import { abrirDialogo, aviso, campo, fechaCorta, h, mensajeDeError, vaciar } fro
 const FRECUENTES = ["hb", "wbc", "platelets", "crp", "creatinine", "bun", "sodium", "potassium", "glucose", "bilirubin-total", "lactate"];
 const SVG = "http://www.w3.org/2000/svg";
 
-function cuandoFue(r: Pick<Resultado, "fecha" | "hora">): string {
+export function cuandoFue(r: Pick<Resultado, "fecha" | "hora">): string {
   return `${r.fecha === hoy() ? "hoy" : fechaCorta(r.fecha)}${r.hora ? ` ${r.hora}` : ""}`;
 }
 
@@ -48,7 +48,7 @@ export function seccionLaboratorio(e: Episodio): HTMLElement {
             "div",
             { class: "botonera" },
             h("button", { type: "button", class: "boton boton--chico", onclick: () => pegarTexto(e) }, "Pegar texto"),
-            h("button", { type: "button", class: "boton boton--chico", onclick: () => registrar(e) }, "+ Registrar"),
+            h("button", { type: "button", class: "boton boton--chico", "aria-label": "Registrar exámenes", onclick: () => registrar(e) }, "+ Registrar"),
           )
         : null,
     ),
@@ -293,7 +293,7 @@ function verCurva(e: Episodio, codigo: string): void {
 }
 
 /** Curva de una sola serie: línea de 2 px, puntos de 8 px, eje recesivo, valor al tocar. */
-function grafico(filas: Resultado[], unidad: string): HTMLElement {
+export function grafico(filas: Resultado[], unidad: string): HTMLElement {
   const puntos = filas.filter((f) => f.valor !== null) as (Resultado & { valor: number })[];
   const ancho = Math.max(300, Math.min(560, window.innerWidth - 48)); // texto del eje a tamaño real
   const alto = 200;

@@ -1,8 +1,8 @@
 import "./estilos/ronda.css";
 import * as almacen from "./db/almacen";
-import { listarSala } from "./dominio/episodios";
+import { listarSala, purgarEgresados } from "./dominio/episodios";
 import { descargarRespaldo, diasDesdeRespaldo, dibujarAjustes } from "./ui/ajustes";
-import { fechaLarga, h, vaciar } from "./ui/dom";
+import { aviso, fechaLarga, h, mensajeDeError, vaciar } from "./ui/dom";
 import { dibujarFicha } from "./ui/ficha";
 import { dibujarCentroPendientes } from "./ui/pendientes";
 import { dibujarVisita } from "./ui/visita";
@@ -125,6 +125,19 @@ function montar(): void {
   desuscribir?.();
   desuscribir = almacen.alCambiar(dibujar);
   dibujar();
+  void borrarEgresadosVencidos();
+}
+
+/** ADR-006: al abrir Ronda se borran los egresados cuyo plazo ya venció. */
+async function borrarEgresadosVencidos(): Promise<void> {
+  try {
+    // Sin vencidos no se escribe nada: así abrir Ronda no rota las copias de seguridad.
+    if (!purgarEgresados(almacen.base(), undefined, true)) return;
+    const borrados = await almacen.cambiar((b) => purgarEgresados(b));
+    if (borrados) aviso(`Se ${borrados === 1 ? "borró 1 egresado" : `borraron ${borrados} egresados`} con el plazo vencido.`);
+  } catch (error) {
+    aviso(mensajeDeError(error), "error");
+  }
 }
 
 addEventListener("hashchange", () => {

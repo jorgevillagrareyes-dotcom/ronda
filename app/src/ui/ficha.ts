@@ -9,6 +9,7 @@ import { abrirDialogo, formularioEpisodio } from "./formularioEpisodio";
 import { ir } from "./rutas";
 import { seccionIndicaciones } from "./indicaciones";
 import { seccionLaboratorio } from "./laboratorio";
+import { seccionSignos } from "./signos";
 import { seccionEvolucion } from "./evolucion";
 import { programar, seccionCirugias, seccionEstudios } from "./estudios";
 import { diaPostoperatorio } from "../dominio/cirugias";
@@ -59,6 +60,7 @@ export function dibujarFicha(contenedor: HTMLElement, id: string): void {
       seccionPendientes(e, problemas),
       seccionProblemas(e, problemas),
       seccionCirugias(e),
+      seccionSignos(e),
       seccionLaboratorio(e),
       seccionEstudios(e),
       seccionEvolucion(e),

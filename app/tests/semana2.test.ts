@@ -40,7 +40,7 @@ describe("migración", () => {
     // Base con solo la migración 1, como la que ya está publicada.
     const vieja = await Base.abrir();
     vieja.ejecutar("PRAGMA user_version = 1");
-    vieja.ejecutar("DROP TABLE IF EXISTS cirugias; DROP TABLE IF EXISTS estudios; DROP TABLE IF EXISTS evoluciones; DROP TABLE IF EXISTS laboratorio; DROP TABLE IF EXISTS examenes_propios; DROP TABLE IF EXISTS traspasos; DROP TABLE IF EXISTS plantilla_secciones; DROP TABLE IF EXISTS plantillas; DROP TABLE IF EXISTS indicaciones; DROP TABLE IF EXISTS pendientes; DROP TABLE IF EXISTS problemas;");
+    vieja.ejecutar("DROP TABLE IF EXISTS signos; DROP TABLE IF EXISTS cirugias; DROP TABLE IF EXISTS estudios; DROP TABLE IF EXISTS evoluciones; DROP TABLE IF EXISTS laboratorio; DROP TABLE IF EXISTS examenes_propios; DROP TABLE IF EXISTS traspasos; DROP TABLE IF EXISTS plantilla_secciones; DROP TABLE IF EXISTS plantillas; DROP TABLE IF EXISTS indicaciones; DROP TABLE IF EXISTS pendientes; DROP TABLE IF EXISTS problemas;");
     // Rehace episodios con la restricción antigua para simular la tabla real de la v1.
     vieja.ejecutar(`PRAGMA foreign_keys = OFF; DROP TABLE episodios; CREATE TABLE episodios (
       id TEXT PRIMARY KEY, alias TEXT NOT NULL, edad INTEGER, sexo TEXT, ubicacion TEXT, servicio TEXT, via TEXT,

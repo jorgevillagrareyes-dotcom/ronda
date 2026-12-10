@@ -21,6 +21,7 @@ export interface Episodio {
   tratante: string | null;
   estado: Estado;
   fecha_egreso: string | null;
+  egresado: string | null;
   prioridad: Prioridad | null;
   creado: string;
   actualizado: string;
@@ -136,9 +137,12 @@ export function cambiarEstado(base: Base, id: string, version: number, estado: E
     throw new ErrorDeDatos(`No se puede pasar de ${actual.estado.toLowerCase()} a ${estado.toLowerCase()}.`);
   }
   const egreso = estado === "ALTA" ? (texto(fecha) ?? hoy()) : null;
-  base.ejecutar("UPDATE episodios SET estado = ?, fecha_egreso = ?, actualizado = ?, version = version + 1 WHERE id = ?", [
+  // «egresado» es el día en que salió de la sala; desde ahí corre el plazo de borrado.
+  const egresado = estado === "ACTIVO" || estado === "TRASLADO" ? null : (egreso ?? hoy());
+  base.ejecutar("UPDATE episodios SET estado = ?, fecha_egreso = ?, egresado = ?, actualizado = ?, version = version + 1 WHERE id = ?", [
     estado,
     egreso,
+    egresado,
     ahora(),
     id,
   ]);
@@ -167,6 +171,41 @@ export function diaHospitalizacion(episodio: Pick<Episodio, "fecha_ingreso" | "f
   const fin = episodio.fecha_egreso ?? referencia;
   const dias = Math.round((Date.parse(fin) - Date.parse(episodio.fecha_ingreso)) / 86_400_000);
   return dias >= 0 ? dias + 1 : null;
+}
+
+export const PLAZO_EGRESADOS_PREDETERMINADO = 5;
+export const PLAZOS_EGRESADOS = [2, 5, 7, 14, 30] as const;
+
+/** Días que un egresado se conserva antes de borrarse (ADR-006). */
+export function plazoEgresados(base: Base): number {
+  const v = Number(base.valor<string>("SELECT valor FROM ajustes WHERE clave = 'plazo_egresados'"));
+  return (PLAZOS_EGRESADOS as readonly number[]).includes(v) ? v : PLAZO_EGRESADOS_PREDETERMINADO;
+}
+
+export function cambiarPlazoEgresados(base: Base, dias: number): void {
+  if (!(PLAZOS_EGRESADOS as readonly number[]).includes(dias)) throw new ErrorDeDatos("Plazo no válido.");
+  base.ejecutar("INSERT INTO ajustes (clave, valor) VALUES ('plazo_egresados', ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor", [String(dias)]);
+}
+
+/** Día en que se borrará un egresado: se conserva los días del plazo y se borra al siguiente. */
+export function fechaDeBorrado(egresado: string, dias: number): string {
+  const d = new Date(`${egresado}T12:00:00`);
+  d.setDate(d.getDate() + dias + 1);
+  return hoy(d);
+}
+
+/**
+ * Borra a los egresados (alta, anulados, entregados) cuyo plazo ya venció, con todo lo
+ * suyo. Devuelve cuántos borró. Las copias de respaldo ya descargadas no se tocan.
+ */
+export function purgarEgresados(base: Base, referencia = hoy(), soloContar = false): number {
+  const dias = plazoEgresados(base);
+  const vencidos = base
+    .filas<{ id: string; egresado: string | null; actualizado: string }>("SELECT id, egresado, actualizado FROM episodios WHERE estado IN ('ALTA', 'ANULADO', 'ENTREGADO')")
+    .filter((e) => fechaDeBorrado(e.egresado ?? e.actualizado.slice(0, 10), dias) <= referencia);
+  if (soloContar) return vencidos.length;
+  for (const e of vencidos) base.ejecutar("DELETE FROM episodios WHERE id = ?", [e.id]);
+  return vencidos.length;
 }
 
 export function eliminarEpisodio(base: Base, id: string): void {

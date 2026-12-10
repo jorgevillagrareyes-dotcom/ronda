@@ -1,7 +1,7 @@
 // Ajustes: respaldo cifrado, traspasos recibidos, plantillas, PIN, egresados y borrado.
 
 import * as almacen from "../db/almacen";
-import { diaHospitalizacion, listarSala } from "../dominio/episodios";
+import { cambiarPlazoEgresados, diaHospitalizacion, fechaDeBorrado, listarSala, PLAZOS_EGRESADOS, plazoEgresados } from "../dominio/episodios";
 import { fechaIndice, totalPaginas } from "../dominio/laficha";
 import { hoy } from "../dominio/comun";
 import { sobreATexto } from "../seguridad/cripto";
@@ -117,17 +117,42 @@ export function dibujarAjustes(contenedor: HTMLElement): void {
 
 function seccionEgresados(): HTMLElement {
   const egresados = listarSala(almacen.base(), "dia", ["ALTA", "ANULADO", "ENTREGADO"]).reverse();
+  const plazo = plazoEgresados(almacen.base());
+  const selector = h(
+    "select",
+    { "aria-label": "Días que se conservan los egresados" },
+    ...PLAZOS_EGRESADOS.map((d) => h("option", { value: String(d), selected: d === plazo }, `${d} días`)),
+  );
+  selector.addEventListener("change", () => {
+    almacen
+      .cambiar((b) => cambiarPlazoEgresados(b, Number(selector.value)))
+      .then(() => aviso(`Los egresados se conservarán ${selector.value} días.`))
+      .catch((error: unknown) => aviso(mensajeDeError(error), "error"));
+  });
   return h(
     "section",
     { class: "bloque", id: "egresados" },
     h("h2", {}, "Egresados"),
+    h(
+      "p",
+      { class: "egresados__plazo" },
+      "Se borran solos, con todo lo registrado, ",
+      selector,
+      " después de salir de la sala. Los respaldos que ya descargaste no cambian.",
+    ),
     egresados.length
       ? h(
           "ul",
           { class: "lista-simple" },
           ...egresados.map((e) => {
             const dias = diaHospitalizacion(e);
-            const detalle = [e.estado === "ANULADO" ? "Anulado" : e.estado === "ENTREGADO" ? "Entregado" : e.fecha_egreso ? `Alta ${fechaCorta(e.fecha_egreso)}` : "Alta", dias ? `${dias} días` : null, e.motivo]
+            const borrado = fechaDeBorrado(e.egresado ?? e.actualizado.slice(0, 10), plazo);
+            const detalle = [
+              e.estado === "ANULADO" ? "Anulado" : e.estado === "ENTREGADO" ? "Entregado" : e.fecha_egreso ? `Alta ${fechaCorta(e.fecha_egreso)}` : "Alta",
+              dias ? `${dias} días` : null,
+              e.motivo,
+              `se borra el ${fechaCorta(borrado)}`,
+            ]
               .filter(Boolean)
               .join(" · ");
             return h("li", {}, h("a", { href: `#/p/${e.id}` }, e.alias), h("span", { class: "tenue" }, ` ${detalle}`));
