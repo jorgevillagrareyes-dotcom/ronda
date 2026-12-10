@@ -1,10 +1,8 @@
-# Ejecuta en cada cambio lo mismo que PROBAR_RONDA.cmd ejecuta en el computador de Jorge.
-#
-# Existe para que no haya que acordarse. Mientras el repositorio no tenga remoto en GitHub
-# este archivo no corre en ninguna parte, y eso está bien: el día que lo tenga, ya está.
-#
-# Las herramientas se instalan aquí y solo aquí. La aplicación sigue sin dependencias en
-# tiempo de ejecución (ADR-005): nada de lo que se instala en este flujo viaja con ella.
+# Comprobaciones de Ronda instalable (app/) en cada cambio: tipos, pruebas de dominio,
+# compilación y recorrido real de navegador en computador y teléfono, con revisión de
+# accesibilidad (axe). El piloto 0.9.0 (application/ronda-pilot) está archivado desde el
+# 10-12-2026 y ya no se prueba aquí; su último estado verificado queda en la etiqueta
+# piloto-0.9.0.
 
 name: Comprobaciones
 
@@ -14,69 +12,7 @@ on:
   pull_request:
   workflow_dispatch:
 
-defaults:
-  run:
-    working-directory: application/ronda-pilot
-
 jobs:
-  revision-estatica:
-    name: Revisión estática y cobertura
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Instalar herramientas de desarrollo
-        run: python -m pip install --upgrade pip ruff bandit coverage
-      - name: Compilar
-        run: python -m compileall -q src scripts tests
-      - name: Ruff, bandit y cobertura
-        run: python scripts/check_quality.py
-
-  pruebas-de-navegador:
-    name: Recorridos reales de navegador
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Instalar Playwright
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: Recorrido de escritorio y teléfono
-        # Edge no existe en el agente de Linux: se usa el Chromium de Playwright.
-        env:
-          WARDOS_TEST_CHANNEL: ""
-        run: python scripts/browser_checks.py
-      - name: Acceso directo local
-        env:
-          WARDOS_TEST_CHANNEL: ""
-        run: python scripts/browser_checks.py --local-access
-      - name: Recorrido clínico completo
-        env:
-          WARDOS_TEST_CHANNEL: ""
-        run: python scripts/clinical_walkthrough.py
-      - name: Hoja impresa
-        env:
-          WARDOS_TEST_CHANNEL: ""
-        run: python scripts/print_preview.py
-      - name: Guardar lo que quedó para mirar
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: capturas
-          path: |
-            application/ronda-pilot/test-results/browser/
-            application/ronda-pilot/data/print-preview/
-            application/ronda-pilot/data/recorrido-clinico/
-          if-no-files-found: ignore
-
   app-instalable:
     name: Ronda instalable (app/)
     runs-on: ubuntu-latest

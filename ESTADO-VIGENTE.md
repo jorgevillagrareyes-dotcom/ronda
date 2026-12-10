@@ -11,7 +11,7 @@
 
 Decisión: [ADR-006](📁%2010.%20ADR/ADR-006%20-%20Ronda%20instalable%20sin%20servidor.md). Plan: `📁 09. Roadmap/Plan Ronda instalable - diciembre 2026.md`. Meta: usable en sala el 8 de enero de 2027.
 
-La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrareyes-dotcom.github.io/ronda/ (repositorio público desde el 9-12-2026): PWA sin servidor, SQLite en el navegador, base cifrada con PIN, pacientes reales no identificados y estilo de laficha. El piloto `application/ronda-pilot` 0.9.0 se conserva como referencia hasta que `app/` lo iguale; las secciones 1–7 siguientes describen ese piloto.
+El piloto `application/ronda-pilot` quedó **archivado** el 10-12-2026 (etiqueta `piloto-0.9.0`): ya no se prueba en GitHub y las secciones 1–7 siguientes son históricas. La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrareyes-dotcom.github.io/ronda/ (repositorio público desde el 9-12-2026): PWA sin servidor, SQLite en el navegador, base cifrada con PIN, pacientes reales no identificados y estilo de laficha. El piloto `application/ronda-pilot` 0.9.0 se conserva como referencia hasta que `app/` lo iguale; las secciones 1–7 siguientes describen ese piloto.
 
 **Semana 1 (cimientos), 9-12-2026, verificada:**
 - PIN, cifrado AES-GCM, bóveda con dos copias anteriores y recuperación automática de una copia dañada, bloqueo a los 5 minutos, respaldo `.ronda` descargable y restaurable, cambio de PIN, borrado total.
