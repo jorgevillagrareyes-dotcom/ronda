@@ -14,7 +14,7 @@ import { SECCIONES } from "./indicaciones";
 import { cambiarEstado, obtenerEpisodio, type Episodio } from "./episodios";
 
 /** Tablas con columna episodio_id que viajan con el paciente, en orden de dependencia. */
-export const TABLAS_DEL_PACIENTE = ["problemas", "pendientes", "indicaciones", "laboratorio", "evoluciones", "estudios", "cirugias", "traspasos"] as const;
+export const TABLAS_DEL_PACIENTE = ["problemas", "pendientes", "indicaciones", "laboratorio", "evoluciones", "estudios", "cirugias", "signos", "traspasos"] as const;
 
 const FORMATO = "RONDA-TRASPASO-1";
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sin 0/O, 1/I/L
@@ -121,7 +121,7 @@ export async function importarPaciente(base: Base, archivo: string, codigo: stri
 
     // El paciente llega activo, sin prioridad (la prioridad es de cada médico) y con
     // identificadores nuevos: nunca reemplaza ni se fusiona con uno existente.
-    insertar("episodios", { ...paquete.episodio, id: nuevo, estado: "ACTIVO", fecha_egreso: null, prioridad: null, creado: momento, actualizado: momento, version: 1 }, columnas("episodios"));
+    insertar("episodios", { ...paquete.episodio, id: nuevo, estado: "ACTIVO", fecha_egreso: null, egresado: null, prioridad: null, creado: momento, actualizado: momento, version: 1 }, columnas("episodios"));
     for (const tabla of TABLAS_DEL_PACIENTE) {
       if (tabla === "traspasos") continue;
       const permitidas = columnas(tabla);

@@ -249,6 +249,30 @@ const MIGRACIONES: string[] = [
      AND EXISTS (SELECT 1 FROM plantilla_secciones o WHERE o.plantilla_id = plantilla_secciones.plantilla_id AND o.seccion = 'OTROS_FARMACOS');
   UPDATE plantilla_secciones SET seccion = 'OTROS_FARMACOS' WHERE seccion = 'PROTECCION_GASTRICA';
   `,
+  // 7 · fecha en que el paciente salió de la sala (para el borrado automático) y signos vitales
+  `
+  ALTER TABLE episodios ADD COLUMN egresado TEXT;
+  UPDATE episodios SET egresado = COALESCE(fecha_egreso, substr(actualizado, 1, 10))
+   WHERE estado IN ('ALTA', 'ANULADO', 'ENTREGADO');
+
+  CREATE TABLE signos (
+    id TEXT PRIMARY KEY,
+    episodio_id TEXT NOT NULL REFERENCES episodios(id) ON DELETE CASCADE,
+    fecha TEXT NOT NULL,
+    hora TEXT,
+    pas INTEGER CHECK (pas IS NULL OR pas BETWEEN 30 AND 300),
+    pad INTEGER CHECK (pad IS NULL OR pad BETWEEN 10 AND 200),
+    fc INTEGER CHECK (fc IS NULL OR fc BETWEEN 10 AND 300),
+    fr INTEGER CHECK (fr IS NULL OR fr BETWEEN 3 AND 80),
+    temp REAL CHECK (temp IS NULL OR temp BETWEEN 25 AND 45),
+    sat INTEGER CHECK (sat IS NULL OR sat BETWEEN 30 AND 100),
+    oxigeno TEXT,
+    creado TEXT NOT NULL,
+    CHECK (coalesce(pas, pad, fc, fr, temp, sat) IS NOT NULL),
+    CHECK ((pas IS NULL) = (pad IS NULL))
+  ) STRICT;
+  CREATE INDEX signos_episodio_idx ON signos(episodio_id, fecha, hora);
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;

@@ -8,6 +8,7 @@ import { diaDeTratamiento, listarIndicaciones } from "../dominio/indicaciones";
 import { formatoValor, ultimosPorExamen } from "../dominio/laboratorio";
 import { listarPendientes } from "../dominio/pendientes";
 import { listarProblemas } from "../dominio/problemas";
+import { listarSignos, signosComoTexto } from "../dominio/signos";
 import { diaPostoperatorio, faltantes, listarCirugias } from "../dominio/cirugias";
 import { listarEstudios, NOMBRE_ESTADO_ESTUDIO } from "../dominio/estudios";
 import { hoy } from "../dominio/comun";
@@ -81,6 +82,7 @@ function contenido(e: Episodio): HTMLElement {
   const atb = listarIndicaciones(base, e.id).get("ANTIBIOTICOS");
   const diaAtb = atb ? diaDeTratamiento(atb.inicio) : null;
   const evolucion = listarEvoluciones(base, e.id).find((x) => x.fecha === hoy());
+  const [signos, signosAntes] = listarSignos(base, e.id);
   const estudios = listarEstudios(base, e.id).filter((x) => x.estado === "SOLICITADO" || x.estado === "REALIZADO" || (x.relevante && x.estado === "INFORMADO"));
   const programada = listarCirugias(base, e.id).find((c) => c.estado === "PROGRAMADA");
 
@@ -109,6 +111,11 @@ function contenido(e: Episodio): HTMLElement {
             ...problemas.map((p) => h("li", {}, h("strong", {}, p.titulo), p.resumen ? h("span", { class: "tenue" }, ` · ${p.resumen}`) : null, p.plan ? h("p", { class: "texto-libre" }, p.plan) : h("p", { class: "falta" }, "Sin plan escrito"))),
           )
         : h("p", { class: "tenue" }, "Sin problemas registrados."),
+    ),
+    bloque(
+      "Signos vitales",
+      signos ? h("p", {}, h("strong", {}, `${signos.fecha === hoy() ? "Hoy" : signos.fecha}${signos.hora ? ` ${signos.hora}` : ""}: `), signosComoTexto(signos)) : h("p", { class: "tenue" }, "Sin signos registrados."),
+      signosAntes ? h("p", { class: "tenue" }, `Antes: ${signosComoTexto(signosAntes)}`) : null,
     ),
     bloque(
       "Laboratorio",

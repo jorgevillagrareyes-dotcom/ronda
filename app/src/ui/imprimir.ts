@@ -11,6 +11,7 @@ import { diaDeTratamiento, listarIndicaciones } from "../dominio/indicaciones";
 import { formatoValor, ultimosPorExamen } from "../dominio/laboratorio";
 import { listarPendientes } from "../dominio/pendientes";
 import { listarProblemas } from "../dominio/problemas";
+import { listarSignos, signosComoTexto } from "../dominio/signos";
 import { fechaLarga, h, vaciar } from "./dom";
 import { cuando } from "./pendientes";
 
@@ -40,6 +41,7 @@ export function dibujarImpresion(contenedor: HTMLElement): void {
         const lab = ultimosPorExamen(base, e.id).filter((u) => u.actual.valor !== null).slice(0, 10);
         const atb = listarIndicaciones(base, e.id).get("ANTIBIOTICOS");
         const diaAtb = atb ? diaDeTratamiento(atb.inicio) : null;
+        const signos = listarSignos(base, e.id)[0];
         const estudios = listarEstudios(base, e.id).filter((x) => x.estado === "SOLICITADO" || x.estado === "REALIZADO");
         const cirugia = listarCirugias(base, e.id).find((c) => c.estado === "PROGRAMADA");
         const linea = [e.ubicacion, e.edad !== null ? `${e.edad} a` : null, dia ? `D${dia}` : null, pop ? `POP ${pop.dia}` : null, e.prioridad ? `Prioridad ${e.prioridad.toLowerCase()}` : null].filter(Boolean).join(" · ");
@@ -71,6 +73,8 @@ export function dibujarImpresion(contenedor: HTMLElement): void {
                     ...estudios.map((x) => h("li", {}, `${x.nombre}: ${x.estado === "SOLICITADO" ? "solicitado" : "falta informe"}`)),
                   )
                 : h("p", {}, "—"),
+              signos ? h("h3", {}, "Signos vitales") : null,
+              signos ? h("p", {}, `${signos.fecha === hoy() ? "" : `${signos.fecha.slice(8)}/${signos.fecha.slice(5, 7)} `}${signos.hora ?? ""} ${signosComoTexto(signos)}`.trim()) : null,
               h("h3", {}, "Laboratorio"),
               lab.length
                 ? h("p", { class: "impresion__lab" }, lab.map((u) => `${u.nombre} ${formatoValor(u.actual)}${u.actual.fecha === hoy() ? "" : ` (${u.actual.fecha.slice(8)}/${u.actual.fecha.slice(5, 7)})`}${u.anterior ? ` ← ${formatoValor(u.anterior)}` : ""}`).join(" · "))
