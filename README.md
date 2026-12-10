@@ -1,56 +1,35 @@
 # Ronda
 
-Gestión del paciente hospitalizado para el internado: censo, ingreso, indicaciones,
-laboratorio, evolución, modo visita y hoja impresa.
+Gestión del paciente hospitalizado para el internado, para cualquier servicio: sala con
+prioridades, pendientes e interconsultas, problemas y plan, signos vitales, laboratorio
+con curvas, estudios, cirugía, indicaciones con plantillas, evolución SOAP, modo visita,
+hoja impresa y traspaso entre integrantes. Conectada con
+[laficha](https://jorgevillagrareyes-dotcom.github.io/laficha/).
 
-**Piloto con datos exclusivamente ficticios.** Ronda no diagnostica, no prescribe y no
-reemplaza la ficha clínica oficial. No ingreses nombres, RUT, números de ficha ni ningún
-dato identificable real.
+**Úsala en:** https://jorgevillagrareyes-dotcom.github.io/ronda/
 
-Este repositorio es a la vez la bóveda de Obsidian del proyecto (las carpetas `📁`) y el
-código de la aplicación (`application/ronda-pilot`).
+- **iPhone (Safari):** Compartir → Agregar a inicio.
+- **Android (Chrome):** menú ⋮ → Instalar aplicación.
+- **Computador (Chrome o Edge):** ícono de instalar en la barra de direcciones.
 
-## Correr Ronda en otro computador con Windows
+## Antes de usarla con pacientes
 
-1. **Instala Python 3.12** desde [python.org](https://www.python.org/downloads/). En el
-   instalador marca *Add python.exe to PATH*. Para comprobarlo, en PowerShell:
-   `py -3.12 --version` debe responder `Python 3.12…`.
-2. **Instala Git** desde [git-scm.com](https://git-scm.com/download/win) y descarga el
-   proyecto. Como el repositorio es privado, la primera vez se abre una ventana para
-   iniciar sesión en GitHub:
+- **Sin identificadores:** usa un alias (cama, diagnóstico o sigla). Ronda rechaza RUT y
+  números de ficha y avisa si el alias parece nombre y apellido.
+- **Tus datos viven solo en tu dispositivo**, cifrados con tu PIN. No hay servidor: si
+  pierdes el teléfono sin respaldo, se pierden. Descarga respaldos desde Ajustes.
+- Ronda no diagnostica, no prescribe y no reemplaza el registro oficial: lo que copias
+  desde ella es una base que revisas en el sistema del hospital.
+- Los egresados se borran solos a los 5 días (ajustable).
 
-   ```powershell
-   git clone https://github.com/jorgevillagrareyes-dotcom/ronda.git
-   ```
+Qué protege y qué no: [`app/README.md`](app/README.md#seguridad-qué-protege-y-qué-no).
 
-   Sin Git también sirve *Code → Download ZIP* desde GitHub, pero después no podrás
-   traer los cambios con un comando.
-3. **Abre Ronda:** en la carpeta `ronda\application\ronda-pilot`, doble clic en
-   **`ABRIR_COMO_APP.cmd`**. Se abre en una ventana propia de Edge, que viene con Windows.
-   Si prefieres verla en el navegador con una consola detrás, usa `INICIAR_RONDA.cmd`.
-4. **Primera apertura:** crea tu nombre, correo y contraseña en la pantalla «Crea tu
-   acceso». La base de datos se crea sola en `application\ronda-pilot\data`.
+## El repositorio
 
-Para traer lo último antes de usarlo:
-
-```powershell
-git pull
-```
-
-## Lo que no viaja con el repositorio
-
-Los **pacientes del piloto** no están en GitHub, a propósito: la base de datos, sus
-respaldos y el archivo `.env` quedan fuera por `.gitignore`. Cada computador tiene su
-propia base. Para llevar pacientes de uno a otro:
-
-- **Un paciente:** en su ficha, *Más opciones → Exportar paciente*. En el otro computador,
-  *Mi sala → Importar paciente*. Nunca sobrescribe a nadie: siempre crea un episodio nuevo.
-- **Todo:** con Ronda cerrada, copia `application\ronda-pilot\data\wardos.sqlite3` a la
-  misma carpeta del otro computador. Si no recuerdas la contraseña de esa base, usa
-  `RESTABLECER_CONTRASENA.cmd`.
-
-## Más
-
-- Estado del proyecto: [`ESTADO-VIGENTE.md`](ESTADO-VIGENTE.md), la única fuente de estado.
-- Instalación detallada, pruebas y estructura: [`application/ronda-pilot/README.md`](application/ronda-pilot/README.md).
-- Las pruebas completas (`PROBAR_RONDA.cmd`) además necesitan Node 20 o superior y Edge.
+- [`app/`](app/): la aplicación vigente (TypeScript, Vite, SQLite en el navegador). Cómo
+  desarrollarla y probarla: [`app/README.md`](app/README.md).
+- Las carpetas `📁`: la bóveda de Obsidian del proyecto (constitución, visión, ADR, plan).
+  Decisión de arquitectura vigente: [ADR-006](📁%2010.%20ADR/ADR-006%20-%20Ronda%20instalable%20sin%20servidor.md).
+- [`ESTADO-VIGENTE.md`](ESTADO-VIGENTE.md): la única fuente de estado.
+- [`application/ronda-pilot/`](application/ronda-pilot/): el piloto 0.9.0 con servidor
+  Python y datos ficticios, **archivado** el 10-12-2026 (etiqueta `piloto-0.9.0`).

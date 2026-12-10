@@ -1,3 +1,8 @@
+> **Archivado el 10 de diciembre de 2026.** La aplicación vigente es Ronda instalable, en
+> [`app/`](../../app/), publicada en https://jorgevillagrareyes-dotcom.github.io/ronda/
+> (decisión en el ADR-006). Este piloto se conserva como referencia; ya no se prueba en
+> GitHub ni recibe cambios. Su último estado verificado está en la etiqueta `piloto-0.9.0`.
+
 # Ronda — Piloto individual 0.9.0
 
 Base web reproducible de Ronda. Con pacientes completamente ficticios permite gestionar la sala, documentar un ingreso clínico estable por hospitalización, registrar evaluaciones, tratamientos y resultados, preparar la visita, componer borradores SOAP trazables, conservar continuidad, usar una contingencia imprimible y evaluar una biblioteca clínica versionada sin mezclar propuestas con el plan escrito por el profesional.
