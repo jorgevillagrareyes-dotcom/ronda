@@ -40,10 +40,10 @@ La aplicación nueva vive en `app/` y está publicada en https://jorgevillagrare
 - Comprobaciones: `tsc` limpio, 70 pruebas Vitest, recorrido de navegador con 82 comprobaciones en 1440×1000 y 390×844, más PDF de la hoja impresa.
 - CI: el recorrido de `app/` dejaba vivo a vite y el trabajo nunca terminaba; corregido (grupo de procesos propio y salida explícita).
 
-**Semana 4 (rama `semana4`), 9-12-2026, verificada en local:**
+**Semana 4, 9-12-2026, publicada (134 comprobaciones aprobadas contra la versión en línea):**
 - Accesibilidad: axe-core (WCAG 2.2 A y AA) en 12 pantallas y diálogos, en computador y teléfono, sin barreras; se comprobó que axe detecta un defecto plantado. Los diálogos devuelven el foco al control que los abrió; prueba de teclado con Enter y Escape.
 - Seguridad: cuatro botones usaban estilos en línea que la CSP bloqueaba (error de consola y alineación perdida); corregido y cubierto por el recorrido. El traspaso recibido se revalida entero (sin RUT ni ficha, enlaces solo a laficha) y se limita a 25 MB. `npm audit`: 0 vulnerabilidades. Límites conocidos documentados en `app/README.md`.
-- Importar pacientes del piloto 0.9.0: **no se construyó**. El piloto solo admite pacientes ficticios y su exportación lo declara; mezclarlos con pacientes reales en la sala sería un riesgo. Pregunta abierta para Jorge.
+- Importar pacientes del piloto 0.9.0: **descartado por Jorge el 10-12-2026**. El piloto solo admite pacientes ficticios; mezclarlos con pacientes reales en la sala sería un riesgo.
 - Comprobaciones: `tsc` limpio, 71 pruebas Vitest, recorrido de navegador con 134 comprobaciones en 1440×1000 y 390×844.
 
 **Siguiente:** instalación en un teléfono real y 5 días de uso real (requiere a Jorge).
