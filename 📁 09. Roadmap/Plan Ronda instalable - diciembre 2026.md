@@ -42,7 +42,7 @@ Mi sala, ingreso clínico, problemas con enlace a laficha, indicaciones con plan
 
 ### Semana 4 · 30 dic–8 ene · Ampliación y uso
 - Plantillas e indicaciones sin servicio fijo; problemas de cualquier especialidad.
-- Importar los pacientes del piloto 0.9.0.
+- ~~Importar los pacientes del piloto 0.9.0.~~ Descartado el 10-12-2026: el piloto solo contiene pacientes ficticios y no deben mezclarse con los reales.
 - Pruebas de navegador en 1440 y 390, accesibilidad, revisión de seguridad e instalación en el teléfono real de Jorge.
 - Cinco días de uso real y corrección de lo encontrado.
 
