@@ -227,3 +227,22 @@ describe("traspaso", () => {
     expect(hoy()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe("traspaso manipulado", () => {
+  it("descarta enlaces que no son a laficha y rechaza identificadores que el emisor coló", async () => {
+    const base = await Base.abrir();
+    const p = crearEpisodio(base, { alias: "Cama 1" }).id;
+    const prob = crearProblema(base, p, { titulo: "Neumonía" });
+    // Simula un emisor modificado que se salta las validaciones al escribir.
+    base.ejecutar("UPDATE problemas SET laficha_url = 'javascript:alert(1)', laficha_titulo = 'Trampa' WHERE id = ?", [prob.id]);
+    const limpio = await exportarPaciente(base, p, { resumen: "Estable" });
+    const destino = await Base.abrir();
+    const nuevo = await importarPaciente(destino, limpio.archivo, limpio.codigo);
+    expect(listarProblemas(destino, nuevo.id)[0]).toMatchObject({ laficha_url: null, laficha_titulo: null });
+
+    base.ejecutar("UPDATE problemas SET resumen = 'RUT 12.345.678-5' WHERE id = ?", [prob.id]);
+    const sucio = await exportarPaciente(base, p, { resumen: "Estable" });
+    await expect(importarPaciente(destino, sucio.archivo, sucio.codigo)).rejects.toBeInstanceOf(DatoIdentificable);
+    expect(listarSala(destino)).toHaveLength(1);
+  });
+});

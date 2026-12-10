@@ -192,8 +192,7 @@ function editarPlantilla(p: Plantilla | null): void {
               "button",
               {
                 type: "button",
-                class: "boton boton--peligro",
-                style: "margin-right:auto",
+                class: "boton boton--peligro boton--aparte",
                 onclick: async () => {
                   if (!confirm(`¿Eliminar la plantilla «${p.nombre}»? Las hojas donde ya se aplicó no cambian.`)) return;
                   await almacen.cambiar((b) => eliminarPlantilla(b, p.id));

@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
 
 const PUERTO = 4319;
 // RONDA_URL permite recorrer la versión publicada en vez de la local.
@@ -29,6 +30,22 @@ function comprobar(condicion, mensaje) {
   if (!condicion) fallas.push(mensaje);
 }
 
+// Accesibilidad: axe-core con las reglas WCAG 2.2 A y AA en cada pantalla capturada.
+const barreras = new Map();
+async function accesible(pagina, nombre, etapa) {
+  // RONDA_AXE_PRUEBA planta dos defectos para demostrar que axe sí los detecta.
+  if (process.env.RONDA_AXE_PRUEBA) await pagina.evaluate(() => { const i = document.createElement("img"); i.src = "x.png"; document.body.append(i); });
+  const { violations, passes } = await new AxeBuilder({ page: pagina }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  comprobar(passes.length > 10, `${nombre}/${etapa}: axe no analizó la página (${passes.length} reglas aprobadas)`);
+  for (const v of violations) {
+    const clave = `${v.id}: ${v.help}`;
+    const lista = barreras.get(clave) ?? [];
+    lista.push(`${nombre}/${etapa} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")}`);
+    barreras.set(clave, lista);
+  }
+  comprobar(violations.length === 0, `${nombre}/${etapa}: ${violations.length} barreras de accesibilidad (${violations.map((v) => v.id).join(", ")})`);
+}
+
 async function recorrido(navegador, nombre, viewport) {
   const contexto = await navegador.newContext({ viewport, locale: "es-CL" });
   const pagina = await contexto.newPage();
@@ -41,9 +58,20 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.getByLabel("PIN nuevo").fill(PIN);
   await pagina.getByLabel("Repite el PIN").fill(PIN);
   await pagina.screenshot({ path: `${capturas}${nombre}-1-pin.png` });
+  await accesible(pagina, nombre, "1-pin");
   await pagina.getByRole("button", { name: "Crear mi sala" }).click();
   await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
   comprobar(await pagina.getByText("Sin pacientes activos.").isVisible(), `${nombre}: la sala nueva debe estar vacía`);
+
+  // Teclado: abrir un diálogo con Enter, cerrarlo con Escape y recuperar el foco.
+  await pagina.getByRole("button", { name: /Nuevo/ }).first().focus();
+  await pagina.keyboard.press("Enter");
+  await pagina.locator("dialog[open]").waitFor();
+  comprobar(await pagina.evaluate(() => document.activeElement?.closest("dialog") !== null), `${nombre}: al abrir un diálogo el foco entra en él`);
+  await pagina.keyboard.press("Escape");
+  await pagina.locator("dialog").waitFor({ state: "detached" });
+  await pagina.waitForTimeout(50);
+  comprobar(await pagina.evaluate(() => /Nuevo/.test(document.activeElement?.textContent ?? "")), `${nombre}: al cerrar con Escape el foco vuelve a «Nuevo paciente»`);
 
   // Un RUT se rechaza y no se guarda nada.
   await pagina.getByRole("button", { name: /Nuevo/ }).first().click();
@@ -66,6 +94,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.locator(".ficha").getByRole("button", { name: "Alta", exact: true }).click();
   await pagina.locator(".ficha .prioridad--alta[aria-pressed=\"true\"]").waitFor();
   await pagina.screenshot({ path: `${capturas}${nombre}-2-ficha.png`, fullPage: true });
+  await accesible(pagina, nombre, "2-ficha");
 
   // Semana 2 · pendiente rápido, interconsulta, problema enlazado a laficha, indicaciones.
   const ficha = pagina.locator(".ficha");
@@ -92,6 +121,11 @@ async function recorrido(navegador, nombre, viewport) {
   const enlaceProblema = await problema.locator("a.enlace-externo").getAttribute("href");
   comprobar(enlaceProblema?.startsWith("https://jorgevillagrareyes-dotcom.github.io/laficha/"), `${nombre}: el problema enlaza a laficha`);
   comprobar(await problema.getByText("Principal").isVisible(), `${nombre}: el problema queda como principal`);
+  // Un formulario de edición con botón Eliminar: no debe violar la política de seguridad.
+  await problema.getByRole("button", { name: "Editar Pancreatitis aguda biliar" }).click();
+  await pagina.locator("dialog").getByRole("button", { name: "Eliminar" }).waitFor();
+  await pagina.keyboard.press("Escape");
+  await pagina.locator("dialog").waitFor({ state: "detached" });
 
   await ficha.locator("summary", { hasText: "Indicaciones" }).click();
   await ficha.getByLabel("Régimen", { exact: true }).fill("Régimen cero");
@@ -112,6 +146,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.getByLabel("Buscar examen").fill("pcr");
   await pagina.getByLabel("Buscar examen").press("Enter");
   await pagina.getByLabel("Valor de Proteína C reactiva").fill("120");
+  await accesible(pagina, nombre, "dialogo-laboratorio");
   await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
   const filaPcr = ficha.locator(".tabla-lab tr", { hasText: "Proteína C reactiva" });
   await filaPcr.getByText("↓ 180").waitFor();
@@ -122,6 +157,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.mouse.move(caja.x + caja.width * 0.9, caja.y + caja.height / 2);
   comprobar((await pagina.locator(".grafico__globo").textContent())?.startsWith("120 mg/L"), `${nombre}: la curva muestra el valor al pasar`);
   await pagina.screenshot({ path: `${capturas}${nombre}-2d-curva.png` });
+  await accesible(pagina, nombre, "2d-curva");
   await pagina.locator("dialog").getByRole("button", { name: "Cerrar" }).click();
 
   // Semana 3 · evolución: borrador solo con lo registrado, subjetivo vacío.
@@ -146,6 +182,7 @@ async function recorrido(navegador, nombre, viewport) {
   await ficha.locator(".estudio", { hasText: "Ecografía abdominal" }).getByText("Relevante").waitFor();
   await ficha.getByRole("button", { name: "Programar cirugía" }).click();
   await pagina.locator("dialog input[name=procedimiento]").fill("Colecistectomía laparoscópica");
+  await accesible(pagina, nombre, "dialogo-cirugia");
   await pagina.locator("dialog").getByRole("button", { name: "Guardar" }).click();
   await ficha.getByRole("heading", { name: "Cirugía" }).waitFor();
   comprobar(await ficha.getByText("Falta registrar 8 de 8").isVisible(), `${nombre}: la lista preoperatoria parte sin registrar`);
@@ -161,11 +198,13 @@ async function recorrido(navegador, nombre, viewport) {
   await ficha.locator(".lista-pendientes").first().getByText("Ecografía abdominal").waitFor({ state: "detached" });
   comprobar(await ficha.getByText("Cerrados (1)").isVisible(), `${nombre}: el pendiente hecho pasa a cerrados`);
   await pagina.screenshot({ path: `${capturas}${nombre}-2b-ficha-completa.png`, fullPage: true });
+  await accesible(pagina, nombre, "2b-ficha-completa");
 
   await pagina.goto(`${URL_APP}#/pendientes`);
   await pagina.getByRole("heading", { name: "Pendientes de la sala" }).waitFor();
   comprobar(await pagina.locator(".detalle").getByText("Interconsulta a Cirugía Digestiva").isVisible(), `${nombre}: el centro de pendientes muestra la interconsulta`);
   await pagina.screenshot({ path: `${capturas}${nombre}-2c-pendientes.png`, fullPage: true });
+  await accesible(pagina, nombre, "2c-pendientes");
 
   // Segundo paciente y orden por prioridad.
   await pagina.getByRole("button", { name: /Nuevo/ }).first().click();
@@ -178,6 +217,7 @@ async function recorrido(navegador, nombre, viewport) {
   const alias = await pagina.locator(".tarjeta-paciente__alias").allTextContents();
   comprobar(alias[0]?.startsWith("Cama 12"), `${nombre}: el de prioridad alta va primero (${alias})`);
   await pagina.screenshot({ path: `${capturas}${nombre}-3-sala.png`, fullPage: true });
+  await accesible(pagina, nombre, "3-sala");
 
   // Semana 3 · modo visita.
   await pagina.goto(`${URL_APP}#/`);
@@ -189,6 +229,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.getByText("2 de 2").waitFor();
   comprobar(await pagina.locator(".visita").getByRole("heading", { name: "Sala 3 cama 2", level: 1 }).isVisible(), `${nombre}: Siguiente pasa al otro paciente`);
   await pagina.screenshot({ path: `${capturas}${nombre}-2e-visita.png`, fullPage: true });
+  await accesible(pagina, nombre, "2e-visita");
   await pagina.getByRole("link", { name: "Terminar la visita" }).click();
   await pagina.getByRole("heading", { name: "Mi sala" }).waitFor();
   await pagina.getByRole("link", { name: "Hoja para imprimir" }).click();
@@ -197,6 +238,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.emulateMedia({ media: "print" });
   comprobar(!(await pagina.locator(".cabecera").isVisible()) && !(await pagina.getByRole("button", { name: "Imprimir" }).isVisible()), `${nombre}: al imprimir no salen la cabecera ni los botones`);
   await pagina.screenshot({ path: `${capturas}${nombre}-2f-impresion.png`, fullPage: true });
+  await accesible(pagina, nombre, "2f-impresion");
   if (nombre === "computador") await pagina.pdf({ path: `${capturas}hoja-de-sala.pdf`, format: "A4" });
   await pagina.emulateMedia({ media: "screen" });
   await pagina.goto(`${URL_APP}#/`);
@@ -245,6 +287,7 @@ async function recorrido(navegador, nombre, viewport) {
   await pagina.goto(`${URL_APP}#/ajustes`);
   comprobar(await pagina.locator("#egresados").getByRole("link", { name: "Sala 3 cama 2" }).isVisible(), `${nombre}: el alta aparece en egresados`);
   await pagina.screenshot({ path: `${capturas}${nombre}-4-ajustes.png`, fullPage: true });
+  await accesible(pagina, nombre, "4-ajustes");
 
   // Traspaso: entregar a Cama 12 y recibirlo como si fuera otro integrante.
   await pagina.goto(`${URL_APP}#/`);
@@ -269,6 +312,7 @@ async function recorrido(navegador, nombre, viewport) {
   comprobar(await pagina.locator(".nota-traspaso[open]").getByText("dolor y diuresis.").isVisible(), `${nombre}: la nota recibida se ve arriba`);
   comprobar(await pagina.locator(".ficha .problema", { hasText: "Pancreatitis aguda biliar" }).isVisible(), `${nombre}: el paciente llega con sus problemas`);
   await pagina.screenshot({ path: `${capturas}${nombre}-5-recibido.png`, fullPage: true });
+  await accesible(pagina, nombre, "5-recibido");
   const desborde2 = await pagina.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   comprobar(!desborde2, `${nombre}: la ficha completa no desborda`);
 
@@ -283,6 +327,11 @@ try {
 } finally {
   await navegador.close();
   if (servidor) process.kill(-servidor.pid, "SIGTERM");
+}
+
+if (barreras.size) {
+  console.error("Barreras de accesibilidad:");
+  for (const [regla, donde] of barreras) console.error(`- ${regla}\n    ${donde.join("\n    ")}`);
 }
 
 if (fallas.length) {

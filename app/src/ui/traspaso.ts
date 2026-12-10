@@ -111,6 +111,10 @@ export function recibir(): void {
           ev.preventDefault();
           const elegido = archivo.files?.[0];
           if (!elegido) return;
+          if (elegido.size > 25 * 1024 * 1024) {
+            aviso("El archivo es demasiado grande para ser un traspaso de Ronda.", "error");
+            return;
+          }
           boton.disabled = true;
           try {
             const texto = await elegido.text();
