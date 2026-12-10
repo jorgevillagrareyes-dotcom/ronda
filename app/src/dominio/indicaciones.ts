@@ -32,7 +32,6 @@ export const SECCIONES: readonly Seccion[] = [
   { codigo: "ANTIBIOTICOS", nombre: "Antibióticos", ayuda: "Fármaco, dosis, vía y frecuencia", grupo: "Fármacos", cuentaDias: true, laficha: "antibioticos" },
   { codigo: "ANALGESIA", nombre: "Analgesia", ayuda: "Esquema fijo y de rescate", grupo: "Fármacos", cuentaDias: false, laficha: "analgesia" },
   { codigo: "ANTIEMETICOS", nombre: "Antieméticos", ayuda: "Fijo o condicional, con la condición escrita", grupo: "Fármacos", cuentaDias: false, laficha: null },
-  { codigo: "PROTECCION_GASTRICA", nombre: "Protección gástrica", ayuda: "Fármaco, dosis y vía", grupo: "Fármacos", cuentaDias: false, laficha: null },
   { codigo: "TROMBOPROFILAXIS", nombre: "Profilaxis tromboembólica", ayuda: "Farmacológica o mecánica, o por qué se omite", grupo: "Fármacos", cuentaDias: false, laficha: "tromboprofilaxis" },
   { codigo: "INSULINA", nombre: "Insulina y glicemia", ayuda: "Esquema basal, corrección y controles", grupo: "Fármacos", cuentaDias: false, laficha: "insulina" },
   { codigo: "CRONICOS", nombre: "Patologías de base", ayuda: "Lo habitual que se mantiene o se suspende", grupo: "Fármacos", cuentaDias: false, laficha: "cronicos" },

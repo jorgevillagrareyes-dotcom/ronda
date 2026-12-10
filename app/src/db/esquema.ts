@@ -227,6 +227,28 @@ const MIGRACIONES: string[] = [
   ) STRICT;
   CREATE INDEX cirugias_episodio_idx ON cirugias(episodio_id, estado);
   `,
+  // 6 · se retira la sección «Protección gástrica» de la hoja de indicaciones. Lo ya
+  //     escrito no se pierde: pasa a «Otros fármacos» (al final, si ya había texto).
+  `
+  UPDATE indicaciones
+     SET texto = substr(texto || char(10) || (SELECT g.texto FROM indicaciones g WHERE g.episodio_id = indicaciones.episodio_id AND g.seccion = 'PROTECCION_GASTRICA'), 1, 2000),
+         version = version + 1
+   WHERE seccion = 'OTROS_FARMACOS'
+     AND EXISTS (SELECT 1 FROM indicaciones g WHERE g.episodio_id = indicaciones.episodio_id AND g.seccion = 'PROTECCION_GASTRICA');
+  DELETE FROM indicaciones
+   WHERE seccion = 'PROTECCION_GASTRICA'
+     AND EXISTS (SELECT 1 FROM indicaciones o WHERE o.episodio_id = indicaciones.episodio_id AND o.seccion = 'OTROS_FARMACOS');
+  UPDATE indicaciones SET seccion = 'OTROS_FARMACOS', version = version + 1 WHERE seccion = 'PROTECCION_GASTRICA';
+
+  UPDATE plantilla_secciones
+     SET texto = substr(texto || char(10) || (SELECT g.texto FROM plantilla_secciones g WHERE g.plantilla_id = plantilla_secciones.plantilla_id AND g.seccion = 'PROTECCION_GASTRICA'), 1, 2000)
+   WHERE seccion = 'OTROS_FARMACOS'
+     AND EXISTS (SELECT 1 FROM plantilla_secciones g WHERE g.plantilla_id = plantilla_secciones.plantilla_id AND g.seccion = 'PROTECCION_GASTRICA');
+  DELETE FROM plantilla_secciones
+   WHERE seccion = 'PROTECCION_GASTRICA'
+     AND EXISTS (SELECT 1 FROM plantilla_secciones o WHERE o.plantilla_id = plantilla_secciones.plantilla_id AND o.seccion = 'OTROS_FARMACOS');
+  UPDATE plantilla_secciones SET seccion = 'OTROS_FARMACOS' WHERE seccion = 'PROTECCION_GASTRICA';
+  `,
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.length;
