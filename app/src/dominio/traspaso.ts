@@ -10,6 +10,7 @@ import { VERSION_ESQUEMA } from "../db/esquema";
 import { aleatorio, cifrar, derivarClave, descifrar, ITERACIONES, PinIncorrecto, sobreATexto, textoASobre } from "../seguridad/cripto";
 import { exigirSinIdentificadores } from "../seguridad/identificadores";
 import { ahora, ErrorDeDatos, nuevoId, registrar, texto } from "./comun";
+import { SECCIONES } from "./indicaciones";
 import { cambiarEstado, obtenerEpisodio, type Episodio } from "./episodios";
 
 /** Tablas con columna episodio_id que viajan con el paciente, en orden de dependencia. */
@@ -183,6 +184,22 @@ function revisarPaquete(paquete: Paquete): void {
     }
   }
   exigirSinIdentificadores(textos);
+  reubicarSeccionesRetiradas(paquete);
+}
+
+/** Un traspaso de una versión anterior puede traer secciones retiradas de la hoja. */
+function reubicarSeccionesRetiradas(paquete: Paquete): void {
+  const filas = paquete.tablas.indicaciones;
+  if (!filas) return;
+  const vigentes = new Set(SECCIONES.map((s) => s.codigo));
+  const retiradas = filas.filter((f) => !vigentes.has(String(f.seccion)));
+  if (!retiradas.length) return;
+  const extra = retiradas.map((f) => String(f.texto ?? "").trim()).filter(Boolean).join("\n");
+  const restantes = filas.filter((f) => vigentes.has(String(f.seccion)));
+  const otros = restantes.find((f) => f.seccion === "OTROS_FARMACOS");
+  if (extra && otros) otros.texto = `${String(otros.texto)}\n${extra}`.slice(0, 2000);
+  else if (extra) restantes.push({ ...retiradas[0]!, seccion: "OTROS_FARMACOS", texto: extra.slice(0, 2000) });
+  paquete.tablas.indicaciones = restantes;
 }
 
 export interface Traspaso {
